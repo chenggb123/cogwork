@@ -35,6 +35,7 @@ import { captureExpertModelSelection } from '../../services/newTaskModelSelectio
 import { type RootState, store } from '../../store';
 import type { Model } from '../../store/slices/modelSlice';
 import type { Agent } from '../../types/agent';
+import type { InstalledKit } from '../../types/kit';
 import type { IMGatewayConfig } from '../../types/im';
 import type { Skill } from '../../types/skill';
 import { getAgentDisplayName, isDefaultAgentId, usesManagedPresetAvatar } from '../../utils/agentDisplay';
@@ -176,6 +177,10 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const [restrictSkills, setRestrictSkills] = useState(false);
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [pluginIds, setPluginIds] = useState<string[]>([]);
+  const [skillPickerOpen, setSkillPickerOpen] = useState(false);
+  const [pluginPickerOpen, setPluginPickerOpen] = useState(false);
+  const [draftSkillIds, setDraftSkillIds] = useState<string[]>([]);
+  const [draftPluginIds, setDraftPluginIds] = useState<string[]>([]);
   const [subagentCollaborationMode, setSubagentCollaborationMode] = useState<SubagentCollaborationMode>(
     SubagentCollaborationMode.All,
   );
@@ -244,6 +249,22 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
       ? allowedPluginIds.filter(id => id !== pluginId)
       : [...allowedPluginIds, pluginId];
     setPluginIds(next);
+  };
+  const pluginLabel = (plugin: InstalledKit) => (
+    typeof plugin.name === 'string' ? plugin.name : (plugin.name?.zh || plugin.id)
+  );
+  const selectedSkills = useMemo(
+    () => skillIds.map(id => skills.find(skill => skill.id === id)).filter((skill): skill is Skill => Boolean(skill)),
+    [skillIds, skills],
+  );
+  const selectedPlugins = useMemo(
+    () => assignedPlugins.filter(plugin => allowedPluginIds.includes(plugin.id)),
+    [allowedPluginIds, assignedPlugins],
+  );
+  const toggleDraftPlugin = (pluginId: string) => {
+    setDraftPluginIds(current => (
+      current.includes(pluginId) ? current.filter(id => id !== pluginId) : [...current, pluginId]
+    ));
   };
   const effectiveSkillIds = useMemo(
     () => resolveEffectiveAgentSkillIds({ isMainAgent, restrictSkills, skillIds }),
@@ -1293,58 +1314,201 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
               </div>
 
               {!isMainAgent && (
-                <div className="mt-3 h-[240px] rounded-[10px] border border-border-subtle bg-surface-raised/20 p-3">
-                  <AgentSkillSelector selectedSkillIds={skillIds} onChange={setSkillIds} />
+                <div className="mt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-foreground">已添加技能</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftSkillIds(skillIds);
+                        setSkillPickerOpen(true);
+                      }}
+                      className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-raised"
+                    >
+                      ＋ 添加技能
+                    </button>
+                  </div>
+                  {selectedSkills.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {selectedSkills.map(skill => (
+                        <span
+                          key={skill.id}
+                          className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary-muted px-2 py-1 text-[11px] font-medium text-primary"
+                        >
+                          {skill.name}
+                          <button
+                            type="button"
+                            aria-label={`移除 ${skill.name}`}
+                            onClick={() => setSkillIds(current => current.filter(id => id !== skill.id))}
+                            className="text-primary/70 hover:text-primary"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-muted">
+                      暂未添加技能，点击右上角“添加技能”选择。
+                    </p>
+                  )}
                 </div>
               )}
 
               <div className="mt-4 border-t border-border-subtle pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-foreground">插件范围</span>
-                  <span className="shrink-0 rounded-full bg-primary-muted px-2.5 py-1 text-[11px] font-semibold text-primary">
-                    已选 {allowedPluginIds.length}
-                  </span>
+                  <span className="text-xs font-medium text-foreground">已添加插件</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftPluginIds(allowedPluginIds);
+                      setPluginPickerOpen(true);
+                    }}
+                    className="rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-surface-raised"
+                  >
+                    ＋ 添加插件
+                  </button>
                 </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  按需勾选该智能体可使用的插件；未选插件的连接器与技能不会被启用。
-                </p>
-                <div className="mt-2 grid grid-cols-1 gap-1.5">
-                  {assignedPlugins.length > 0 ? assignedPlugins.map(plugin => {
-                    const checked = allowedPluginIds.includes(plugin.id);
-                    const hasConnector = Array.isArray(plugin.connectors) && plugin.connectors.length > 0;
-                    return (
-                      <label
+                {selectedPlugins.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedPlugins.map(plugin => (
+                      <span
                         key={plugin.id}
-                        className={`flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-[11px] transition-colors ${
-                          checked
-                            ? 'border-primary/60 bg-primary-muted text-primary ring-1 ring-primary/20'
-                            : 'border-border-subtle text-secondary hover:border-foreground/20'
-                        }`}
+                        className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary-muted px-2 py-1 text-[11px] font-medium text-primary"
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => togglePlugin(plugin.id)}
-                          className="h-3.5 w-3.5 rounded border-border accent-primary"
-                        />
-                        <span className={`min-w-0 flex-1 truncate ${checked ? 'font-semibold text-primary' : 'text-foreground'}`}>
-                          {typeof plugin.name === 'string' ? plugin.name : (plugin.name?.zh || plugin.id)}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-muted">
-                          {hasConnector ? '连接器+技能' : '技能'}
-                        </span>
-                      </label>
-                    );
-                  }) : (
-                    <span className="text-[11px] text-muted">暂无已启用的插件</span>
-                  )}
-                </div>
+                        {pluginLabel(plugin)}
+                        <button
+                          type="button"
+                          aria-label={`移除 ${pluginLabel(plugin)}`}
+                          onClick={() => togglePlugin(plugin.id)}
+                          className="text-primary/70 hover:text-primary"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 rounded-md border border-dashed border-border-subtle px-3 py-2 text-[11px] text-muted">
+                    暂未添加插件，点击右上角“添加插件”选择。
+                  </p>
+                )}
                 <div className="mt-1.5 text-[10px] text-muted">
                   当前全局已启用连接器：{enabledMcpServers.length} 个
                 </div>
               </div>
             </div>
 
+            {skillPickerOpen && (
+              <Modal
+                onClose={() => setSkillPickerOpen(false)}
+                ariaLabelledby="agent-skill-picker-title"
+                className="flex max-h-[min(680px,calc(100vh-48px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-[18px] bg-surface p-0 shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div>
+                    <h3 id="agent-skill-picker-title" className="text-sm font-semibold text-foreground">添加技能</h3>
+                    <p className="mt-0.5 text-[11px] text-muted">勾选该智能体可使用的个人与商店技能</p>
+                  </div>
+                  <span className="rounded-full bg-primary-muted px-2.5 py-1 text-[11px] font-semibold text-primary">
+                    已选 {draftSkillIds.length}
+                  </span>
+                </div>
+                <div className="min-h-0 flex-1 p-4">
+                  <AgentSkillSelector selectedSkillIds={draftSkillIds} onChange={setDraftSkillIds} />
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setSkillPickerOpen(false)}
+                    className="h-8 rounded-lg px-3 text-xs font-medium text-secondary hover:bg-surface-raised"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSkillIds(draftSkillIds);
+                      setSkillPickerOpen(false);
+                    }}
+                    className="h-8 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                  >
+                    确认添加
+                  </button>
+                </div>
+              </Modal>
+            )}
+            {pluginPickerOpen && (
+              <Modal
+                onClose={() => setPluginPickerOpen(false)}
+                ariaLabelledby="agent-plugin-picker-title"
+                className="flex max-h-[min(680px,calc(100vh-48px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-[18px] bg-surface p-0 shadow-xl"
+              >
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div>
+                    <h3 id="agent-plugin-picker-title" className="text-sm font-semibold text-foreground">添加插件</h3>
+                    <p className="mt-0.5 text-[11px] text-muted">勾选后确认，插件内的连接器与技能将授权给该智能体</p>
+                  </div>
+                  <span className="rounded-full bg-primary-muted px-2.5 py-1 text-[11px] font-semibold text-primary">
+                    已选 {draftPluginIds.length}
+                  </span>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {assignedPlugins.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {assignedPlugins.map(plugin => {
+                        const checked = draftPluginIds.includes(plugin.id);
+                        const hasConnector = Array.isArray(plugin.connectors) && plugin.connectors.length > 0;
+                        return (
+                          <label
+                            key={plugin.id}
+                            className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-2 text-xs transition-colors ${
+                              checked
+                                ? 'border-primary/60 bg-primary-muted text-primary ring-1 ring-primary/20'
+                                : 'border-border-subtle text-secondary hover:border-foreground/20'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleDraftPlugin(plugin.id)}
+                              className="h-4 w-4 rounded border-border accent-primary"
+                            />
+                            <span className={`min-w-0 flex-1 truncate ${checked ? 'font-semibold text-primary' : 'text-foreground'}`}>
+                              {pluginLabel(plugin)}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-muted">
+                              {hasConnector ? '连接器+技能' : '技能'}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">暂无已启用的插件</p>
+                  )}
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setPluginPickerOpen(false)}
+                    className="h-8 rounded-lg px-3 text-xs font-medium text-secondary hover:bg-surface-raised"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPluginIds(draftPluginIds);
+                      setPluginPickerOpen(false);
+                    }}
+                    className="h-8 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                  >
+                    确认添加
+                  </button>
+                </div>
+              </Modal>
+            )}
             <div className="rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
