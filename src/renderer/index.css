@@ -1181,6 +1181,66 @@ select::-ms-expand {
   }
 }
 
+:root {
+  --cog-motion-fast: 120ms;
+  --cog-motion-base: 180ms;
+  --cog-motion-slow: 240ms;
+  --cog-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --cog-ease-enter: cubic-bezier(0.25, 1, 0.5, 1);
+  --cog-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.cog-motion-interactive {
+  transition-property: background-color, border-color, color, box-shadow, opacity;
+  transition-duration: var(--cog-motion-fast);
+  transition-timing-function: var(--cog-ease-standard);
+}
+
+.cog-motion-interactive:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.cog-motion-enter {
+  animation: cog-motion-fade-up var(--cog-motion-base) var(--cog-ease-enter) both;
+}
+
+.cog-motion-drawer {
+  animation: cog-motion-drawer-in var(--cog-motion-slow) var(--cog-ease-enter) both;
+}
+
+@keyframes cog-motion-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cog-motion-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cog-motion-interactive:active:not(:disabled) {
+    transform: none;
+  }
+
+  .cog-motion-enter,
+  .cog-motion-drawer {
+    animation: none;
+  }
+}
+
 /* Skeleton loading */
 .skeleton {
   background-color: var(--lobster-surface-raised);

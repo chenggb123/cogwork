@@ -339,7 +339,7 @@ const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
         </section>
 
         {(viewMode === 'create' || viewMode === 'edit') && hasRightPanel && (
-          <aside className="flex min-h-0 min-w-0 flex-[0_0_47%] flex-col overflow-hidden border-l border-border bg-background max-[760px]:flex-[1_1_100%] max-[760px]:border-l-0">
+          <aside className="cog-motion-drawer flex min-h-0 min-w-0 flex-[0_0_47%] flex-col overflow-hidden border-l border-border bg-background max-[760px]:flex-[1_1_100%] max-[760px]:border-l-0">
             <div className="flex h-11 min-h-11 shrink-0 items-center justify-between gap-4 border-b border-border px-5">
               {viewMode === 'edit' && selectedTask ? (
                 <div

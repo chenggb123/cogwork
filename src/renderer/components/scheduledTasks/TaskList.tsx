@@ -214,7 +214,7 @@ const TaskList: React.FC<TaskListProps> = ({
                 setCreateMenuOpen(false);
                 onCreateNew();
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-l-[10px] bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="cog-motion-interactive inline-flex h-9 items-center gap-1.5 rounded-l-[10px] bg-primary px-3.5 text-[13px] font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <PlusIcon className="h-3.5 w-3.5" />
               {i18nService.t('scheduledTasksNewTask')}
@@ -226,7 +226,7 @@ const TaskList: React.FC<TaskListProps> = ({
               title={i18nService.t('scheduledTasksCreateMenu')}
               aria-haspopup="menu"
               aria-expanded={createMenuOpen}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-r-[10px] border-l border-primary-foreground/30 bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="cog-motion-interactive inline-flex h-9 w-9 items-center justify-center rounded-r-[10px] border-l border-primary-foreground/30 bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               <ChevronDownIcon className="h-3.5 w-3.5" />
             </button>
@@ -263,7 +263,7 @@ const TaskList: React.FC<TaskListProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setStatusFilter(filter)}
-                className={`h-8 rounded-full px-3 text-[13px] font-medium leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                className={`cog-motion-interactive h-8 rounded-full px-3 text-[13px] font-medium leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                   isActive
                     ? 'bg-primary-muted text-primary ring-1 ring-primary/25'
                     : 'text-secondary hover:bg-surface-raised hover:text-foreground'
@@ -306,7 +306,7 @@ const TaskList: React.FC<TaskListProps> = ({
         {visibleTasks.length === 0 ? (
           <div
             role="status"
-            className="mx-auto my-auto flex w-full max-w-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-border-subtle bg-surface/60 px-6 py-10 text-center text-sm text-secondary shadow-subtle"
+            className="cog-motion-enter mx-auto my-auto flex w-full max-w-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-border-subtle bg-surface/60 px-6 py-10 text-center text-sm text-secondary shadow-subtle"
           >
             <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised">
               <ClockIcon className="h-6 w-6 text-secondary/70" />
@@ -331,7 +331,7 @@ const TaskList: React.FC<TaskListProps> = ({
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="mt-4 inline-flex h-9 items-center rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="cog-motion-interactive mt-4 inline-flex h-9 items-center rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 {i18nService.t('scheduledTasksEmptyNewAction')}
               </button>
@@ -384,7 +384,7 @@ const TaskList: React.FC<TaskListProps> = ({
                       });
                       onSelectTask(task.id);
                     }}
-                    className={`group flex w-full items-start justify-start gap-3 rounded-[14px] border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                    className={`cog-motion-interactive group flex w-full items-start justify-start gap-3 rounded-[14px] border px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                       isSelected
                         ? 'border-primary/50 bg-primary-muted'
                         : 'border-border bg-surface hover:border-primary/25 hover:bg-surface-raised/60'
