@@ -347,7 +347,7 @@ const TaskList: React.FC<TaskListProps> = ({
             )}
           </div>
         ) : (
-          <ul className="m-0 flex flex-col gap-0.5 p-0 list-none" aria-label={i18nService.t('scheduledTasksTabTasks')}>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={i18nService.t('scheduledTasksTabTasks')}>
             {visibleTasks.map(task => {
               const isSelected = selectedTaskId === task.id;
               const isRunning = Boolean(task.state.runningAtMs);
@@ -384,13 +384,15 @@ const TaskList: React.FC<TaskListProps> = ({
                       });
                       onSelectTask(task.id);
                     }}
-                    className={`group flex w-full items-start justify-start gap-3 rounded-xl px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${
-                      isSelected ? 'bg-surface-raised' : 'hover:bg-surface-raised/80'
+                    className={`group flex w-full items-start justify-start gap-3 rounded-[14px] border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                      isSelected
+                        ? 'border-primary/50 bg-primary-muted'
+                        : 'border-border bg-surface hover:border-primary/25 hover:bg-surface-raised/60'
                     }`}
                   >
                     <ClockIcon
                       className={`mt-0.5 h-4 w-4 shrink-0 ${
-                        task.enabled ? 'text-secondary/65' : 'text-secondary/40'
+                        task.enabled ? 'text-primary/70' : 'text-secondary/50'
                       }`}
                     />
                     <span className="min-w-0 flex-1">
