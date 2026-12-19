@@ -228,7 +228,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
               : i18nService.t('agentSkillsNoMatches')}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2">
             {filteredSkills.map((skill) => {
               const isSelected = selectedSkillIds.includes(skill.id);
               const description = shouldUseFallbackDescription

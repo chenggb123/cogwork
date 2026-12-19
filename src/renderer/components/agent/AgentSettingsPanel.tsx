@@ -1355,7 +1355,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     : `仅勾选的插件对该智能体可用（已选 ${allowedPluginIds.length}/${assignedPlugins.length}）。`}
                 </p>
                 {pluginIds.length > 0 && (
-                <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                <div className="mt-2 grid grid-cols-1 gap-1.5">
                   {assignedPlugins.length > 0 ? assignedPlugins.map(plugin => {
                     const checked = allowedPluginIds.includes(plugin.id);
                     const hasConnector = Array.isArray(plugin.connectors) && plugin.connectors.length > 0;
