@@ -156,6 +156,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const defaultSelectedModel = useSelector((state: RootState) => state.model.defaultSelectedModel);
   const skills = useSelector((state: RootState) => state.skill.skills);
   const mcpServers = useSelector((state: RootState) => state.mcp.servers);
+  const installedKits = useSelector((state: RootState) => state.kit.installedKits);
 
   const [agent, setAgent] = useState<Agent | null>(null);
   const [name, setName] = useState('');
@@ -174,6 +175,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const [workingDirectory, setWorkingDirectory] = useState('');
   const [restrictSkills, setRestrictSkills] = useState(false);
   const [skillIds, setSkillIds] = useState<string[]>([]);
+  const [pluginIds, setPluginIds] = useState<string[]>([]);
   const [subagentCollaborationMode, setSubagentCollaborationMode] = useState<SubagentCollaborationMode>(
     SubagentCollaborationMode.All,
   );
@@ -232,6 +234,17 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const isMainAgent = isDefaultAgentId(agentId);
   const enabledSkills = useMemo(() => skills.filter(skill => skill.enabled), [skills]);
   const enabledMcpServers = useMemo(() => mcpServers.filter(server => server.enabled), [mcpServers]);
+  const assignedPlugins = useMemo(() => Object.values(installedKits).filter(kit => kit.enabled !== false), [installedKits]);
+  const allowedPluginIds = useMemo(
+    () => (pluginIds.length === 0 ? assignedPlugins.map(kit => kit.id) : pluginIds.filter(id => assignedPlugins.some(kit => kit.id === id))),
+    [assignedPlugins, pluginIds],
+  );
+  const togglePlugin = (pluginId: string) => {
+    const next = allowedPluginIds.includes(pluginId)
+      ? allowedPluginIds.filter(id => id !== pluginId)
+      : [...allowedPluginIds, pluginId];
+    setPluginIds(next.length === assignedPlugins.length ? [] : next);
+  };
   const effectiveSkillIds = useMemo(
     () => resolveEffectiveAgentSkillIds({ isMainAgent, restrictSkills, skillIds }),
     [isMainAgent, restrictSkills, skillIds],
@@ -253,6 +266,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
     icon: '',
     workingDirectory: '',
     skillIds: [] as string[],
+    pluginIds: [] as string[],
     subagentCollaborationMode: SubagentCollaborationMode.All as SubagentCollaborationMode,
     subagentAllowAgentIds: [] as string[],
   });
@@ -291,6 +305,9 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
     ) {
       changedFields.push('skillIds');
     }
+    if (JSON.stringify(pluginIds) !== JSON.stringify(init.pluginIds)) {
+      changedFields.push('pluginIds');
+    }
     const collaborationDiff = hasCollaborationChanged(
       {
         mode: init.subagentCollaborationMode,
@@ -319,6 +336,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
     boundKeys,
     description,
     effectiveSkillIds,
+    pluginIds,
     icon,
     initialBoundKeys,
     isMainAgent,
@@ -467,6 +485,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
       setModelSelectionMode(a.modelSelectionMode ?? AgentModelSelectionMode.Explicit);
       setWorkingDirectory(a.workingDirectory ?? '');
       setSkillIds(initialSkillIds);
+      setPluginIds(a.pluginIds ?? []);
       setRestrictSkills(!isMain && initialSkillIds.length > 0);
       setSubagentCollaborationMode(nextCollaborationMode);
       setSubagentAllowAgentIds(a.subagentAllowAgentIds ?? []);
@@ -479,6 +498,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
         icon: a.icon,
         workingDirectory: a.workingDirectory ?? '',
         skillIds: initialSkillIds,
+        pluginIds: a.pluginIds ?? [],
         subagentCollaborationMode: nextCollaborationMode,
         subagentAllowAgentIds: a.subagentAllowAgentIds ?? [],
       };
@@ -832,6 +852,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
         ...(changedFields.includes('workingDirectory') ? { workingDirectory: workingDirectory.trim() } : {}),
         ...(icon.trim() !== initialValuesRef.current.icon ? { icon: icon.trim() } : {}),
         ...(changedFields.includes('skillIds') ? { skillIds: effectiveSkillIds } : {}),
+        ...(changedFields.includes('pluginIds') ? { pluginIds } : {}),
         ...(changedFields.includes('subagentCollaborationMode') || changedFields.includes('subagentAllowAgentIds')
           ? resolvedCollaboration : {}),
       });
@@ -919,6 +940,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
         icon,
         workingDirectory: workingDirectory.trim(),
         skillIds: effectiveSkillIds,
+        pluginIds,
       };
       await handleSave(() => onStartChat(updatedAgent));
       return;
@@ -1297,29 +1319,45 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                 </div>
               )}
 
-              <div
-                className="mt-4 border-t border-border-subtle pt-3"
-                title={i18nService.t('agentSettingsMcpSummaryHint')}
-              >
+              <div className="mt-4 border-t border-border-subtle pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-foreground">
-                    {i18nService.t('agentSettingsMcpSectionTitle')}
+                  <span className="text-xs font-medium text-foreground">插件范围</span>
+                  <span className="text-[11px] text-muted">
+                    {pluginIds.length === 0 ? '全部已启用插件' : `已限定 ${allowedPluginIds.length}/${assignedPlugins.length} 个`}
                   </span>
-                  <span className="text-[11px] text-muted">{enabledMcpServers.length}</span>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {enabledMcpServers.length > 0 ? enabledMcpServers.map(server => (
-                    <span
-                      key={server.id}
-                      className="max-w-[180px] truncate rounded-md bg-surface-raised px-2 py-1 text-[11px] text-secondary"
-                    >
-                      {server.name}
-                    </span>
-                  )) : (
-                    <span className="text-[11px] text-muted">
-                      {i18nService.t('agentSettingsMcpEmpty')}
-                    </span>
+                <p className="mt-1 text-[11px] text-muted">
+                  插件内的连接器与技能仅对该智能体可用；不勾选任何插件时自动继承全部已启用插件。
+                </p>
+                <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                  {assignedPlugins.length > 0 ? assignedPlugins.map(plugin => {
+                    const checked = allowedPluginIds.includes(plugin.id);
+                    const hasConnector = Array.isArray(plugin.connectors) && plugin.connectors.length > 0;
+                    return (
+                      <label
+                        key={plugin.id}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border border-border-subtle px-2 py-1.5 text-[11px] text-secondary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => togglePlugin(plugin.id)}
+                          className="h-3.5 w-3.5 rounded border-border accent-foreground"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-foreground">
+                          {typeof plugin.name === 'string' ? plugin.name : (plugin.name?.zh || plugin.id)}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted">
+                          {hasConnector ? '连接器+技能' : '技能'}
+                        </span>
+                      </label>
+                    );
+                  }) : (
+                    <span className="text-[11px] text-muted">暂无已启用的插件</span>
                   )}
+                </div>
+                <div className="mt-1.5 text-[10px] text-muted">
+                  当前全局已启用连接器：{enabledMcpServers.length} 个
                 </div>
               </div>
             </div>

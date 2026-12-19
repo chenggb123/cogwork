@@ -3318,9 +3318,23 @@ const getDshBootstrap = (): DshBootstrap => {
         const agent = agentId && agentId !== AgentId.Main
           ? getAgentManager().getAgent(agentId)
           : undefined;
+        const pluginIds = agent?.pluginIds;
+        const pluginSkillIds: string[] = [];
+        if (Array.isArray(pluginIds) && pluginIds.length > 0) {
+          const installedKits = getStore().get<Record<string, {
+            skills?: { skillIds?: string[] } | null;
+          }>>('kits_installed') ?? {};
+          for (const pluginId of pluginIds) {
+            for (const skillId of installedKits[pluginId]?.skills?.skillIds ?? []) {
+              if (typeof skillId === 'string' && skillId.trim()) pluginSkillIds.push(skillId.trim());
+            }
+          }
+        }
         return resolveAllowedSkillIdsForTurn({
           agentId,
-          agentSkillIds: agent?.skillIds,
+          agentSkillIds: pluginSkillIds.length > 0
+            ? [...new Set([...(agent?.skillIds ?? []), ...pluginSkillIds])]
+            : agent?.skillIds,
           optionSkillIds,
         });
       },
