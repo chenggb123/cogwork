@@ -120,6 +120,7 @@ class AgentService {
           presetRevision: a.presetRevision,
           dismissedPresetRevision: a.dismissedPresetRevision,
           skillIds: a.skillIds ?? [],
+          pluginIds: a.pluginIds ?? [],
           subagentCollaborationMode: normalizeSubagentCollaborationMode(a.subagentCollaborationMode),
           subagentAllowAgentIds: a.subagentAllowAgentIds ?? [],
         }));
@@ -143,6 +144,7 @@ class AgentService {
     workingDirectory?: string;
     icon?: string;
     skillIds?: string[];
+    pluginIds?: string[];
     subagentCollaborationMode?: SubagentCollaborationMode;
     subagentAllowAgentIds?: string[];
   }): Promise<Agent | null> {
@@ -170,6 +172,7 @@ class AgentService {
           presetId: agent.presetId,
           presetRevision: agent.presetRevision,
           skillIds: agent.skillIds ?? [],
+          pluginIds: agent.pluginIds ?? [],
           subagentCollaborationMode: normalizeSubagentCollaborationMode(agent.subagentCollaborationMode),
           subagentAllowAgentIds: agent.subagentAllowAgentIds ?? [],
         }));
@@ -193,6 +196,7 @@ class AgentService {
     workingDirectory?: string;
     icon?: string;
     skillIds?: string[];
+    pluginIds?: string[];
     subagentCollaborationMode?: SubagentCollaborationMode;
     subagentAllowAgentIds?: string[];
     enabled?: boolean;
@@ -219,6 +223,7 @@ class AgentService {
           store.dispatch(clearAgentSelectedModel(id));
         }
         const skillIds = agent.skillIds ?? [];
+        const pluginIds = agent.pluginIds ?? [];
         store.dispatch(updateAgentAction({
           id: agent.id,
           updates: {
@@ -237,6 +242,7 @@ class AgentService {
             pinOrder: agent.pinOrder ?? null,
             sortOrder: agent.sortOrder ?? null,
             skillIds,
+            pluginIds,
             subagentCollaborationMode: normalizeSubagentCollaborationMode(agent.subagentCollaborationMode),
             subagentAllowAgentIds: agent.subagentAllowAgentIds ?? [],
           },
@@ -270,6 +276,7 @@ class AgentService {
     workingDirectory?: string;
     icon?: string;
     skillIds?: string[];
+    pluginIds?: string[];
     subagentCollaborationMode?: SubagentCollaborationMode;
     subagentAllowAgentIds?: string[];
     enabled?: boolean;
@@ -305,6 +312,7 @@ class AgentService {
         presetId: agent.presetId,
         presetRevision: agent.presetRevision,
         skillIds: agent.skillIds ?? [],
+        pluginIds: agent.pluginIds ?? [],
         subagentCollaborationMode: normalizeSubagentCollaborationMode(agent.subagentCollaborationMode),
         subagentAllowAgentIds: agent.subagentAllowAgentIds ?? [],
       }));
@@ -466,6 +474,7 @@ class AgentService {
           presetId: agent.presetId,
           presetRevision: agent.presetRevision,
           skillIds: agent.skillIds ?? [],
+          pluginIds: agent.pluginIds ?? [],
           subagentCollaborationMode: normalizeSubagentCollaborationMode(agent.subagentCollaborationMode),
           subagentAllowAgentIds: agent.subagentAllowAgentIds ?? [],
         }));

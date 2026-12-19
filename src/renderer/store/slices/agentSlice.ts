@@ -27,6 +27,7 @@ interface AgentSummary {
   presetRevision?: number;
   dismissedPresetRevision?: number;
   skillIds: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds: string[];
 }
