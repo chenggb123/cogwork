@@ -306,7 +306,7 @@ const TaskList: React.FC<TaskListProps> = ({
         {visibleTasks.length === 0 ? (
           <div
             role="status"
-            className="flex flex-1 flex-col items-center justify-center px-5 py-16 text-center text-sm text-secondary"
+            className="mx-auto my-auto flex w-full max-w-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-border-subtle bg-surface/60 px-6 py-10 text-center text-sm text-secondary shadow-subtle"
           >
             <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised">
               <ClockIcon className="h-6 w-6 text-secondary/70" />
