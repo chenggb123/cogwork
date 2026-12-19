@@ -237,20 +237,24 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
                   onClick={() => toggle(skill.id)}
                   className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:border-foreground/25 hover:bg-surface-raised/50 ${
                     isSelected
-                      ? 'border-foreground/35 bg-surface-raised/60'
+                      ? 'border-primary/60 bg-primary-muted ring-1 ring-primary/20'
                       : 'border-border bg-surface'
                   }`}
                 >
                   <div
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                       isSelected
-                        ? 'border-foreground bg-foreground'
+                        ? 'border-primary bg-primary'
                         : 'border-border bg-surface'
                     }`}
                   >
-                    {isSelected && <CheckIcon className="h-3 w-3 text-background" />}
+                    {isSelected && <CheckIcon className="h-3 w-3 text-primary-foreground" />}
                   </div>
-                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                  <span
+                    className={`min-w-0 flex-1 truncate text-xs ${
+                      isSelected ? 'font-semibold text-primary' : 'font-medium text-foreground'
+                    }`}
+                  >
                     {skill.name}
                   </span>
                 </button>
