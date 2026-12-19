@@ -384,7 +384,7 @@ const TaskList: React.FC<TaskListProps> = ({
                       });
                       onSelectTask(task.id);
                     }}
-                    className={`cog-motion-interactive group flex w-full items-start justify-start gap-3 rounded-[14px] border px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                    className={`cog-motion-card group flex w-full items-start justify-start gap-3 rounded-[14px] border px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                       isSelected
                         ? 'border-primary/50 bg-primary-muted'
                         : 'border-border bg-surface hover:border-primary/25 hover:bg-surface-raised/60'

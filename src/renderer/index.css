@@ -1183,8 +1183,8 @@ select::-ms-expand {
 
 :root {
   --cog-motion-fast: 120ms;
-  --cog-motion-base: 180ms;
-  --cog-motion-slow: 240ms;
+  --cog-motion-base: 220ms;
+  --cog-motion-slow: 280ms;
   --cog-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --cog-ease-enter: cubic-bezier(0.25, 1, 0.5, 1);
   --cog-ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -1204,6 +1204,21 @@ select::-ms-expand {
   animation: cog-motion-fade-up var(--cog-motion-base) var(--cog-ease-enter) both;
 }
 
+.cog-motion-card {
+  transition-property: transform, background-color, border-color, box-shadow, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: var(--cog-ease-standard);
+}
+
+.cog-motion-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+
+.cog-motion-card:active {
+  transform: translateY(0) scale(0.995);
+}
+
 .cog-motion-drawer {
   animation: cog-motion-drawer-in var(--cog-motion-slow) var(--cog-ease-enter) both;
 }
@@ -1211,18 +1226,18 @@ select::-ms-expand {
 @keyframes cog-motion-fade-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(14px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes cog-motion-drawer-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
+    transform: translateX(32px);
   }
   to {
     opacity: 1;
@@ -1238,6 +1253,12 @@ select::-ms-expand {
   .cog-motion-enter,
   .cog-motion-drawer {
     animation: none;
+  }
+
+  .cog-motion-card:hover,
+  .cog-motion-card:active {
+    transform: none;
+    box-shadow: none;
   }
 }
 
