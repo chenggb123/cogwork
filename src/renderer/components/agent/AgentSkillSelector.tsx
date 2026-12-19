@@ -47,7 +47,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
   }, []);
 
   const enabledSkills = useMemo(
-    () => skills.filter((s) => s.enabled),
+    () => skills.filter((s) => s.enabled && !s.isBuiltIn),
     [skills],
   );
 

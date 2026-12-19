@@ -3332,9 +3332,15 @@ const getDshBootstrap = (): DshBootstrap => {
         }
         return resolveAllowedSkillIdsForTurn({
           agentId,
-          agentSkillIds: pluginSkillIds.length > 0
-            ? [...new Set([...(agent?.skillIds ?? []), ...pluginSkillIds])]
-            : agent?.skillIds,
+          agentSkillIds: (() => {
+            const explicitSkillIds = [...(agent?.skillIds ?? []), ...pluginSkillIds];
+            if (explicitSkillIds.length === 0) return agent?.skillIds;
+            const builtInSkillIds = getSkillManager()
+              .listSkills()
+              .filter(skill => skill.isBuiltIn && skill.enabled)
+              .map(skill => skill.id);
+            return [...new Set([...explicitSkillIds, ...builtInSkillIds])];
+          })(),
           optionSkillIds,
         });
       },
