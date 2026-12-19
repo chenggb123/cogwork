@@ -1322,13 +1322,39 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
               <div className="mt-4 border-t border-border-subtle pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-foreground">插件范围</span>
-                  <span className="text-[11px] text-muted">
-                    {pluginIds.length === 0 ? '全部已启用插件' : `已限定 ${allowedPluginIds.length}/${assignedPlugins.length} 个`}
-                  </span>
+                  <div className="inline-flex shrink-0 rounded-lg bg-surface-raised p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPluginIds([])}
+                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                        pluginIds.length === 0
+                          ? 'bg-surface font-medium text-foreground shadow-subtle'
+                          : 'text-secondary hover:text-foreground'
+                      }`}
+                    >
+                      全部插件
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pluginIds.length === 0) setPluginIds(assignedPlugins.map(kit => kit.id));
+                      }}
+                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                        pluginIds.length > 0
+                          ? 'bg-surface font-medium text-foreground shadow-subtle'
+                          : 'text-secondary hover:text-foreground'
+                      }`}
+                    >
+                      指定插件
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-[11px] text-muted">
-                  插件内的连接器与技能仅对该智能体可用；不勾选任何插件时自动继承全部已启用插件。
+                  {pluginIds.length === 0
+                    ? '该智能体继承全部已启用插件的连接器与技能。'
+                    : `仅勾选的插件对该智能体可用（已选 ${allowedPluginIds.length}/${assignedPlugins.length}）。`}
                 </p>
+                {pluginIds.length > 0 && (
                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                   {assignedPlugins.length > 0 ? assignedPlugins.map(plugin => {
                     const checked = allowedPluginIds.includes(plugin.id);
@@ -1356,6 +1382,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     <span className="text-[11px] text-muted">暂无已启用的插件</span>
                   )}
                 </div>
+                )}
                 <div className="mt-1.5 text-[10px] text-muted">
                   当前全局已启用连接器：{enabledMcpServers.length} 个
                 </div>
