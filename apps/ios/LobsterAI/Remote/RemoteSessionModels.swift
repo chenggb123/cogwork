@@ -1734,11 +1734,7 @@ struct RemoteUploadAttachment: Equatable {
     }
 
     private static func temporaryURL(pathExtension: String) throws -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let directory = base
-            .appendingPathComponent("LobsterAI", isDirectory: true)
-            .appendingPathComponent("Remote", isDirectory: true)
+        let directory = AppStoragePaths.remoteDirectory()
             .appendingPathComponent("InputStaging", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var resourceValues = URLResourceValues()
@@ -1825,11 +1821,7 @@ final class RemoteArtifactFileStore {
     ) {
         self.fileManager = fileManager
         self.availableCapacity = availableCapacity
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        self.rootURL = rootURL ?? base
-            .appendingPathComponent("LobsterAI", isDirectory: true)
-            .appendingPathComponent("Remote", isDirectory: true)
+        self.rootURL = rootURL ?? AppStoragePaths.remoteDirectory(fileManager: fileManager)
             .appendingPathComponent("ArtifactCache", isDirectory: true)
     }
 
@@ -2193,11 +2185,7 @@ final class RemoteInputAttachmentFileStore {
     ) {
         self.fileManager = fileManager
         self.availableCapacity = availableCapacity
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-        self.rootURL = rootURL ?? base
-            .appendingPathComponent("LobsterAI", isDirectory: true)
-            .appendingPathComponent("Remote", isDirectory: true)
+        self.rootURL = rootURL ?? AppStoragePaths.remoteDirectory(fileManager: fileManager)
             .appendingPathComponent("InputAttachmentCache", isDirectory: true)
     }
 

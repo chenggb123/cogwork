@@ -7,11 +7,13 @@ import {
 } from '@heroicons/react/24/outline';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
 
 import {
   DEFAULT_DSH_PERMISSION_PRESET,
   DshPermissionPreset,
 } from '../../../shared/dshEngine/hostConstants';
+import { selectEnterpriseAccountContext } from '../../features/enterpriseAccount/selectors';
 import {
   DSH_PERMISSION_PRESET_CHANGED_EVENT,
   dshHostService,
@@ -22,14 +24,17 @@ import { i18nService } from '../../services/i18n';
 import FullAccessConfirmDialog from './FullAccessConfirmDialog';
 import {
   getPermissionPresetOption,
+  isPermissionPresetAvailable,
   PERMISSION_PRESET_OPTIONS,
   requiresPermissionPresetConfirmation,
+  resolveEffectivePermissionPreset,
 } from './permissionPresetOptions';
 
 interface PermissionModeSelectorProps {
   sessionId?: string | null;
   compact?: boolean;
   disabled?: boolean;
+  temporaryReadOnly?: boolean;
 }
 
 const PRESET_ICONS: Record<DshPermissionPreset, React.ComponentType<{ className?: string }>> = {
@@ -42,6 +47,7 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
   sessionId,
   compact = false,
   disabled = false,
+  temporaryReadOnly = false,
 }) => {
   const [preset, setPreset] = useState<DshPermissionPreset>(DEFAULT_DSH_PERMISSION_PRESET);
   const [open, setOpen] = useState(false);
@@ -50,6 +56,8 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
   const [menuPos, setMenuPos] = useState<{ left: number; bottom: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
+  const fullAccessDisabled = enterpriseAccountContext?.clientPolicy?.features?.fullAccess === false;
 
   const normalizedSessionId = typeof sessionId === 'string' && sessionId.trim()
     ? sessionId.trim()
@@ -64,7 +72,7 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
     return () => {
       active = false;
     };
-  }, [normalizedSessionId]);
+  }, [normalizedSessionId, fullAccessDisabled]);
 
   useEffect(() => {
     let active = true;
@@ -126,10 +134,18 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
     };
   }, [open]);
 
-  const currentOption = getPermissionPresetOption(preset);
+  const effectivePreset = temporaryReadOnly
+    ? DshPermissionPreset.ReadOnly
+    : resolveEffectivePermissionPreset(preset, !fullAccessDisabled);
+  const currentOption = getPermissionPresetOption(effectivePreset);
   const CurrentIcon = PRESET_ICONS[currentOption.value];
+  const modeLabel = temporaryReadOnly
+    ? i18nService.t('coworkAskTemporaryReadOnly')
+    : i18nService.t('coworkPermissionModeLabel');
 
   const applyPreset = async (nextPreset: DshPermissionPreset) => {
+    if (temporaryReadOnly) return;
+    if (!isPermissionPresetAvailable(nextPreset, !fullAccessDisabled)) return;
     if (nextPreset === preset || updating) return;
     setUpdating(true);
     try {
@@ -145,6 +161,8 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
   };
 
   const handleSelect = (nextPreset: DshPermissionPreset) => {
+    if (temporaryReadOnly) return;
+    if (!isPermissionPresetAvailable(nextPreset, !fullAccessDisabled)) return;
     setOpen(false);
     if (nextPreset === preset || updating) return;
     if (requiresPermissionPresetConfirmation(preset, nextPreset)) {
@@ -155,6 +173,10 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
   };
 
   const handleConfirmFullAccess = async () => {
+    if (fullAccessDisabled) {
+      setConfirmFullAccessOpen(false);
+      return;
+    }
     await applyPreset(DshPermissionPreset.FullAccess);
     setConfirmFullAccessOpen(false);
   };
@@ -164,7 +186,8 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
       <button
         ref={triggerRef}
         type="button"
-        disabled={disabled || updating}
+        data-cowork-permission-trigger="true"
+        disabled={disabled || updating || temporaryReadOnly}
         onClick={() => setOpen((prev) => !prev)}
         className={`flex items-center gap-1 rounded-lg transition-colors ${
           compact
@@ -173,9 +196,9 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
         } text-[13px] ${currentOption.accentClass} hover:text-foreground disabled:opacity-50 ${
           open ? 'bg-surface-raised text-foreground' : ''
         }`}
-        aria-label={`${i18nService.t('coworkPermissionModeLabel')}: ${i18nService.t(currentOption.labelKey)}`}
+        aria-label={`${modeLabel}: ${i18nService.t(currentOption.labelKey)}`}
         aria-expanded={open}
-        title={`${i18nService.t('coworkPermissionModeLabel')}: ${i18nService.t(currentOption.labelKey)}`}
+        title={`${modeLabel}: ${i18nService.t(currentOption.labelKey)}`}
       >
         <CurrentIcon className="h-4 w-4 shrink-0" />
         {!compact && (
@@ -200,19 +223,22 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
           </div>
           {PERMISSION_PRESET_OPTIONS.map((option) => {
             const OptionIcon = PRESET_ICONS[option.value];
-            const selected = option.value === preset;
+            const selected = option.value === effectivePreset;
+            const blocked = !isPermissionPresetAvailable(option.value, !fullAccessDisabled);
             return (
               <button
                 key={option.value}
                 type="button"
                 role="menuitemradio"
                 aria-checked={selected}
+                aria-disabled={blocked}
+                disabled={blocked}
                 onClick={() => handleSelect(option.value)}
                 className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-foreground transition-colors ${
                   selected
                     ? 'bg-surface-raised'
                     : 'hover:bg-surface-raised'
-                }`}
+                } disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent`}
               >
                 <OptionIcon className={`mt-0.5 h-4 w-4 shrink-0 ${option.accentClass}`} />
                 <div className="min-w-0 flex-1">
@@ -229,6 +255,11 @@ const PermissionModeSelector: React.FC<PermissionModeSelectorProps> = ({
               </button>
             );
           })}
+          {fullAccessDisabled && (
+            <p className="mx-1.5 mb-1 mt-1 rounded-lg bg-surface-raised px-2.5 py-2 text-[11px] leading-snug text-secondary">
+              {i18nService.t('enterpriseFullAccessDisabled')}
+            </p>
+          )}
         </div>,
         document.body,
       )}

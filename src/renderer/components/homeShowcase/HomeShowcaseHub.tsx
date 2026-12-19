@@ -6,8 +6,10 @@ import {
   GlobeAltIcon,
   MagnifyingGlassCircleIcon,
   PhotoIcon,
+  StarIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -41,6 +43,11 @@ import {
 } from '../../services/homeShowcaseDraft';
 import { i18nService } from '../../services/i18n';
 import { prepareImageCreationDraft } from '../../services/imageCreationDraft';
+import {
+  filterInspirationExamples,
+  readInspirationFavoriteIds,
+  toggleInspirationFavorite,
+} from '../../services/inspirationFavorites';
 import type { RootState } from '../../store';
 import Modal from '../common/Modal';
 import { CoworkUiEvent } from '../cowork/constants';
@@ -50,13 +57,14 @@ import ImageExampleShelf from '../imageCreation/ImageExampleShelf';
 import { useImageCreationCatalog } from '../imageCreation/useImageCreationCatalog';
 import HomePptCreation from '../pptCreation/HomePptCreation';
 import { usePptCatalog } from '../pptCreation/usePptCatalog';
-import { QuickActionChip } from '../quick-actions';
+import { QUICK_ACTION_PROMPT_GROUP_CLASS, QuickActionChip } from '../quick-actions';
 import RemixExampleDialog from './RemixExampleDialog';
 import { ShowcaseCardThumbnail } from './ShowcasePreviewCard';
 
 interface PrimaryCardMeta {
   id: HomeShowcasePrimaryEntryId;
   titleKey: string;
+  descriptionKey: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number | string }>;
   iconAccent: string;
 }
@@ -65,32 +73,37 @@ const PRIMARY_CARDS: Record<HomeShowcasePrimaryEntryId, PrimaryCardMeta> = {
   [HomeShowcaseCategoryId.DataAnalysis]: {
     id: HomeShowcaseCategoryId.DataAnalysis,
     titleKey: 'homeCategoryDataAnalysis',
+    descriptionKey: 'homeCategoryDataAnalysisDesc',
     icon: ChartBarIcon,
-    iconAccent: 'text-emerald-600 dark:text-emerald-400',
+    iconAccent: 'bg-surface-raised text-secondary',
   },
   [HomeShowcaseCategoryId.DeepResearch]: {
     id: HomeShowcaseCategoryId.DeepResearch,
     titleKey: 'homeCategoryDeepResearch',
+    descriptionKey: 'homeCategoryDeepResearchDesc',
     icon: MagnifyingGlassCircleIcon,
-    iconAccent: 'text-indigo-500 dark:text-indigo-400',
+    iconAccent: 'bg-surface-raised text-secondary',
   },
   [HomeShowcaseCategoryId.Website]: {
     id: HomeShowcaseCategoryId.Website,
     titleKey: 'homeCategoryWebsite',
+    descriptionKey: 'homeCategoryWebsiteDesc',
     icon: GlobeAltIcon,
-    iconAccent: 'text-blue-500 dark:text-blue-400',
+    iconAccent: 'bg-surface-raised text-secondary',
   },
   [HomeShowcaseCategoryId.ImageCreation]: {
     id: HomeShowcaseCategoryId.ImageCreation,
     titleKey: 'homeCategoryImageCreation',
+    descriptionKey: 'homeCategoryImageCreationDesc',
     icon: PhotoIcon,
-    iconAccent: 'text-amber-500 dark:text-amber-400',
+    iconAccent: 'bg-surface-raised text-secondary',
   },
   [HOME_SHOWCASE_EXPLORE_MORE_ID]: {
     id: HOME_SHOWCASE_EXPLORE_MORE_ID,
     titleKey: 'homeCategoryExploreMore',
+    descriptionKey: 'homeCategoryExploreMoreDesc',
     icon: EllipsisHorizontalIcon,
-    iconAccent: 'text-secondary',
+    iconAccent: 'bg-surface-raised text-secondary',
   },
 };
 
@@ -126,18 +139,21 @@ interface HomeShowcaseHubProps {
   selectedCategoryId: string | null;
   onCategorySelect: (entryId: HomeShowcasePrimaryEntryId | null) => void;
   onDraftReady: (prompt: string) => void;
+  standalone?: boolean;
 }
 
 const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
   selectedCategoryId,
   onCategorySelect,
   onDraftReady,
+  standalone = false,
 }) => {
   const t = (key: string) => i18nService.t(key);
   const language = i18nService.getLanguage();
   const { catalog: imageCatalog, failed: imageFailed, retry: retryImageCatalog } = useImageCreationCatalog();
   const { catalog: remotePptCatalog } = usePptCatalog();
   const owner = useSelector((state: RootState) => `${state.auth.ownerAccountKey}:${state.auth.accountGeneration}`);
+  const favoriteOwner = useSelector((state: RootState) => state.auth.ownerAccountKey || 'local');
 
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [exploreTab, setExploreTab] = useState<HomeShowcaseExploreTabId>(HOME_SHOWCASE_EXPLORE_RECOMMENDED_ID);
@@ -146,6 +162,15 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
   const [modalTab, setModalTab] = useState<'all' | BuiltinShowcaseCategoryId>('all');
   const [selectedExample, setSelectedExample] = useState<HomeShowcaseExample | null>(null);
   const [selectedImage, setSelectedImage] = useState<ImageCreationExample | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => (
+    readInspirationFavoriteIds(
+      typeof window !== 'undefined' ? window.localStorage : undefined,
+      favoriteOwner,
+    )
+  ));
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const mountedRef = useRef(true);
   const preparationRef = useRef(0);
@@ -175,6 +200,8 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
       setBrowseAllOpen(false);
       setActiveFilter('all');
       setExploreTab(HOME_SHOWCASE_EXPLORE_RECOMMENDED_ID);
+      setSearchQuery('');
+      setFavoritesOnly(false);
     };
     const onFocusInput = (event: Event) => {
       if ((event as CustomEvent<{ clear?: boolean }>).detail?.clear) reset();
@@ -194,7 +221,16 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
     setSelectedImage(null);
     setBrowseAllOpen(false);
     setActiveFilter('all');
+    setSearchQuery('');
+    setFavoritesOnly(false);
   }, [owner]);
+
+  useEffect(() => {
+    setFavoriteIds(readInspirationFavoriteIds(
+      typeof window !== 'undefined' ? window.localStorage : undefined,
+      favoriteOwner,
+    ));
+  }, [favoriteOwner]);
 
   useEffect(() => {
     setActiveFilter('all');
@@ -267,6 +303,34 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
     onCategorySelect(null);
     onDraftReady(prompt);
     return true;
+  };
+
+  const discoveryActive = standalone && (Boolean(searchQuery.trim()) || favoritesOnly);
+  const discoveryExamples = useMemo(() => (
+    discoveryActive
+      ? filterInspirationExamples(getAllBuiltinShowcaseExamples(), {
+        query: searchQuery,
+        language,
+        favoritesOnly,
+        favoriteIds: favoriteIdSet,
+      })
+      : []
+  ), [
+    discoveryActive,
+    favoriteIdSet,
+    favoritesOnly,
+    language,
+    searchQuery,
+  ]);
+
+  const toggleFavorite = (exampleId: string) => {
+    const next = toggleInspirationFavorite(
+      typeof window !== 'undefined' ? window.localStorage : undefined,
+      favoriteOwner,
+      exampleId,
+      favoriteIdSet.has(exampleId),
+    );
+    setFavoriteIds(next);
   };
 
   const activeDirectBuiltinCategory: BuiltinShowcaseCategoryId | null = (
@@ -358,36 +422,61 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
   const renderCoverGrid = (examples: HomeShowcaseExample[], full = false) => (
     <div className="[container-type:inline-size]">
       <div className="grid grid-cols-4 gap-x-4 gap-y-5 [@container_(max-width:459px)]:grid-cols-2 [@container_(min-width:460px)_and_(max-width:639px)]:grid-cols-3">
-        {(full ? examples : examples.slice(0, 8)).map((example, index) => (
-          <button
-            key={example.id}
-            type="button"
-            data-showcase-example={example.id}
-            title={example.title[language]}
-            aria-label={`${example.title[language]} · ${t('homeShowcasePreviewAria')}`}
-            onClick={() => setSelectedExample(example)}
-            className={`group min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-background ${
-              !full && activeFilter === 'all' ? hiddenWhenNarrow(index) : ''
-            }`}
-          >
-            <ShowcaseCardThumbnail example={example} />
-            <p className="mt-2 truncate px-0.5 text-xs font-medium leading-5 text-foreground">
-              {example.title[language]}
-            </p>
-          </button>
-        ))}
+        {(full ? examples : examples.slice(0, 8)).map((example, index) => {
+          const favorite = favoriteIdSet.has(example.id);
+          return (
+            <div
+              key={example.id}
+              className={`group relative min-w-0 ${
+                !full && activeFilter === 'all' && !discoveryActive
+                  ? hiddenWhenNarrow(index)
+                  : ''
+              }`}
+            >
+              <button
+                type="button"
+                data-showcase-example={example.id}
+                title={example.title[language]}
+                aria-label={`${example.title[language]} · ${t('homeShowcasePreviewAria')}`}
+                onClick={() => setSelectedExample(example)}
+                className="w-full rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+              >
+                <ShowcaseCardThumbnail example={example} />
+                <p className="mt-2 truncate px-0.5 text-xs font-medium leading-5 text-foreground">
+                  {example.title[language]}
+                </p>
+              </button>
+              {standalone && (
+                <button
+                  type="button"
+                  aria-label={t(favorite ? 'inspirationRemoveFavorite' : 'inspirationAddFavorite')}
+                  aria-pressed={favorite}
+                  title={t(favorite ? 'inspirationRemoveFavorite' : 'inspirationAddFavorite')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleFavorite(example.id);
+                  }}
+                  className={`absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/60 bg-black/35 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    favorite ? 'text-amber-300' : ''
+                  }`}
+                >
+                  {favorite
+                    ? <StarSolidIcon aria-hidden="true" className="h-4 w-4" />
+                    : <StarIcon aria-hidden="true" className="h-4 w-4" />}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 
   return (
     <div className="w-full" data-home-showcase-hub={activeEntry ? 'expanded' : 'overview'}>
-      {/* Single-row 5 clean Manus-style cards */}
+      {/* Prompt cards with short intent descriptions */}
       <div className="[container-type:inline-size] w-full">
-        <div
-          data-skin-quick-actions="true"
-          className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 [@container_(max-width:559px)]:!grid-cols-3 [@container_(max-width:399px)]:!grid-cols-2"
-        >
+        <div data-skin-quick-actions="true" className={QUICK_ACTION_PROMPT_GROUP_CLASS}>
           {HOME_SHOWCASE_PRIMARY_ORDER.map((entryId) => {
             const meta = PRIMARY_CARDS[entryId];
             const Icon = meta.icon;
@@ -396,12 +485,15 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
               <QuickActionChip
                 key={entryId}
                 selected={selected}
+                appearance="prompt"
                 data-home-category-card={entryId}
                 data-image-creation-tab={entryId === HomeShowcaseCategoryId.ImageCreation ? ImageCreation.TabId : undefined}
                 onClick={() => handleCardClick(entryId)}
-                icon={<Icon className="h-6 w-6" strokeWidth={1.75} />}
+                icon={<Icon className="h-[17px] w-[17px]" strokeWidth={1.75} />}
                 iconAccentClassName={meta.iconAccent}
                 label={t(meta.titleKey)}
+                description={t(meta.descriptionKey)}
+                trailingIcon={<ArrowRightIcon className="h-3.5 w-3.5" strokeWidth={1.7} />}
               />
             );
           })}
@@ -514,6 +606,91 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
           className="mt-6 w-full animate-fade-in-up pb-4 motion-reduce:animate-none"
           aria-label={t('homeCategoryExploreMore')}
         >
+          {standalone && (
+            <div
+              data-inspiration-discovery="true"
+              className="mb-4 flex flex-col gap-3 rounded-2xl border border-border bg-surface-raised/45 p-3 md:flex-row md:items-center"
+            >
+              <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border-input bg-surface px-3 focus-within:ring-2 focus-within:ring-primary/30">
+                <MagnifyingGlassCircleIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-secondary" />
+                <span className="sr-only">{t('inspirationSearchLabel')}</span>
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setFavoritesOnly(false);
+                  }}
+                  placeholder={t('inspirationSearchPlaceholder')}
+                  className="h-10 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-tertiary"
+                />
+              </label>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-pressed={favoritesOnly}
+                  onClick={() => {
+                    setFavoritesOnly(current => !current);
+                    setSearchQuery('');
+                  }}
+                  className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+                    favoritesOnly
+                      ? 'border-amber-400/60 bg-amber-400/12 text-amber-700 dark:text-amber-300'
+                      : 'border-border bg-surface text-secondary hover:text-foreground'
+                  }`}
+                >
+                  {favoritesOnly
+                    ? <StarSolidIcon aria-hidden="true" className="h-4 w-4" />
+                    : <StarIcon aria-hidden="true" className="h-4 w-4" />}
+                  {t('inspirationFavoritesOnly')}
+                  {favoriteIds.length > 0 && (
+                    <span className="rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] dark:bg-white/10">
+                      {favoriteIds.length}
+                    </span>
+                  )}
+                </button>
+                {discoveryActive && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setFavoritesOnly(false);
+                    }}
+                    className="inline-flex h-10 items-center rounded-xl px-3 text-xs text-secondary transition-colors hover:bg-surface hover:text-foreground"
+                  >
+                    {t('inspirationClearFilters')}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {discoveryActive ? (
+            <div data-inspiration-results="true">
+              <p role="status" className="mb-3 text-xs text-secondary">
+                {t('inspirationResultCount').replace('{count}', String(discoveryExamples.length))}
+              </p>
+              {discoveryExamples.length > 0 ? renderCoverGrid(discoveryExamples, true) : (
+                <div className="rounded-2xl border border-dashed border-border px-5 py-12 text-center">
+                  <StarIcon aria-hidden="true" className="mx-auto h-7 w-7 text-tertiary" />
+                  <p className="mt-2 text-sm font-medium text-foreground">
+                    {t(favoritesOnly ? 'inspirationFavoritesEmpty' : 'inspirationSearchEmpty')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setFavoritesOnly(false);
+                    }}
+                    className="mt-3 rounded-lg bg-surface-raised px-3 py-1.5 text-xs font-medium text-secondary hover:text-foreground"
+                  >
+                    {t('inspirationClearFilters')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-hidden" role="tablist">
               {exploreTabs.map((tabId) => {
@@ -576,6 +753,8 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
           {isExploreImageTab && renderImageShelfBody()}
 
           {!useRemotePptInExplore && !isExploreImageTab && renderCoverGrid(exploreExamples)}
+          </>
+          )}
         </section>
       )}
 
@@ -585,9 +764,10 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
           onClose={() => setBrowseAllOpen(false)}
           onEscape={() => setBrowseAllOpen(false)}
           overlayClassName={selectedExample ? 'hidden' : undefined}
-          className="non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-3xl border border-border bg-surface shadow-modal"
+          ariaLabelledby="explore-more-modal-title"
+          className="modal-content non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
         >
-          <div role="dialog" aria-modal="true" aria-labelledby="explore-more-modal-title" className="flex max-h-[88vh] flex-col">
+          <div className="flex max-h-[88vh] flex-col">
             <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
               <div>
                 <h2 id="explore-more-modal-title" className="text-lg font-semibold text-foreground">
@@ -644,6 +824,10 @@ const HomeShowcaseHub: React.FC<HomeShowcaseHubProps> = ({
         <RemixExampleDialog
           key={selectedExample.id}
           example={selectedExample}
+          favorite={favoriteIdSet.has(selectedExample.id)}
+          onToggleFavorite={standalone
+            ? () => toggleFavorite(selectedExample.id)
+            : undefined}
           onClose={() => {
             preparationRef.current += 1;
             setSelectedExample(null);

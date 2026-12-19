@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork 桌面端主题评估</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #eceef0;
+      color: #1a1c1f;
+      font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 13px;
+    }
+    .board {
+      width: 1500px;
+      margin: 0 auto;
+      padding: 34px 36px 38px;
+      background: #f7f8f9;
+    }
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #d9dde1;
+    }
+    .eyebrow {
+      margin-bottom: 7px;
+      color: #6c747c;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .08em;
+    }
+    h1 {
+      margin: 0;
+      font-size: 29px;
+      line-height: 1.15;
+      letter-spacing: -.025em;
+    }
+    .hero p {
+      max-width: 600px;
+      margin: 8px 0 0;
+      color: #626b74;
+      line-height: 1.6;
+    }
+    .hero-tag {
+      padding: 7px 11px;
+      border: 1px solid #d4d8dc;
+      border-radius: 999px;
+      background: #fff;
+      color: #5d666f;
+      font-size: 11px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+    }
+    .study {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid #d7dbe0;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 10px 32px rgba(19, 29, 40, .06);
+    }
+    .study-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 19px 21px 16px;
+    }
+    .study-id {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 36px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .forest .study-id { background: #171918; color: #fff; border-radius: 0; }
+    .still .study-id { background: #303034; color: #fff; }
+    .study-title {
+      flex: 1;
+    }
+    .study-title h2 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.2;
+      letter-spacing: -.02em;
+    }
+    .study-title p {
+      margin: 5px 0 0;
+      color: #68717a;
+      font-size: 12px;
+    }
+    .score {
+      padding: 6px 9px;
+      border-radius: 999px;
+      background: #f0f2f4;
+      color: #4d5660;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .frame {
+      margin: 0 16px;
+      overflow: hidden;
+      border: 1px solid #d8dce0;
+      border-radius: 10px;
+      background: #fff;
+    }
+    .frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .palette {
+      display: flex;
+      gap: 8px;
+      padding: 15px 20px 2px;
+    }
+    .swatch {
+      flex: 1;
+      min-width: 0;
+    }
+    .chip {
+      height: 25px;
+      border: 1px solid rgba(20, 28, 36, .12);
+      border-radius: 6px;
+    }
+    .swatch span {
+      display: block;
+      margin-top: 5px;
+      overflow: hidden;
+      color: #7a828a;
+      font-family: Consolas, monospace;
+      font-size: 9px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px 14px;
+      padding: 15px 20px 17px;
+    }
+    .fact {
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      gap: 8px;
+      align-items: baseline;
+      padding-top: 8px;
+      border-top: 1px solid #eceef0;
+    }
+    .fact dt {
+      margin: 0;
+      color: #7b838b;
+      font-size: 11px;
+    }
+    .fact dd {
+      margin: 0;
+      color: #333a41;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .dark-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 0 20px 20px;
+    }
+    .dark-card {
+      overflow: hidden;
+      border: 1px solid #d8dce0;
+      border-radius: 8px;
+      background: #0f1113;
+    }
+    .dark-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .dark-card span {
+      display: block;
+      padding: 7px 9px;
+      background: #fff;
+      color: #68717a;
+      font-size: 10px;
+    }
+    .verdict {
+      display: grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 18px;
+      margin-top: 22px;
+      padding: 18px 21px;
+      border: 1px solid #d7dbe0;
+      border-radius: 16px;
+      background: #fff;
+    }
+    .verdict strong {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 13px;
+    }
+    .verdict p {
+      margin: 0;
+      color: #626b74;
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    .recommend {
+      padding-left: 18px;
+      border-left: 1px solid #e5e8eb;
+    }
+    .recommend b { color: #1a1c1f; }
+  </style>
+</head>
+<body>
+  <main class="board">
+    <header class="hero">
+      <div>
+        <div class="eyebrow">COGWORK · DESKTOP THEME STUDY</div>
+        <h1>两套更清晰、更克制的桌面端主题</h1>
+        <p>同一套现有布局下只比较视觉系统：左侧导航、最近会话、项目、对话区和输入框结构全部保持不变。</p>
+      </div>
+      <div class="hero-tag">方案确认阶段 · 尚未修改代码</div>
+    </header>
+
+    <section class="grid">
+      <article class="study forest">
+        <div class="study-head">
+          <span class="study-id">A</span>
+          <div class="study-title">
+            <h2>林线 · Forestline</h2>
+            <p>取自 BitFun DesignSystem：工业终端、等宽字体、直角、细线与深林绿。</p>
+          </div>
+          <span class="score">辨识度 9.2</span>
+        </div>
+        <div class="frame"><img src="forestline.png" alt="林线主题浅色设计稿"></div>
+        <div class="palette">
+          <div class="swatch"><div class="chip" style="background:#ffffff"></div><span>#FFFFFF</span></div>
+          <div class="swatch"><div class="chip" style="background:#f5f6f5"></div><span>#F5F6F5</span></div>
+          <div class="swatch"><div class="chip" style="background:#171918"></div><span>#171918</span></div>
+          <div class="swatch"><div class="chip" style="background:#285f47"></div><span>#285F47</span></div>
+          <div class="swatch"><div class="chip" style="background:#e0e3e1"></div><span>#E0E3E1</span></div>
+        </div>
+        <dl class="facts">
+          <div class="fact"><dt>核心气质</dt><dd>耐看、机械、专业，像长期运行的桌面工具</dd></div>
+          <div class="fact"><dt>组件规则</dt><dd>零圆角、零阴影，结构只用 1px 细线</dd></div>
+          <div class="fact"><dt>优点</dt><dd>品牌差异最强，界面不会显得“通用 AI 模板”</dd></div>
+          <div class="fact"><dt>取舍</dt><dd>全中文等宽偏硬，长时间阅读需要控制字重与密度</dd></div>
+        </dl>
+        <div class="dark-row">
+          <div class="dark-card"><img src="forestline-dark.png" alt="林线主题深色"><span>深色：冷绿黑 + 提亮的森林绿</span></div>
+          <div class="dark-card" style="background:#f5f6f5;border-style:dashed;display:grid;place-items:center">
+            <span style="background:transparent;padding:22px 14px;text-align:center">适合追求强品牌识别<br>和“工具感”的方向</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="study still">
+        <div class="study-head">
+          <span class="study-id">B</span>
+          <div class="study-title">
+            <h2>静序 · Still</h2>
+            <p>取自附件 OpenBitFun-inspired：冷中性、系统字体、轻圆角与低噪声层级。</p>
+          </div>
+          <span class="score">易用性 9.4</span>
+        </div>
+        <div class="frame"><img src="still.png" alt="静序主题浅色设计稿"></div>
+        <div class="palette">
+          <div class="swatch"><div class="chip" style="background:#f8f8f9"></div><span>#F8F8F9</span></div>
+          <div class="swatch"><div class="chip" style="background:#ffffff"></div><span>#FFFFFF</span></div>
+          <div class="swatch"><div class="chip" style="background:#303034"></div><span>#303034</span></div>
+          <div class="swatch"><div class="chip" style="background:#059cb0"></div><span>#059CB0</span></div>
+          <div class="swatch"><div class="chip" style="background:#ededee"></div><span>#EDEDEE</span></div>
+        </div>
+        <dl class="facts">
+          <div class="fact"><dt>核心气质</dt><dd>安静、顺滑、自然，接近成熟桌面生产力应用</dd></div>
+          <div class="fact"><dt>组件规则</dt><dd>8–16px 圆角、胶囊控件、极轻阴影与低对比边界</dd></div>
+          <div class="fact"><dt>优点</dt><dd>中文阅读舒适，通用性强，适合作为默认主题</dd></div>
+          <div class="fact"><dt>取舍</dt><dd>视觉更常见，需要用青蓝信号和排版维持品牌感</dd></div>
+        </dl>
+        <div class="dark-row">
+          <div class="dark-card"><img src="still-dark.png" alt="静序主题深色"><span>深色：蓝黑表面 + 柔和蓝色焦点</span></div>
+          <div class="dark-card" style="background:#f5f6f5;border-style:dashed;display:grid;place-items:center">
+            <span style="background:transparent;padding:22px 14px;text-align:center">适合作为多数员工的<br>默认主题</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="verdict">
+      <div>
+        <strong>评估结论</strong>
+        <p>A 更像“有签名感的生产工具”，B 更像“每天长时间使用的安静工作台”。两套都不依赖复杂渐变、发光、重阴影或多色装饰，能明显精简当前主题体系。</p>
+      </div>
+      <div class="recommend">
+        <strong>建议组合</strong>
+        <p><b>静序</b>作为默认主题，<b>林线</b>作为可选主题；两套各自提供浅色与深色。若只保留一套，优先选择<b>静序</b>。</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

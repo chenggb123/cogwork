@@ -275,7 +275,7 @@ describe('remote environment migration', () => {
     expect(samePersistedRemoteEnvironment(f, context, custom, production)).toBe(false);
     expect(samePersistedRemoteEnvironment(f, { ...context, owner: other }, custom, RemoteEnvironment.Test)).toBe(false);
     expect(samePersistedRemoteEnvironment(f, { ...context, deviceId: 'other-desktop' }, custom, RemoteEnvironment.Test)).toBe(false);
-    expect(samePersistedRemoteEnvironment(f, context, legacy, RemoteEnvironment.Test)).toBe(true);
+    expect(samePersistedRemoteEnvironment(f, context, legacy, RemoteEnvironment.Test)).toBe(false);
     expect(migrateRemoteEnvironment(f, { ...context, legacyEnvironments: [custom, secondAlias] }).stateRecords).toBe(0);
   });
 

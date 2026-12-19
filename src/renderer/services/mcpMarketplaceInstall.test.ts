@@ -187,6 +187,35 @@ describe('install defaults and one-click OAuth installs', () => {
       },
     });
   });
+
+  test('carries an enterprise public PKCE client into the install payload', () => {
+    const enterpriseOAuth: McpMarketplaceServer = {
+      id: 'enterprise-oauth',
+      name: 'Enterprise OAuth',
+      category: 'productivity',
+      transportType: 'http',
+      url: 'https://mcp.enterprise.example/mcp',
+      auth: 'oauth',
+      oauthConfig: {
+        clientId: 'enterprise-public-client',
+        authorizationEndpoint: 'https://id.enterprise.example/authorize',
+        tokenEndpoint: 'https://id.enterprise.example/token',
+        scopes: ['openid', 'mcp:read'],
+      },
+    };
+
+    const result = buildOAuthRegistryInstallData(
+      convertOne(enterpriseOAuth),
+      { name: 'Enterprise OAuth', description: 'Catalog OAuth' },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        auth: McpAuthMode.OAuth,
+        oauthConfig: enterpriseOAuth.oauthConfig,
+      },
+    });
+  });
 });
 
 describe('connector presentation', () => {

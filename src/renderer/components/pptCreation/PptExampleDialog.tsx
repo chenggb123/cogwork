@@ -86,7 +86,6 @@ export default function PptExampleDialog({ catalog, example, onClose, onUse, onC
   const [error, setError] = useState('');
   const mounted = useRef(true);
   const upload = useRef<HTMLInputElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
   const draftAttachments = useSelector((state: RootState) => state.cowork.draftAttachments[PptCreation.HomeDraft]);
   const existing = draftAttachments ?? [];
   const selectedTemplate = catalog.templates.find(template => template.id === templateId);
@@ -94,9 +93,7 @@ export default function PptExampleDialog({ catalog, example, onClose, onUse, onC
 
   useEffect(() => {
     mounted.current = true;
-    const previous = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => { mounted.current = false; previous?.focus(); };
+    return () => { mounted.current = false; };
   }, []);
 
   const addFiles = async (selected: File[]) => {
@@ -165,21 +162,15 @@ export default function PptExampleDialog({ catalog, example, onClose, onUse, onC
   const dismiss = () => { if (!busy) onClose(); };
 
   return (
-    <Modal onClose={dismiss} onEscape={dismiss} className="non-draggable w-[min(1060px,94vw)] overflow-hidden rounded-3xl border border-border bg-surface shadow-modal">
+    <Modal
+      onClose={dismiss}
+      onEscape={dismiss}
+      ariaLabelledby="ppt-example-title"
+      className="modal-content non-draggable w-[min(1060px,94vw)] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
+    >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="ppt-example-title"
         data-ppt-example-dialog
         className="flex h-[min(760px,92vh)] flex-col overflow-hidden"
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type=file]), textarea:not(:disabled), select:not(:disabled)'));
-          const first = controls[0];
-          const last = controls[controls.length - 1];
-          if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
-        }}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4 md:px-7">
           <div className="min-w-0">
@@ -202,7 +193,6 @@ export default function PptExampleDialog({ catalog, example, onClose, onUse, onC
             </p>
           </div>
           <button
-            ref={close}
             type="button"
             disabled={busy}
             onClick={dismiss}

@@ -1322,6 +1322,18 @@ test('a reply prefers its own model and can inherit the named model from the tur
   expect(resolveTurnModelMetadata(undefined, {})).toBeUndefined();
 });
 
+test('uses the administrator-configured model display name from the loaded catalog', () => {
+  const models = [{
+    id: 'qwen4-35b-a3b-ud-q4_k_xl',
+    name: 'Qwen4 35B A3B',
+    providerKey: 'lobsterai-server',
+    isServerModel: true,
+  }];
+
+  expect(getMessageModelLabel({ model: 'lobsterai-server/qwen4-35b-a3b-ud-q4_k_xl' }, models))
+    .toBe('Qwen4 35B A3B');
+});
+
 test('an unresolved preset uses the sole settled text model beside credits', () => {
   const presetId = ModelPresetId.Ultimate;
   const assistant = { modelPresetId: presetId, resolvedModelId: modelPresetModelId(presetId) };

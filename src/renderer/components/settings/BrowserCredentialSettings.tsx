@@ -14,6 +14,11 @@ import { i18nService } from '@/services/i18n';
 
 import Modal from '../common/Modal';
 import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
+import {
   SETTINGS_ACTION_BUTTON_CLASS,
   SETTINGS_ICON_BUTTON_CLASS,
   SettingsCard,
@@ -228,7 +233,7 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
         </div>
       ) : null}
       {error && !showAddDialog && !deleteTarget ? (
-        <div className={`rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 ${SETTINGS_DESCRIPTION_TEXT} text-red-600 dark:text-red-300`}>
+        <div role="alert" className={`${INLINE_ERROR_CLASS} px-4 py-2.5`}>
           {error}
         </div>
       ) : null}
@@ -266,13 +271,14 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
         <Modal
           onClose={closeAddDialog}
           onEscape={closeAddDialog}
-          overlayClassName="fixed inset-0 z-[70] flex items-center justify-center bg-black/25"
-          className="w-full max-w-[460px] rounded-2xl border border-border bg-background p-5 shadow-modal"
+          ariaLabelledby="browser-credential-add-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-[460px] p-5 ${MODAL_SURFACE_CLASS}`}
         >
           <form onSubmit={saveCredential}>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-base font-semibold text-foreground">
+                <h3 id="browser-credential-add-title" className="text-base font-semibold text-foreground">
                   {i18nService.t('browserCredentialAddTitle')}
                 </h3>
                 <p className="mt-2 text-sm text-secondary">
@@ -282,6 +288,7 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
               <button
                 type="button"
                 onClick={() => closeAddDialog()}
+                aria-label={i18nService.t('close')}
                 className="rounded-md p-1 text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
               >
                 <XMarkIcon className="h-4 w-4" />
@@ -316,7 +323,7 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
               />
             </div>
 
-            {error ? <p className="mt-3 text-sm text-red-500">{error}</p> : null}
+            {error ? <p role="alert" className={`mt-3 ${INLINE_ERROR_CLASS}`}>{error}</p> : null}
 
             <div className="mt-5 flex items-center justify-end gap-3">
               <button
@@ -343,10 +350,13 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
         <Modal
           onClose={() => !deleting && setDeleteTarget(null)}
           onEscape={() => !deleting && setDeleteTarget(null)}
-          overlayClassName="fixed inset-0 z-[70] flex items-center justify-center bg-black/25"
-          className="w-full max-w-[420px] rounded-2xl border border-border bg-background p-5 shadow-modal"
+          escapeDisabled={deleting}
+          role="alertdialog"
+          ariaLabelledby="browser-credential-delete-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-[420px] p-5 ${MODAL_SURFACE_CLASS}`}
         >
-          <h3 className="text-base font-semibold text-foreground">
+          <h3 id="browser-credential-delete-title" className="text-base font-semibold text-foreground">
             {i18nService.t('browserCredentialDeleteTitle')}
           </h3>
           <p className="mt-2 text-sm text-secondary">
@@ -354,7 +364,7 @@ const BrowserCredentialSettings: React.FC<BrowserCredentialSettingsProps> = ({
               .replace('{username}', deleteTarget.username)
               .replace('{origin}', deleteTarget.origin)}
           </p>
-          {error ? <p className="mt-3 text-sm text-red-500">{error}</p> : null}
+          {error ? <p role="alert" className={`mt-3 ${INLINE_ERROR_CLASS}`}>{error}</p> : null}
           <div className="mt-5 flex items-center justify-end gap-3">
             <button
               type="button"

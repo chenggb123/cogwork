@@ -202,4 +202,48 @@ describe('registerDecisionModelHandlers', () => {
     expect(store.get(DECISION_MODEL_CONFIG_STORE_KEY)).toEqual(before);
     expect(syncOpenClawConfig).not.toHaveBeenCalled();
   });
+
+  test('locks local decision configuration when enterprise management is active', async () => {
+    const store = createMemoryStore({
+      [DECISION_MODEL_CONFIG_STORE_KEY]: {
+        enabled: true,
+        provider: DecisionModelProvider.Compatible,
+        endpoint: 'https://local.example/systemone',
+        model: 'local-model',
+        apiKey: 'local-key',
+      },
+    });
+    registerDecisionModelHandlers({
+      getStore: () => store,
+      setDecisionToolHandler: vi.fn(),
+      syncOpenClawConfig: vi.fn(),
+      enterpriseDecision: {
+        isManaged: () => true,
+        getView: async () => ({
+          enabled: true,
+          managedBy: 'enterprise',
+          provider: DecisionModelProvider.Compatible,
+          endpoint: '',
+          model: 'Enterprise Decision',
+          modelIds: {},
+          apiKey: '',
+          apiKeys: {},
+          active: true,
+        }),
+        fetch: vi.fn(),
+      },
+    });
+    const getConfig = registeredHandlers.get(DecisionModelIpcChannel.GetConfig)!;
+    const save = registeredHandlers.get(DecisionModelIpcChannel.SaveConfig)!;
+    expect(await getConfig({})).toMatchObject({
+      managedBy: 'enterprise',
+      active: true,
+      model: 'Enterprise Decision',
+    });
+    await expect(save({}, { apiKey: 'override' })).rejects.toThrow();
+    expect(store.get(DECISION_MODEL_CONFIG_STORE_KEY)).toMatchObject({
+      apiKey: 'local-key',
+      model: 'local-model',
+    });
+  });
 });

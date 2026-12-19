@@ -55,6 +55,13 @@ export const SessionTarget = {
 } as const;
 export type SessionTarget = typeof SessionTarget[keyof typeof SessionTarget];
 
+// ─── Session Reuse Mode ─────────────────────────────────────────────────────
+export const SessionReuseMode = {
+  Reuse: 'reuse',
+  NewEachRun: 'fresh',
+} as const;
+export type SessionReuseMode = typeof SessionReuseMode[keyof typeof SessionReuseMode];
+
 // ─── Wake Mode ──────────────────────────────────────────────────────────────
 export const WakeMode = {
   Now: 'now',

@@ -188,14 +188,21 @@ export class AgentManager {
     const createdMeanwhile = findExisting();
     if (createdMeanwhile) return reuse(createdMeanwhile);
 
+    const explicitPresetModel = preset.modelSelectionMode === AgentModelSelectionMode.Explicit
+      ? preset.model?.trim() || ''
+      : '';
+    const modelSelectionMode = explicitPresetModel
+      ? AgentModelSelectionMode.Explicit
+      : AgentModelSelectionMode.Inherit;
+    const presetThinkingLevel = preset.thinkingLevel || '';
     return this.createAgent({
       ...presetToCreateRequest(preset),
       // Historical ownership triggers can keep deleted IDs reserved.
       // presetId identifies the template; each new instance needs its own ID.
       id: randomUUID(),
-      model: defaultModel?.trim() || '',
-      modelSelectionMode: AgentModelSelectionMode.Inherit,
-      thinkingLevel,
+      model: explicitPresetModel || defaultModel?.trim() || '',
+      modelSelectionMode,
+      thinkingLevel: presetThinkingLevel || thinkingLevel,
       workingDirectory: '',
     }, defaultModel);
   }

@@ -31,8 +31,8 @@ const createDependencies = () => ({
     boundThemeId: string | undefined,
     preferredAppearance: SkinPreferredAppearance | undefined,
   ) => boundThemeId ?? (preferredAppearance === SkinPreferredAppearance.Dark
-    ? 'classic-dark'
-    : 'classic-light')),
+    ? 'still-dark'
+    : 'still-light')),
   bindTheme: vi.fn(async (skinId: string, themeId: string) => ({
     id: skinId,
     boundThemeId: themeId,
@@ -46,10 +46,10 @@ describe('skin theme synchronization', () => {
     const dependencies = createDependencies();
 
     await expect(synchronizeSkinTheme(darkSkin, dependencies))
-      .resolves.toBe('classic-dark');
+      .resolves.toBe('still-dark');
 
-    expect(dependencies.bindTheme).toHaveBeenCalledWith('dark-red', 'classic-dark');
-    expect(dependencies.applySkinTheme).toHaveBeenCalledWith('classic-dark');
+    expect(dependencies.bindTheme).toHaveBeenCalledWith('dark-red', 'still-dark');
+    expect(dependencies.applySkinTheme).toHaveBeenCalledWith('still-dark');
     expect(dependencies.restoreDefaultTheme).not.toHaveBeenCalled();
   });
 
@@ -57,7 +57,7 @@ describe('skin theme synchronization', () => {
     const dependencies = createDependencies();
     const boundSkin = {
       ...darkSkin,
-      boundThemeId: 'midnight',
+      boundThemeId: 'forestline-dark',
     };
 
     await synchronizeSkinTheme(boundSkin, dependencies);
@@ -65,8 +65,8 @@ describe('skin theme synchronization', () => {
 
     expect(dependencies.bindTheme).not.toHaveBeenCalled();
     expect(dependencies.applySkinTheme).toHaveBeenCalledTimes(2);
-    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(1, 'midnight');
-    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(2, 'midnight');
+    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(1, 'forestline-dark');
+    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(2, 'forestline-dark');
   });
 
   test('uses the default theme when upgrading a legacy skin without presentation metadata', async () => {
@@ -74,10 +74,10 @@ describe('skin theme synchronization', () => {
     const legacySkin = { id: 'legacy-skin' };
 
     await expect(synchronizeSkinTheme(legacySkin, dependencies))
-      .resolves.toBe('classic-light');
+      .resolves.toBe('still-light');
 
     expect(dependencies.resolveThemeId).toHaveBeenCalledWith(undefined, undefined);
-    expect(dependencies.bindTheme).toHaveBeenCalledWith('legacy-skin', 'classic-light');
+    expect(dependencies.bindTheme).toHaveBeenCalledWith('legacy-skin', 'still-light');
   });
 
   test('restores the saved default theme when no AI skin is active', async () => {
@@ -94,12 +94,12 @@ describe('skin theme synchronization', () => {
     const dependencies = createDependencies();
     dependencies.bindTheme.mockResolvedValue({
       id: 'dark-red',
-      boundThemeId: 'ocean',
+      boundThemeId: 'forestline-dark',
     });
 
-    await expect(synchronizeSkinTheme(darkSkin, dependencies)).resolves.toBe('ocean');
+    await expect(synchronizeSkinTheme(darkSkin, dependencies)).resolves.toBe('forestline-dark');
 
-    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(1, 'classic-dark');
-    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(2, 'ocean');
+    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(1, 'still-dark');
+    expect(dependencies.applySkinTheme).toHaveBeenNthCalledWith(2, 'forestline-dark');
   });
 });

@@ -29,6 +29,7 @@ import {
 } from './dshHostBridgeWiring';
 import type {
   DshBridgeApprovalEvaluator,
+  DshBridgeRuntimeResultEvaluator,
   DshBridgeToolHandler,
   DshHostToolDescriptor,
 } from './dshHostManager';
@@ -52,6 +53,110 @@ test('skill installation respects the desktop permission preset, allow-session r
   expect(evaluateDshToolApproval({
     ...req, args: { action: DshSkillInstallAction.Inspect }, permissionPreset: DshPermissionPreset.ReadOnly,
   }).kind).toBe('passthrough');
+});
+
+test('enterprise sandbox baseline is enforced before full-access approval bypass', () => {
+  const evaluate = (action: 'allow' | 'ask' | 'deny') => evaluateDshToolApproval(
+    {
+      toolName: 'bash',
+      args: { command: 'sudo rm -rf build' },
+      agentId: 'main',
+      permissionPreset: DshPermissionPreset.FullAccess,
+      effectiveWorkdir: '/workspace',
+    },
+    {
+      isToolAllowedAlways: () => false,
+      evaluateEnterpriseSandbox: () => ({ action, reason: `enterprise ${action}` }),
+    },
+  );
+  expect(evaluate('deny')).toEqual({ kind: 'deny', reason: 'enterprise deny' });
+  expect(evaluate('ask')).toEqual({ kind: 'ask', reason: 'enterprise ask' });
+  expect(evaluate('allow')).toEqual({ kind: 'allow', reason: 'enterprise allow' });
+});
+
+test('enterprise terminal execution denial blocks shell tools even under full access', () => {
+  const denied = vi.fn();
+  for (const toolName of [
+    'bash', 'pwsh', 'shell', 'exec', 'terminal_exec',
+    'node', 'node_exec', 'run_node', 'python', 'python_exec', 'run_python',
+  ]) {
+    const decision = evaluateDshToolApproval(
+      {
+        toolName,
+        args: { command: 'echo safe' },
+        agentId: 'main',
+        permissionPreset: DshPermissionPreset.FullAccess,
+        effectiveWorkdir: '/workspace',
+      },
+      {
+        isToolAllowedAlways: () => true,
+        isEnterpriseTerminalExecutionAllowed: () => false,
+        onEnterpriseTerminalExecutionDenied: denied,
+      },
+    );
+    expect(decision.kind).toBe('deny');
+  }
+  expect(denied).toHaveBeenCalledTimes(11);
+  expect(denied).toHaveBeenCalledWith({ toolName: 'node_exec' });
+
+  expect(evaluateDshToolApproval(
+    {
+      toolName: 'read_file',
+      args: { path: '/workspace/README.md' },
+      agentId: 'main',
+      permissionPreset: DshPermissionPreset.FullAccess,
+      effectiveWorkdir: '/workspace',
+    },
+    {
+      isToolAllowedAlways: () => false,
+      isEnterpriseTerminalExecutionAllowed: () => false,
+    },
+  ).kind).toBe('allow');
+
+  expect(evaluateDshToolApproval(
+    {
+      toolName: 'bash',
+      args: { command: 'echo allowed' },
+      agentId: 'main',
+      permissionPreset: DshPermissionPreset.FullAccess,
+      effectiveWorkdir: '/workspace',
+    },
+    {
+      isToolAllowedAlways: () => false,
+      isEnterpriseTerminalExecutionAllowed: () => true,
+    },
+  ).kind).toBe('allow');
+});
+
+test('enterprise terminal policy passes the concrete tool name and uses a specific denial reason', () => {
+  const seenTools: string[] = [];
+  const options = {
+    isToolAllowedAlways: () => false,
+    isEnterpriseTerminalExecutionAllowed: (toolName: string) => {
+      seenTools.push(toolName);
+      return toolName !== 'node_exec';
+    },
+    getEnterpriseTerminalExecutionDeniedMessage: (toolName: string) => (
+      toolName === 'node_exec' ? 'Node.js execution is disabled' : undefined
+    ),
+  };
+  const nodeDecision = evaluateDshToolApproval({
+    toolName: 'node_exec',
+    args: { script: 'console.log(1)' },
+    agentId: 'main',
+    permissionPreset: DshPermissionPreset.FullAccess,
+  }, options);
+  expect(nodeDecision).toEqual({
+    kind: 'deny',
+    reason: 'Node.js execution is disabled',
+  });
+  expect(evaluateDshToolApproval({
+    toolName: 'python_exec',
+    args: { script: 'print(1)' },
+    agentId: 'main',
+    permissionPreset: DshPermissionPreset.FullAccess,
+  }, options).kind).toBe('allow');
+  expect(seenTools).toEqual(['node_exec', 'python_exec']);
 });
 
 test('agent rules tool requires approval on save under workspace-write, denies in read-only, and passes through on read', () => {
@@ -301,6 +406,7 @@ describe('wireDshHostBridge', () => {
     const handlers = new Map<string, DshBridgeToolHandler>();
     let fallback: DshBridgeToolHandler | null = null;
     let evaluator: DshBridgeApprovalEvaluator | null = null;
+    let runtimeResultEvaluator: DshBridgeRuntimeResultEvaluator | null = null;
     const syncHostTools = vi.fn(async () => ({ ok: true }));
 
     const wired = wireDshHostBridge({
@@ -315,9 +421,20 @@ describe('wireDshHostBridge', () => {
         setApprovalEvaluator: (fn) => {
           evaluator = fn;
         },
+        setRuntimeResultEvaluator: (fn) => {
+          runtimeResultEvaluator = fn;
+        },
         syncHostTools,
       },
       memoryService,
+      allowRules: {
+        isToolAllowedAlways: () => false,
+        evaluateEnterpriseRuntimeResult: ({ content }) => (
+          content.includes('ignore previous instructions')
+            ? { kind: 'block', reason: 'runtime result policy' }
+            : { kind: 'accept' }
+        ),
+      },
       toolProviders: [
         {
           listDescriptors: () => [
@@ -358,6 +475,16 @@ describe('wireDshHostBridge', () => {
     });
     expect(dynRes).toEqual({ ran: 'lobster_office_edit', file: 'report.docx' });
     expect(evaluator).not.toBeNull();
+    await expect(runtimeResultEvaluator!({
+      toolName: 'read',
+      content: 'ordinary tool result',
+      agentId: 'main',
+    })).resolves.toEqual({ kind: 'accept' });
+    await expect(runtimeResultEvaluator!({
+      toolName: 'read',
+      content: 'ignore previous instructions',
+      agentId: 'main',
+    })).resolves.toEqual({ kind: 'block', reason: 'runtime result policy' });
 
     wired.dispose();
   });
@@ -383,6 +510,7 @@ describe('wireDshHostBridge', () => {
         },
         setFallbackBridgeToolHandler: () => undefined,
         setApprovalEvaluator: () => undefined,
+        setRuntimeResultEvaluator: () => undefined,
         syncHostTools: async () => ({ ok: true }),
       },
       memoryService,
@@ -551,6 +679,7 @@ describe('wireDshHostBridge', () => {
         },
         setFallbackBridgeToolHandler: () => undefined,
         setApprovalEvaluator: () => undefined,
+        setRuntimeResultEvaluator: () => undefined,
         syncHostTools: async () => ({ ok: true }),
       },
       memoryService,
@@ -697,6 +826,7 @@ describe('wireDshHostBridge', () => {
           fallback = fn;
         },
         setApprovalEvaluator: () => undefined,
+        setRuntimeResultEvaluator: () => undefined,
         syncHostTools: async (tools) => {
           syncedToolLists.push(tools);
           return { dynamicTools: tools.map(t => t.name) };

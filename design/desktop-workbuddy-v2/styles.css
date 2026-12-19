@@ -1,0 +1,489 @@
+/* Keep the current Cogwork desktop geometry; these design pages reuse the
+   v1 token system and only override the shell width plus the redesigned areas. */
+.titlebar,
+.desktop-body {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.sidebar {
+  padding: 14px 12px 12px;
+}
+
+.primary-nav {
+  gap: 3px;
+}
+
+.primary-nav .nav-item {
+  min-height: 36px;
+  border-radius: 9px;
+}
+
+.primary-nav .nav-item:hover:not(.active) {
+  background: rgba(26, 28, 31, 0.04);
+}
+
+.primary-nav .nav-item.active {
+  background: #e8ebee;
+  color: var(--title);
+  font-weight: 620;
+  box-shadow: none;
+}
+
+.primary-nav .nav-item.active .icon,
+.primary-nav .nav-item.active svg {
+  color: #343a40;
+}
+
+.new-task-nav {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.74);
+  box-shadow: var(--shadow-1);
+}
+
+.new-task-nav.active {
+  border-color: transparent;
+  background: #e8ebee;
+  color: var(--title);
+  font-weight: 620;
+  box-shadow: none;
+}
+
+.new-task-nav.active svg {
+  color: #343a40;
+}
+
+.sidebar-task-area {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding-top: 1px;
+}
+
+.task-section-head {
+  height: 25px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #59616a;
+  font-size: 12px;
+  font-weight: 690;
+  letter-spacing: 0.01em;
+}
+
+.task-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.mini-icon-button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: #7f8790;
+}
+
+.icon.mini-icon-button {
+  padding: 4px;
+}
+
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.recent-row {
+  min-height: 34px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  color: #30353a;
+  font-size: 12.4px;
+  font-weight: 530;
+  line-height: 1.35;
+}
+
+.recent-row .title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-row .time {
+  flex: 0 0 auto;
+  color: #89919a;
+  font-size: 10.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-row:hover {
+  background: rgba(26, 28, 31, 0.045);
+  color: var(--title);
+}
+
+.show-more-row {
+  min-height: 32px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  color: #272c30;
+  font-size: 12px;
+  font-weight: 610;
+}
+
+.show-more-row .count {
+  color: #7d858d;
+  font-weight: 560;
+}
+
+.task-section-divider {
+  height: 1px;
+  margin: 11px 3px 12px;
+  background: var(--border-soft);
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group-row {
+  min-height: 34px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  color: #343a40;
+  font-size: 12.5px;
+  font-weight: 590;
+  line-height: 1.35;
+}
+
+.group-row:hover {
+  background: rgba(26, 28, 31, 0.045);
+  color: var(--title);
+}
+
+.group-row.expanded {
+  color: var(--title);
+  font-weight: 680;
+}
+
+.group-row svg:first-child {
+  color: #626a72;
+}
+
+.group-row.expanded svg:first-child {
+  color: #343a40;
+}
+
+.group-row .group-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-row .group-chevron {
+  color: #9aa2aa;
+}
+
+.group-children {
+  margin: 0 0 5px 18px;
+  padding-left: 8px;
+  display: grid;
+  gap: 2px;
+  border-left: 1px solid #dfe5eb;
+}
+
+.group-task-row {
+  position: relative;
+  min-height: 32px;
+  padding: 0 6px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  color: #59616a;
+  font-size: 11.3px;
+  line-height: 1.35;
+}
+
+.group-task-row .title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-task-row .date {
+  flex: 0 0 auto;
+  color: #8b939c;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-task-row:hover {
+  background: rgba(26, 28, 31, 0.04);
+  color: var(--title);
+}
+
+.group-task-row.active {
+  background: #e8ebee;
+  color: var(--title);
+  font-weight: 620;
+  box-shadow: none;
+}
+
+.sidebar-bottom-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 50px;
+  padding: 0 2px;
+}
+
+.sidebar-bottom-row .profile-card {
+  min-width: 0;
+  flex: 1;
+  min-height: 50px;
+  padding: 0 4px;
+  gap: 9px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sidebar-bottom-row .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+  font-weight: 700;
+  border-color: rgba(51, 156, 255, 0.2);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.sidebar-bottom-row .profile-name {
+  font-size: 12.5px;
+  font-weight: 690;
+  line-height: 1.25;
+}
+
+.sidebar-bottom-row .profile-dept {
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.sidebar-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-bottom-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6d757d;
+  box-shadow: none;
+}
+
+.icon.sidebar-bottom-icon {
+  padding: 7px;
+}
+
+/* Home */
+.home-main {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.home-topbar {
+  height: 48px;
+  flex: 0 0 auto;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.credit-pill {
+  height: 32px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--title);
+  font-size: 12px;
+  font-weight: 660;
+  box-shadow: 0 1px 2px rgba(26, 28, 31, 0.03);
+  font-variant-numeric: tabular-nums;
+}
+
+.credit-pill svg {
+  width: 15px;
+  height: 15px;
+  color: #525a62;
+}
+
+.home-body {
+  min-height: 0;
+  flex: 1;
+  padding: 0 32px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.home-logo {
+  width: 50px;
+  height: 50px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  background: #ffffff url("../../public/logo.png") center / 82% no-repeat;
+  box-shadow:
+    0 6px 18px -10px rgba(26, 28, 31, 0.24),
+    0 1px 2px rgba(26, 28, 31, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.home-greeting {
+  margin: 18px 0 0;
+  color: var(--title);
+  font-size: 29px;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.home-subtitle {
+  margin: 10px 0 0;
+  color: #68717a;
+  font-size: 12.8px;
+  line-height: 1.65;
+  text-align: center;
+}
+
+.suggest-block {
+  width: 100%;
+  max-width: 820px;
+  margin-top: 34px;
+}
+
+.suggest-head {
+  min-height: 23px;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.suggest-title {
+  color: #555d66;
+  font-size: 12.2px;
+  font-weight: 660;
+}
+
+.suggest-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #68717a;
+  font-size: 11.3px;
+  font-weight: 600;
+}
+
+.prompt-grid {
+  margin-top: 9px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prompt-card {
+  min-height: 54px;
+  padding: 0 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #2e3338;
+  font-size: 12.4px;
+  font-weight: 545;
+  line-height: 1.45;
+  box-shadow: 0 1px 2px rgba(26, 28, 31, 0.022);
+}
+
+.prompt-card .prompt-arrow {
+  flex: 0 0 auto;
+  color: #a0a8b0;
+}
+
+.home-composer-wrap {
+  flex: 0 0 auto;
+  padding: 8px 24px 13px;
+  background: var(--surface);
+}
+
+.home-composer-wrap .composer {
+  width: 840px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* Conversation screen keeps the current desktop chrome and only validates the
+   expanded group hierarchy in the sidebar. */
+.conversation-column .conversation-scroll {
+  padding-top: 32px;
+}
+
+.group-badge {
+  height: 21px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  font-size: 9.5px;
+  font-weight: 620;
+}

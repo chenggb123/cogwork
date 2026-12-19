@@ -68,7 +68,7 @@ const CoworkSessionList: React.FC<CoworkSessionListProps> = ({
     if (isLoading) {
       return (
         <div className="flex items-center justify-center py-10">
-          <svg className="animate-spin h-6 w-6 dark:text-claude-darkTextSecondary/60 text-claude-textSecondary/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+          <svg className="h-6 w-6 animate-spin text-secondary/60" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
           </svg>
@@ -77,11 +77,11 @@ const CoworkSessionList: React.FC<CoworkSessionListProps> = ({
     }
     return (
       <div className="flex flex-col items-center justify-center py-10 px-4">
-        <ChatBubbleLeftRightIcon className="h-10 w-10 dark:text-claude-darkTextSecondary/40 text-claude-textSecondary/40 mb-3" />
-        <p className="text-sm font-medium dark:text-claude-darkTextSecondary text-claude-textSecondary mb-1">
+        <ChatBubbleLeftRightIcon className="mb-3 h-10 w-10 text-secondary/40" />
+        <p className="mb-1 text-sm font-medium text-secondary">
           {i18nService.t('coworkNoSessions')}
         </p>
-        <p className="text-xs dark:text-claude-darkTextSecondary/70 text-claude-textSecondary/70 text-center">
+        <p className="text-center text-xs text-secondary/70">
           {i18nService.t('coworkNoSessionsHint')}
         </p>
       </div>

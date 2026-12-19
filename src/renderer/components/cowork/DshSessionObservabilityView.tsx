@@ -70,7 +70,7 @@ export const DshSessionObservabilityView: React.FC<DshSessionObservabilityViewPr
     language,
   };
 
-  // Keep embedded DSH view aligned with LobsterAI's live light/dark theme.
+  // Keep embedded DSH view aligned with Cogwork's live light/dark theme.
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined;
     const syncTheme = () => setEffectiveTheme(readDocumentTheme());

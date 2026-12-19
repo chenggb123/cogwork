@@ -24,6 +24,7 @@ import type { CoworkBrowserAnnotationMessageBatch } from '../../../shared/cowork
 import { COWORK_TEMP_SESSION_ID_PREFIX, CoworkOnboardingMessageKind } from '../../../shared/cowork/constants';
 import { CoworkGoalStatus } from '../../../shared/cowork/goal';
 import type { CoworkLocalInput } from '../../../shared/cowork/inputAttachments';
+import { DshJobStatus, type DshJobSummary } from '../../../shared/cowork/jobs';
 import {
   COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH,
   type CoworkMessageRailIndexItem,
@@ -141,6 +142,7 @@ import {
 } from '../../types/cowork';
 import type { MediaAttachmentRef } from '../../types/mediaGeneration';
 import { scheduleIdleWork } from '../../utils/idleWork';
+import { emitErrorToast, emitToast } from '../../utils/toast';
 import { parseUserMessageForDisplay } from '../../utils/userMessageDisplay';
 import AgentConfirmDialog from '../agent/AgentConfirmDialog';
 import { AgentConfirmDialogVariant } from '../agent/constants';
@@ -184,6 +186,7 @@ import {
 } from '../artifacts/browserPreviewTabs';
 import ImageStudioHost from '../artifacts/imageEditor/ImageStudioHost';
 import { preloadInlineImages } from '../artifacts/imageEditor/InlineImageGallery';
+import Modal from '../common/Modal';
 import ComposeIcon from '../icons/ComposeIcon';
 import FileTypeIcon from '../icons/fileTypes/FileTypeIcon';
 import SidebarToggleIcon from '../icons/SidebarToggleIcon';
@@ -191,7 +194,8 @@ import SideChatIcon from '../icons/SideChatIcon';
 import SubagentIcon from '../icons/SubagentIcon';
 import MarkdownContent from '../MarkdownContent';
 import { MarkdownLinkOpenerContext } from '../markdownLinkOpener';
-import { type ToastEventDetail } from '../Toast';
+import { type ToastEventDetail, ToastTone } from '../Toast';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import Tooltip, {
   TOOLTIP_DARK_BUBBLE_CLASS_NAME,
   TooltipAlign,
@@ -218,6 +222,7 @@ import ArtifactPreviewTabItem from './ArtifactPreviewTabItem';
 import { type ArtifactTabActionTarget, artifactTabMenuActions } from './artifactTabActions';
 import AssistantTurnBlock, { ContextCompactionDivider } from './AssistantTurnBlock';
 import type { BrowserAnnotationAttachmentOpenPayload } from './BrowserAnnotationMessageAttachments';
+import { readStoredComposerWidth } from './composerWidth';
 import { type CoworkOpenShareOptionsEventDetail, CoworkUiEvent } from './constants';
 import ContextUsageIndicator, { ContextUsageIndicatorVariant } from './ContextUsageIndicator';
 import { resolveContextCompactActionState } from './contextUsagePopover';
@@ -311,6 +316,7 @@ import {
 } from './pendingConversationSearch';
 import { buildPermissionModalPresentation } from './permissionModalPresentation';
 import { parseProposedPlanBlock } from './proposedPlanParser';
+import ResizableComposerFrame from './ResizableComposerFrame';
 import { buildSelectedKitContextPrompt } from './selectedKitContextPrompt';
 import { buildSelectedSkillRoutingPrompt } from './selectedSkillRoutingPrompt';
 import SelectedTextActionToolbar from './SelectedTextActionToolbar';
@@ -381,6 +387,7 @@ interface CoworkSessionDetailProps {
   onToggleSidebar?: () => void;
   onNewChat?: () => void;
   updateBadge?: React.ReactNode;
+  isCompactLayout?: boolean;
   minimizedPermission?: CoworkPermissionRequest | null;
   onRestorePermission?: () => void;
   onRespondToPermission?: (result: CoworkPermissionResult) => void;
@@ -627,9 +634,9 @@ const buildRailItems = (
       messageId: primaryMessageId,
       turnIndex: index,
       absoluteIndex: messageOffsetById.get(primaryMessageId) ?? items.length,
-      label: turn.userMessage ? getRailLabel(userContent, `Turn ${index + 1}`) : 'LobsterAI',
+      label: turn.userMessage ? getRailLabel(userContent, `Turn ${index + 1}`) : 'Cogwork',
       summary: assistantContent
-        ? getRailLabel(assistantContent, 'LobsterAI', COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH)
+        ? getRailLabel(assistantContent, 'Cogwork', COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH)
         : '',
       timestamp: resolveRailTurnTimestamp(turn.userMessage?.timestamp, firstAssistantMessage?.timestamp),
       contentLen: userContent.length + assistantContent.length,
@@ -699,7 +706,7 @@ const buildRailItemsFromIndex = (
       messageId: current.messageId,
       turnIndex: loadedTurnIndex,
       absoluteIndex: current.messageOffset,
-      label: 'LobsterAI',
+      label: 'Cogwork',
       summary: current.preview,
       timestamp: resolveRailTurnTimestamp(null, current.timestamp),
       contentLen: current.contentLen,
@@ -867,8 +874,8 @@ type SelectedAssistantTextRange = {
   rect: DOMRect;
 };
 
-const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+const showToast = (message: string, tone: ToastTone = ToastTone.Info): void => {
+  emitToast(message, tone);
 };
 
 /**
@@ -877,21 +884,22 @@ const showToast = (message: string): void => {
  */
 const showExportedFileToast = (message: string, savedPath?: string): void => {
   if (!savedPath) {
-    showToast(message);
+    showToast(message, ToastTone.Success);
     return;
   }
   const detail: ToastEventDetail = {
     message,
+    tone: ToastTone.Success,
     actionLabel: i18nService.t('showInFolder'),
     onAction: () => {
       void (async () => {
         try {
           const result = await window.electron?.shell?.showItemInFolder?.(savedPath);
           if (result && result.success === false) {
-            showToast(i18nService.t('showInFolderFailed'));
+            emitErrorToast(i18nService.t('showInFolderFailed'));
           }
         } catch {
-          showToast(i18nService.t('showInFolderFailed'));
+          emitErrorToast(i18nService.t('showInFolderFailed'));
         }
       })();
     },
@@ -1307,11 +1315,11 @@ const composeExportCanvas = async (
 
   ctx.fillStyle = brandColor;
   ctx.font = `600 ${brandFontSize}px ${fontStack}`;
-  ctx.fillText('LobsterAI — 全场景办公助手 Agent', textX, footerCenterY - taglineFontSize / 2 - 2);
+  ctx.fillText('Cogwork — 全场景办公助手 Agent', textX, footerCenterY - taglineFontSize / 2 - 2);
 
   ctx.fillStyle = subtitleColor;
   ctx.font = `400 ${taglineFontSize}px ${fontStack}`;
-  ctx.fillText('国内大厂首个开源桌面级 Agent，网易有道出品', textX, footerCenterY + brandFontSize / 2 + 3);
+  ctx.fillText('企业专属 AI 办公助手', textX, footerCenterY + brandFontSize / 2 + 3);
 
   ctx.restore(); // card clip
 
@@ -1410,6 +1418,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
   onToggleSidebar,
   onNewChat,
   updateBadge,
+  isCompactLayout = false,
   minimizedPermission,
   onRestorePermission,
   onRespondToPermission,
@@ -2059,9 +2068,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
           reason: 'session_running',
         },
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkContextCompactBlockedRunning'),
-      }));
+      showToast(i18nService.t('coworkContextCompactBlockedRunning'), ToastTone.Warning);
       return;
     }
     console.log(`[CoworkSessionDetail] manual context compaction confirmed for session ${currentSession.id}.`);
@@ -2084,9 +2091,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
       return;
     }
     if (isStreaming || currentSession.status === CoworkSessionStatusValue.Running) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkForkRunningBlocked'),
-      }));
+      showToast(i18nService.t('coworkForkRunningBlocked'), ToastTone.Warning);
       console.warn('[CoworkFork] message fork was rejected because the session is still running');
       return;
     }
@@ -2101,9 +2106,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
   const handleConfirmPlan = useCallback(async (messageId: string) => {
     if (!currentSession?.id || !latestProposedPlan || latestProposedPlan.messageId !== messageId) return;
     if (isSessionBusy || currentSession.status === CoworkSessionStatusValue.Running) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkSessionStillRunning'),
-      }));
+      showToast(i18nService.t('coworkSessionStillRunning'), ToastTone.Warning);
       return;
     }
     window.electron?.log?.fromRenderer?.(
@@ -2140,9 +2143,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
   const handleContinueAfterStreamInterruption = useCallback(async () => {
     if (!currentSession?.id) return;
     if (isSessionBusy || currentSession.status === CoworkSessionStatusValue.Running) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkSessionStillRunning'),
-      }));
+      showToast(i18nService.t('coworkSessionStillRunning'), ToastTone.Warning);
       return;
     }
     window.electron?.log?.fromRenderer?.(
@@ -2256,9 +2257,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
         `rejected a selected text excerpt for session ${currentSession.id}; `
         + `source type is ${sourceType}, source is ${sourceLabel}, and reason is ${result.error}`,
       );
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t(SELECTED_TEXT_ERROR_I18N_KEYS[result.error]),
-      }));
+      emitErrorToast(i18nService.t(SELECTED_TEXT_ERROR_I18N_KEYS[result.error]));
       return;
     }
     dispatch(addDraftSelectedTextSnippet({ draftKey: currentSession.id, snippet }));
@@ -2308,9 +2307,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
           result: 'failed',
         },
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkSelectedTextSourceUnavailable'),
-      }));
+      emitErrorToast(i18nService.t('coworkSelectedTextSourceUnavailable'));
       return;
     }
     reportConversationNavigationAction({
@@ -2357,6 +2354,9 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
   const [artifactPanelMinWidth, setArtifactPanelMinWidth] = useState(MIN_PANEL_WIDTH);
   const [artifactPanelMaxWidth, setArtifactPanelMaxWidth] = useState(MAX_PANEL_WIDTH);
   const [subagents, setSubagents] = useState<SubagentSessionSummary[]>([]);
+  const [dshJobs, setDshJobs] = useState<DshJobSummary[]>([]);
+  const [dshJobsLoading, setDshJobsLoading] = useState(false);
+  const [dshJobsError, setDshJobsError] = useState<string | null>(null);
   const subagentWaitPhase = useMemo(
     () => getSubagentWaitPhase(currentSession?.messages ?? [], subagents),
     [currentSession?.messages, subagents],
@@ -2373,6 +2373,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
   const [subagentsLoading, setSubagentsLoading] = useState(false);
   const [selectedSubagent, setSelectedSubagent] = useState<SubagentSessionSummary | null>(null);
   const [contentRowWidth, setContentRowWidth] = useState(0);
+  const [composerContentWidth] = useState(readStoredComposerWidth);
   const [promptInputAreaHeight, setPromptInputAreaHeight] = useState(0);
   const [isArtifactPanelExpanded, setIsArtifactPanelExpanded] = useState(false);
   const [renamingArtifactTabId, setRenamingArtifactTabId] = useState<string | null>(null);
@@ -2568,6 +2569,75 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
     () => extractDshSessionId(currentSession?.claudeSessionId),
     [currentSession?.claudeSessionId],
   );
+  const fetchDshJobs = useCallback(async (
+    targetSessionId: string,
+    options: { showLoading?: boolean } = {},
+  ) => {
+    if (!targetSessionId || !dshSessionId) {
+      setDshJobs([]);
+      setDshJobsError(null);
+      setDshJobsLoading(false);
+      return;
+    }
+    if (options.showLoading) {
+      setDshJobsLoading(true);
+    }
+    try {
+      const result = await window.electron?.cowork?.listDshJobs(targetSessionId);
+      if (targetSessionId !== sessionId) return;
+      if (!result?.success) {
+        setDshJobsError(result?.error || i18nService.t('sessionOverviewJobsUnavailable'));
+        return;
+      }
+      setDshJobsError(null);
+      setDshJobs(result.jobs ?? []);
+    } catch {
+      if (targetSessionId === sessionId) {
+        setDshJobsError(i18nService.t('sessionOverviewJobsUnavailable'));
+      }
+    } finally {
+      if (targetSessionId === sessionId) {
+        setDshJobsLoading(false);
+      }
+    }
+  }, [dshSessionId, sessionId]);
+  const hasActiveDshJobs = useMemo(
+    () => dshJobs.some(job => job.status === DshJobStatus.Running || job.status === DshJobStatus.Stopping),
+    [dshJobs],
+  );
+  useEffect(() => {
+    if (!sessionId || !dshSessionId) {
+      setDshJobs([]);
+      setDshJobsError(null);
+      setDshJobsLoading(false);
+      return;
+    }
+    void fetchDshJobs(sessionId, { showLoading: dshJobs.length === 0 });
+  }, [dshJobs.length, dshSessionId, fetchDshJobs, messagesLength, sessionId]);
+  useEffect(() => {
+    if (!sessionId || !dshSessionId) return undefined;
+    if (!hasActiveDshJobs && currentSession?.status !== CoworkSessionStatusValue.Running) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      void fetchDshJobs(sessionId);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [currentSession?.status, dshSessionId, fetchDshJobs, hasActiveDshJobs, sessionId]);
+  const handleKillDshJob = useCallback(async (jobId: string) => {
+    if (!sessionId) return;
+    try {
+      const result = await window.electron?.cowork?.killDshJob(sessionId, jobId);
+      if (!result?.success) {
+        setDshJobsError(result?.error || i18nService.t('sessionOverviewJobKillFailed'));
+        return;
+      }
+      setDshJobsError(null);
+      await fetchDshJobs(sessionId);
+    } catch {
+      setDshJobsError(i18nService.t('sessionOverviewJobKillFailed'));
+    }
+  }, [fetchDshJobs, sessionId]);
   const effectiveSessionViewMode = resolveEffectiveSessionViewMode({
     requestedMode: sessionViewMode,
     developerModeEnabled,
@@ -3483,9 +3553,9 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
           })),
         );
       }
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: error instanceof Error ? error.message : i18nService.t('artifactSourceLoadFailed'),
-      }));
+      emitErrorToast(
+        error instanceof Error ? error.message : i18nService.t('artifactSourceLoadFailed'),
+      );
       reportArtifactPreviewAction({
         actionType: 'browser_preview_session_create',
         source: 'artifact_panel',
@@ -3810,9 +3880,9 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
       baseName: i18nService.t(baseNameKeyByKind[kind]),
     });
     if (!result.success) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: result.error || i18nService.t('artifactCreateBlankDocumentFailed'),
-      }));
+      emitErrorToast(
+        result.error || i18nService.t('artifactCreateBlankDocumentFailed'),
+      );
       return;
     }
     if (kind === BlankDocumentKind.Word) {
@@ -3856,9 +3926,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
     try {
       const review = await readWorkspaceChangesReview(sessionId);
       if (!review || (!review.content && !(review.workspaceChanges?.files?.length))) {
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('workspaceDiffScopeEmpty'),
-        }));
+        showToast(i18nService.t('workspaceDiffScopeEmpty'), ToastTone.Warning);
         return;
       }
       const artifact: Artifact = {
@@ -3870,9 +3938,9 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
       setSessionNewTabPreviewTabOpen(false);
       dispatch(openArtifactPreviewTab({ sessionId, artifactId: artifact.id }));
     } catch (error) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: error instanceof Error ? error.message : i18nService.t('workspaceDiffScopeUnavailable'),
-      }));
+      emitErrorToast(
+        error instanceof Error ? error.message : i18nService.t('workspaceDiffScopeUnavailable'),
+      );
     }
   }, [dispatch, sessionId, setSessionNewTabPreviewTabOpen]);
 
@@ -5098,9 +5166,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
         },
       });
       console.error('Failed to export session text:', error);
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkExportTextFailed'),
-      }));
+      emitErrorToast(i18nService.t('coworkExportTextFailed'));
     } finally {
       setIsExportingText(false);
     }
@@ -5127,7 +5193,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
     if (result.success) {
       showExportedFileToast(i18nService.t('coworkExportDiagnosticsSuccess'), result.path);
     } else {
-      showToast(result.error || i18nService.t('coworkExportDiagnosticsFailed'));
+      emitErrorToast(result.error || i18nService.t('coworkExportDiagnosticsFailed'));
     }
   }, [currentSession?.id, getConversationControlAnalyticsParams]);
 
@@ -5139,7 +5205,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
     e.stopPropagation();
     if (!currentSession || isExportingImage) return;
     if (isSessionBusy) {
-      showToast(i18nService.t('coworkExportImageSessionBusy'));
+      showToast(i18nService.t('coworkExportImageSessionBusy'), ToastTone.Warning);
       return;
     }
     const sessionId = currentSession.id;
@@ -5414,9 +5480,12 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
           },
         });
         console.error('Failed to export session image:', error);
-        showToast(error instanceof ExportImageTooLongError
-          ? i18nService.t('coworkExportImageTooLong')
-          : i18nService.t('coworkExportImageFailed'));
+        showToast(
+          error instanceof ExportImageTooLongError
+            ? i18nService.t('coworkExportImageTooLong')
+            : i18nService.t('coworkExportImageFailed'),
+          ToastTone.Error,
+        );
       } finally {
         setIsExportingImage(false);
         isExportingImageRef.current = false;
@@ -6569,9 +6638,10 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
           if (targetIsStillActive) {
             conversationSearchFailedTargetRef.current = targetMatchKey;
             logConversationSearchWarning('Target message window was unavailable.');
-            window.dispatchEvent(new CustomEvent('app:showToast', {
-              detail: i18nService.t('coworkConversationSearchTargetUnavailable'),
-            }));
+            showToast(
+              i18nService.t('coworkConversationSearchTargetUnavailable'),
+              ToastTone.Warning,
+            );
           }
           releasePaginationLock();
           return;
@@ -6583,9 +6653,10 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
         if (conversationSearchActiveMatchKeyRef.current === targetMatchKey) {
           conversationSearchFailedTargetRef.current = targetMatchKey;
           logConversationSearchWarning('Failed to load target message window.', error);
-          window.dispatchEvent(new CustomEvent('app:showToast', {
-            detail: i18nService.t('coworkConversationSearchTargetUnavailable'),
-          }));
+          showToast(
+            i18nService.t('coworkConversationSearchTargetUnavailable'),
+            ToastTone.Warning,
+          );
         }
         releasePaginationLock();
       }).finally(() => {
@@ -7527,6 +7598,14 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
                         ? () => { void openWorkspaceDirectoryInSystem(sessionWorkingDirectory); }
                         : undefined}
                       onOpenWorkspaceFiles={sessionWorkingDirectory ? handleOpenArtifactFileListTab : undefined}
+                      subagents={subagents}
+                      subagentsLoading={subagentsLoading}
+                      onSelectSubagent={handleSelectSubagent}
+                      jobs={dshJobs}
+                      jobsLoading={dshJobsLoading}
+                      jobsError={dshJobsError}
+                      jobsAvailable={Boolean(dshSessionId) && !remoteManaged}
+                      onKillJob={handleKillDshJob}
                     />
                   </div>
                 )}
@@ -7859,17 +7938,15 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
       </div>
 
       {/* Export Options Modal */}
-      {showExportOptions && createPortal(
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop"
-          onClick={() => setShowExportOptions(false)}
+      {showExportOptions && (
+        <Modal
+          onClose={() => setShowExportOptions(false)}
+          ariaLabelledby="cowork-export-options-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-xs overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
-          <div
-            className="w-full max-w-xs mx-4 dark:bg-claude-darkSurface bg-claude-surface rounded-2xl shadow-modal overflow-hidden modal-content"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b dark:border-claude-darkBorder border-claude-border">
-              <h3 className="text-base font-semibold dark:text-claude-darkText text-claude-text">
+            <div className="border-b border-border px-5 py-4">
+              <h3 id="cowork-export-options-title" className="text-base font-semibold text-foreground">
                 {i18nService.t('coworkExportAs')}
               </h3>
             </div>
@@ -7878,53 +7955,51 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
                 type="button"
                 onClick={(e) => { setShowExportOptions(false); handleShareClick(e); }}
                 disabled={isExportingImage}
-                className="w-full flex items-center gap-3 px-5 py-3 text-left text-sm dark:text-claude-darkText text-claude-text hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors disabled:opacity-50"
+                className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm text-foreground transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
-                <PhotoIcon className="h-5 w-5 dark:text-claude-darkTextSecondary text-claude-textSecondary" />
+                <PhotoIcon className="h-5 w-5 text-secondary" />
                 <div>
                   <div className="font-medium">{i18nService.t('coworkExportImage')}</div>
-                  <div className="text-xs dark:text-claude-darkTextSecondary text-claude-textSecondary">{i18nService.t('coworkExportImageDesc')}</div>
+                  <div className="text-xs text-secondary">{i18nService.t('coworkExportImageDesc')}</div>
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => { setShowExportOptions(false); handleExportText(CoworkTextExportFormat.Markdown); }}
                 disabled={isExportingText}
-                className="w-full flex items-center gap-3 px-5 py-3 text-left text-sm dark:text-claude-darkText text-claude-text hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors disabled:opacity-50"
+                className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm text-foreground transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
-                <DocumentArrowDownIcon className="h-5 w-5 dark:text-claude-darkTextSecondary text-claude-textSecondary" />
+                <DocumentArrowDownIcon className="h-5 w-5 text-secondary" />
                 <div>
                   <div className="font-medium">Markdown</div>
-                  <div className="text-xs dark:text-claude-darkTextSecondary text-claude-textSecondary">{i18nService.t('coworkExportMarkdownDesc')}</div>
+                  <div className="text-xs text-secondary">{i18nService.t('coworkExportMarkdownDesc')}</div>
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => { setShowExportOptions(false); handleExportText(CoworkTextExportFormat.Json); }}
                 disabled={isExportingText}
-                className="w-full flex items-center gap-3 px-5 py-3 text-left text-sm dark:text-claude-darkText text-claude-text hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors disabled:opacity-50"
+                className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm text-foreground transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
-                <DocumentArrowDownIcon className="h-5 w-5 dark:text-claude-darkTextSecondary text-claude-textSecondary" />
+                <DocumentArrowDownIcon className="h-5 w-5 text-secondary" />
                 <div>
                   <div className="font-medium">JSON</div>
-                  <div className="text-xs dark:text-claude-darkTextSecondary text-claude-textSecondary">{i18nService.t('coworkExportJSONDesc')}</div>
+                  <div className="text-xs text-secondary">{i18nService.t('coworkExportJSONDesc')}</div>
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => { setShowExportOptions(false); void handleExportDiagnostics(); }}
-                className="w-full flex items-center gap-3 px-5 py-3 text-left text-sm dark:text-claude-darkText text-claude-text hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors"
+                className="flex w-full items-center gap-3 px-5 py-3 text-left text-sm text-foreground transition-colors hover:bg-surface-raised"
               >
-                <ArchiveBoxArrowDownIcon className="h-5 w-5 dark:text-claude-darkTextSecondary text-claude-textSecondary" />
+                <ArchiveBoxArrowDownIcon className="h-5 w-5 text-secondary" />
                 <div>
                   <div className="font-medium">{i18nService.t('coworkExportDiagnostics')}</div>
-                  <div className="text-xs dark:text-claude-darkTextSecondary text-claude-textSecondary">{i18nService.t('coworkExportDiagnosticsDesc')}</div>
+                  <div className="text-xs text-secondary">{i18nService.t('coworkExportDiagnosticsDesc')}</div>
                 </div>
               </button>
             </div>
-          </div>
-        </div>,
-        document.body
+        </Modal>
       )}
 
       {/* Export image progress overlay: a transparent input blocker so user
@@ -7964,7 +8039,10 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
         data-session-swipe-area="true"
         data-popover-boundary="true"
         className="relative flex-1 flex flex-col h-full min-w-0"
-        style={{ minWidth: isArtifactPanelExpanded ? 0 : COWORK_DETAIL_MIN_WIDTH }}
+        style={{
+          minWidth: isArtifactPanelExpanded || isCompactLayout ? 0 : COWORK_DETAIL_MIN_WIDTH,
+          '--cowork-detail-content-width': `${composerContentWidth}px`,
+        } as React.CSSProperties}
       >
       {!remoteManaged && !currentSession.historyRecoveryToken && !currentSession.legacyContinuationToken && <WecomRecoveryNotice key={currentSession.id}
         sessionId={currentSession.id} taskBusy={isSessionBusy} onContinue={handlePromptSubmit} />}
@@ -8271,7 +8349,11 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
             </div>
           </div>
         )}
-        <div ref={promptContentAnchorRef} className={COWORK_DETAIL_CONTENT_CLASS}>
+        <ResizableComposerFrame
+          ref={promptContentAnchorRef}
+          disabled={isArtifactPanelExpanded}
+          contentWidthTargetRef={detailRootRef}
+        >
           <EnterpriseQuotaPrompt signal={activeEnterpriseQuotaSignal} surface="task" />
           {showExternalGoalStatusBar && (
             <div className={`relative z-10 ${showExternalSteerPreview ? 'mb-1.5' : '-mb-px'}`}>
@@ -8336,7 +8418,7 @@ const CoworkSessionDetail: React.FC<CoworkSessionDetailProps> = ({
               />
             ) : undefined}
           />
-        </div>
+        </ResizableComposerFrame>
       </div>
       {isArtifactPanelExpanded && isExpandedPromptInputHidden && (
         <button

@@ -1,11 +1,9 @@
 import { type MediaSelection, MediaSelectionMode } from '../shared/media/defaultPolicy';
+import { MediaToolName } from '../shared/media/toolNames';
 import { MediaGenerationGateReason } from '../shared/media/usage';
 export { MediaSelectionMode };
 
-export const MediaGenerationTool = {
-  Image: 'lobsterai_image_generate',
-  Video: 'lobsterai_video_generate',
-} as const;
+export const MediaGenerationTool = MediaToolName;
 export type MediaGenerationTool = typeof MediaGenerationTool[keyof typeof MediaGenerationTool];
 
 export const MediaGenerationAction = {

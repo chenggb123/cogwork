@@ -126,7 +126,7 @@ const SessionSwipeNavigator: React.FC = () => {
       aria-hidden="true"
       className={`pointer-events-none fixed z-50 flex items-center justify-center rounded-full border shadow-lg transition-[transform,opacity,background-color] duration-100 ease-out ${
         indicator.triggered
-          ? 'border-primary bg-primary text-white'
+          ? 'border-primary bg-primary text-primary-foreground'
           : 'border-border bg-surface text-secondary'
       }`}
       style={style}

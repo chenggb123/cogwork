@@ -16,7 +16,7 @@ root = Path(tempfile.mkdtemp(prefix='storage-ui-'))
 from expert_avatar_regression_support import prepare_offline_expert_avatars
 prepare_offline_expert_avatars(repo, root)
 prepare_core(repo, root)
-for path in ['App/StorageMaintenance.swift', 'App/DiagnosticLogStore.swift', 'Profile/StorageSpaceView.swift',
+for path in ['App/AppConfiguration.swift', 'App/StorageMaintenance.swift', 'App/DiagnosticLogStore.swift', 'Profile/StorageSpaceView.swift',
              'DesignSystem/LobsterTheme.swift', 'DesignSystem/LobsterIcon.swift', 'App/AppAppearanceStore.swift',
              'Analytics/RLogEvent.swift', 'Localization/AppLanguage.swift', 'Localization/L10n.swift']:
     shutil.copy(repo / 'LobsterAI' / path, root)
@@ -56,7 +56,7 @@ struct DialogReview: View {
         DiagnosticLog.configureAccount("fixture")
         DiagnosticLog.record("storage_fixture")
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        var cache = base.appendingPathComponent("LobsterAI/Remote/ArtifactCache")
+        var cache = base.appendingPathComponent("Cogwork/Remote/ArtifactCache")
         for _ in 0..<4 { cache.appendPathComponent(String(repeating: "a", count: 64)) }
         try! FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         try! Data("{\"complete\":true}".utf8).write(to: cache.appendingPathComponent("metadata.json"))

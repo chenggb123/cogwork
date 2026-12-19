@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
 
 import {
   DEFAULT_DSH_PERMISSION_PRESET,
   DshPermissionPreset,
 } from '../../../shared/dshEngine/hostConstants';
+import { selectEnterpriseAccountContext } from '../../features/enterpriseAccount/selectors';
 import {
   DSH_PERMISSION_PRESET_CHANGED_EVENT,
   dshHostService,
@@ -14,8 +16,10 @@ import { i18nService } from '../../services/i18n';
 import FullAccessConfirmDialog from '../cowork/FullAccessConfirmDialog';
 import {
   getPermissionPresetOption,
+  isPermissionPresetAvailable,
   PERMISSION_PRESET_OPTIONS,
   requiresPermissionPresetConfirmation,
+  resolveEffectivePermissionPreset,
 } from '../cowork/permissionPresetOptions';
 import ThemedSelect from '../ui/ThemedSelect';
 import {
@@ -27,6 +31,8 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
   const [preset, setPreset] = useState<DshPermissionPreset>(DEFAULT_DSH_PERMISSION_PRESET);
   const [updating, setUpdating] = useState(false);
   const [confirmFullAccessOpen, setConfirmFullAccessOpen] = useState(false);
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
+  const fullAccessDisabled = enterpriseAccountContext?.clientPolicy?.features?.fullAccess === false;
 
   useEffect(() => {
     let active = true;
@@ -36,7 +42,7 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [fullAccessDisabled]);
 
   useEffect(() => {
     const handlePresetChanged = (event: Event) => {
@@ -52,9 +58,11 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
     };
   }, []);
 
-  const currentOption = getPermissionPresetOption(preset);
+  const effectivePreset = resolveEffectivePermissionPreset(preset, !fullAccessDisabled);
+  const currentOption = getPermissionPresetOption(effectivePreset);
 
   const applyPreset = async (nextPreset: DshPermissionPreset) => {
+    if (!isPermissionPresetAvailable(nextPreset, !fullAccessDisabled)) return;
     if (nextPreset === preset || updating) return;
     setUpdating(true);
     try {
@@ -70,6 +78,7 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
 
   const handleChange = (value: string) => {
     const nextPreset = value as DshPermissionPreset;
+    if (!isPermissionPresetAvailable(nextPreset, !fullAccessDisabled)) return;
     if (nextPreset === preset || updating) return;
     if (requiresPermissionPresetConfirmation(preset, nextPreset)) {
       setConfirmFullAccessOpen(true);
@@ -79,6 +88,10 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
   };
 
   const handleConfirmFullAccess = async () => {
+    if (fullAccessDisabled) {
+      setConfirmFullAccessOpen(false);
+      return;
+    }
     await applyPreset(DshPermissionPreset.FullAccess);
     setConfirmFullAccessOpen(false);
   };
@@ -92,12 +105,14 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
         <div className="w-[180px] shrink-0">
           <ThemedSelect
             id="default-permission-mode"
-            value={preset}
+            value={effectivePreset}
             onChange={handleChange}
-            options={PERMISSION_PRESET_OPTIONS.map((option) => ({
-              value: option.value,
-              label: i18nService.t(option.labelKey),
-            }))}
+            options={PERMISSION_PRESET_OPTIONS
+              .filter((option) => isPermissionPresetAvailable(option.value, !fullAccessDisabled))
+              .map((option) => ({
+                value: option.value,
+                label: i18nService.t(option.labelKey),
+              }))}
           />
         </div>
       </div>
@@ -107,6 +122,11 @@ const DefaultPermissionModeSettingRow: React.FC = () => {
       <p className={`mt-0.5 ${SETTINGS_DESCRIPTION_TEXT} text-secondary/80`}>
         {i18nService.t(currentOption.descKey)}
       </p>
+      {fullAccessDisabled && (
+        <p className={`mt-1 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
+          {i18nService.t('enterpriseFullAccessDisabled')}
+        </p>
+      )}
       <FullAccessConfirmDialog
         isOpen={confirmFullAccessOpen}
         confirming={updating}

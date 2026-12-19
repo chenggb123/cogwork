@@ -12,6 +12,7 @@ import LanguageToolsSurface from './components/desktopCompanion/LanguageToolsSur
 import PermissionGuideSurface from './components/desktopCompanion/PermissionGuideSurface';
 import SelectionSurface from './components/desktopCompanion/SelectionSurface';
 import { useDesktopCompanionState } from './components/desktopCompanion/useDesktopCompanionState';
+import EnterpriseSensitiveDataPromptModal from './components/enterpriseAccount/EnterpriseSensitiveDataPromptModal';
 import { installCleanRichTextCopy } from './services/clipboardRichText';
 import { i18nService } from './services/i18n';
 import { THEME_APPEARANCE_STORAGE_KEY } from './theme/engine/theme-manager';
@@ -60,4 +61,5 @@ function DesktopCompanion() {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
   <DesktopCompanion />
+  <EnterpriseSensitiveDataPromptModal />
 </React.StrictMode>);

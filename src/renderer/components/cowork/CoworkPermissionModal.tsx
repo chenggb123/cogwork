@@ -8,6 +8,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ASK_USER_QUESTION_TOOL_NAME } from '../../../shared/cowork/constants';
 import { i18nService } from '../../services/i18n';
 import type { CoworkPermissionRequest, CoworkPermissionResult } from '../../types/cowork';
+import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import ApprovalCard from './interactions/ApprovalCard';
 import {
   ApprovalCardVariant,
@@ -311,14 +313,26 @@ const CoworkPermissionModal: React.FC<CoworkPermissionModalProps> = ({
     return { dangerLevel: 'safe' as DangerLevel, dangerReasonText: '' };
   }, [isConfirmMode, isQuestionTool, permission.toolName, questions, requestedCommand]);
 
+  const handleDeny = () => {
+    if (decisionDisabled) return;
+    onRespond({
+      behavior: 'deny',
+      message: 'Permission denied',
+    });
+  };
+
   // All non-question tool approvals (e.g. session-agnostic modal fallbacks)
   // share the exact same `ApprovalCard` used by `ApprovalDock`.
   if (!isQuestionTool) {
     return (
-      <div
+      <Modal
+        isOpen={!hidden}
+        onClose={() => undefined}
+        onEscape={handleDeny}
+        escapeDisabled={decisionDisabled}
         role="alertdialog"
-        aria-modal="true"
-        className={`fixed inset-0 z-50 items-center justify-center modal-backdrop ${hidden ? 'hidden' : 'flex'}`}
+        overlayClassName={MODAL_OVERLAY_CLASS}
+        className="w-full max-w-[608px]"
       >
         <ApprovalCard
           permission={permission}
@@ -326,7 +340,7 @@ const CoworkPermissionModal: React.FC<CoworkPermissionModalProps> = ({
           onRespond={onRespond}
           onMinimize={onMinimize}
         />
-      </div>
+      </Modal>
     );
   }
 
@@ -406,21 +420,16 @@ const CoworkPermissionModal: React.FC<CoworkPermissionModalProps> = ({
     });
   };
 
-  const handleDeny = () => {
-    if (decisionDisabled) return;
-    onRespond({
-      behavior: 'deny',
-      message: 'Permission denied',
-    });
-  };
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className={`fixed inset-0 z-50 items-center justify-center modal-backdrop ${hidden ? 'hidden' : 'flex'}`}
+    <Modal
+      isOpen={!hidden}
+      onClose={() => undefined}
+      onEscape={handleDeny}
+      escapeDisabled={decisionDisabled}
+      ariaLabelledby="cowork-permission-question-title"
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content w-full max-w-xl overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      <div className="modal-content w-full max-w-xl mx-4 bg-surface rounded-2xl shadow-modal overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
           <div
@@ -446,7 +455,7 @@ const CoworkPermissionModal: React.FC<CoworkPermissionModalProps> = ({
             )}
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-semibold text-foreground">
+            <h2 id="cowork-permission-question-title" className="text-lg font-semibold text-foreground">
               {isConfirmMode && questions[0]?.title
                 ? questions[0].title
                 : i18nService.t('coworkSelectionRequired')}
@@ -599,8 +608,7 @@ const CoworkPermissionModal: React.FC<CoworkPermissionModalProps> = ({
             {isConfirmMode && confirmModeButtons ? stripQuestionRecommendation(confirmModeButtons.primary.label) : approveButtonLabel}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

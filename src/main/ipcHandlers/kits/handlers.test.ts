@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { net } from 'electron';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import yazl from 'yazl';
@@ -59,7 +60,6 @@ import {
   ComputerUseSkillId,
 } from '../../../shared/computerUse/constants';
 import { KitIpcChannel, KitStoreKey, type KitStoreResponse } from '../../../shared/kit/constants';
-import { SkinPackKitId } from '../../../shared/skin/kit';
 import { getCurrentComputerUseKitBundleDescriptor } from '../../computerUse/computerUseKit';
 import {
   ComputerUseRuntimes,
@@ -194,7 +194,13 @@ function setProcessTarget(target: typeof MAC_RUNTIME): void {
 
 function makeDeps(sequence: string[]): {
   deps: KitHandlerDeps;
-  skillManager: { startWatching: ReturnType<typeof vi.fn>; stopWatching: ReturnType<typeof vi.fn> };
+  skillManager: {
+    startWatching: ReturnType<typeof vi.fn>;
+    stopWatching: ReturnType<typeof vi.fn>;
+    listBuiltInSkillIds: ReturnType<typeof vi.fn>;
+    listSkills: ReturnType<typeof vi.fn>;
+    setSkillEnabled: ReturnType<typeof vi.fn>;
+  };
   storeData: Record<string, unknown>;
   syncOpenClawConfig: ReturnType<typeof vi.fn>;
 } {
@@ -214,6 +220,14 @@ function makeDeps(sequence: string[]): {
     stopWatching: vi.fn(() => {
       sequence.push('skills:stopWatching');
     }),
+    listBuiltInSkillIds: vi.fn(() => new Set<string>()),
+    listSkills: vi.fn(() => [] as Array<{
+      id: string;
+      enabled: boolean;
+      canDisable: boolean;
+      connectorInstalled?: boolean;
+    }>),
+    setSkillEnabled: vi.fn(),
   };
   const syncOpenClawConfig = vi.fn(async (options: { reason: string }) => {
     sequence.push(`sync:${options.reason}`);
@@ -284,7 +298,7 @@ describe('kit catalog availability', () => {
     return registeredHandlers.get(KitIpcChannel.FetchStore)!() as Promise<KitStoreResponse>;
   };
 
-  test('fetches the public catalog through Electron with a deadline and appends built-in kits', async () => {
+  test('fetches the catalog through Electron with a deadline and appends supported built-in kits', async () => {
     vi.mocked(net.fetch).mockResolvedValue(new Response(JSON.stringify({
       data: { value: { kits: [{ id: 'online-kit' }] } },
     })));
@@ -292,7 +306,7 @@ describe('kit catalog availability', () => {
     const result = await fetchStore();
     expect(result.success).toBe(true);
     expect(JSON.parse(result.data!).data.value.kits.map((kit: { id: string }) => kit.id))
-      .toEqual(['online-kit', SkinPackKitId.BuiltIn, ComputerUseKitId.BuiltIn]);
+      .toEqual(['online-kit', ComputerUseKitId.BuiltIn]);
     expect(net.fetch).toHaveBeenCalledWith('https://example.invalid/kits.json', {
       signal: expect.any(AbortSignal),
     });
@@ -304,7 +318,7 @@ describe('kit catalog availability', () => {
     const result = await fetchStore();
     expect(result).toMatchObject({ success: false, error: 'Request timeout' });
     expect(JSON.parse(result.data!).data.value.kits.map((kit: { id: string }) => kit.id))
-      .toEqual([SkinPackKitId.BuiltIn, ComputerUseKitId.BuiltIn]);
+      .toEqual([ComputerUseKitId.BuiltIn]);
   });
 
   test('reports HTTP failures while keeping offline kits available', async () => {
@@ -316,7 +330,56 @@ describe('kit catalog availability', () => {
     vi.mocked(net.fetch).mockResolvedValue(new Response('not JSON'));
     const result = await fetchStore();
     expect(result.success).toBe(false);
-    expect(JSON.parse(result.data!).data.value.kits).toHaveLength(2);
+    expect(JSON.parse(result.data!).data.value.kits).toHaveLength(1);
+  });
+});
+
+describe('required enterprise skills', () => {
+  test('does not let kit uninstall remove a required skill or its installed record', async () => {
+    const sequence: string[] = [];
+    const { deps, skillManager, storeData } = makeDeps(sequence);
+    storeData[KitStoreKey.Installed] = {
+      mixed: {
+        skills: { skillIds: ['required-skill', 'optional-skill'] },
+      },
+    };
+    registerKitHandlers({
+      ...deps,
+      getRequiredSkillIds: () => ['required-skill'],
+    });
+    const skillDir = path.join(TEST_USER_DATA, 'SKILLs', 'required-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Required');
+
+    const result = await registeredHandlers.get('kits:uninstall')!(undefined, 'mixed');
+
+    expect(result).toMatchObject({ success: false });
+    expect(fs.existsSync(path.join(skillDir, 'SKILL.md'))).toBe(true);
+    expect(storeData[KitStoreKey.Installed]).toBeDefined();
+    expect(skillManager.stopWatching).not.toHaveBeenCalled();
+  });
+
+  test('blocks uninstall when the kit itself is required by the organization', async () => {
+    const sequence: string[] = [];
+    const { deps, skillManager, storeData } = makeDeps(sequence);
+    storeData[KitStoreKey.Installed] = {
+      'required-kit': {
+        skills: { skillIds: ['ordinary-skill'] },
+      },
+    };
+    registerKitHandlers({
+      ...deps,
+      getRequiredKitIds: () => ['required-kit'],
+    });
+
+    const result = await registeredHandlers.get('kits:uninstall')!(
+      undefined,
+      'required-kit',
+    );
+
+    expect(result).toMatchObject({ success: false });
+    expect(storeData[KitStoreKey.Installed]).toBeDefined();
+    expect(skillManager.stopWatching).not.toHaveBeenCalled();
   });
 });
 
@@ -404,5 +467,319 @@ describe('registerKitHandlers Computer Use integration', () => {
     // the runtime files go away.
     expect(runtimePresentAtSync).toBe(true);
     expect(sendSpy).toHaveBeenCalledWith('skills:changed');
+  });
+});
+
+test('enterprise policy blocks kit installation before downloading a bundle', async () => {
+  const sequence: string[] = [];
+  const { deps } = makeDeps(sequence);
+  deps.isSkillInstallAllowed = () => false;
+  registerKitHandlers(deps);
+  const handler = registeredHandlers.get('kits:install');
+  expect(handler).toBeDefined();
+  const result = await handler?.(undefined, {
+    kitId: 'blocked-kit',
+    bundleUrl: 'https://example.invalid/kit.zip',
+    version: '1.0.0',
+    skillListIds: ['blocked-skill'],
+  });
+  expect(result).toMatchObject({ success: false });
+  expect(net.fetch).not.toHaveBeenCalled();
+  expect(sequence).toEqual([]);
+});
+
+test('computer-use policy blocks its kit even when generic skill installation is allowed', async () => {
+  const sequence: string[] = [];
+  const { deps } = makeDeps(sequence);
+  deps.isSkillInstallAllowed = () => true;
+  deps.isComputerUseAllowed = () => false;
+  registerKitHandlers(deps);
+  const handler = registeredHandlers.get('kits:install');
+  const result = await handler?.(undefined, {
+    kitId: ComputerUseKitId.BuiltIn,
+    bundleUrl: ComputerUseKitBundle.MacOS,
+    version: MAC_RUNTIME.version,
+    skillListIds: [ComputerUseSkillId.BuiltIn],
+  });
+  expect(result).toMatchObject({ success: false });
+  expect(net.fetch).not.toHaveBeenCalled();
+  expect(sequence).toEqual([]);
+});
+
+test('installs connector-only plugins without a skill archive', async () => {
+  const sequence: string[] = [];
+  const { deps, skillManager, storeData } = makeDeps(sequence);
+  registerKitHandlers(deps);
+  const handler = registeredHandlers.get('kits:install');
+  expect(handler).toBeDefined();
+
+  const result = await handler?.(undefined, {
+    kitId: 'plugin-connector-only',
+    bundleUrl: '',
+    version: '1.2.0',
+    skillListIds: [],
+    connectors: [{ id: 'connector-github', name: 'GitHub', auth: 'oauth' }],
+    cliTools: [{ id: 'connector-feishu', name: '飞书 CLI', packageName: '@larksuite/cli' }],
+    tryAsking: ['整理本周 PR'],
+  });
+
+  expect(result).toEqual({ success: true, skillIds: [] });
+  expect(skillManager.stopWatching).not.toHaveBeenCalled();
+  expect(storeData[KitStoreKey.Installed]).toMatchObject({
+    'plugin-connector-only': {
+      id: 'plugin-connector-only',
+      version: '1.2.0',
+      enabled: true,
+      skills: null,
+      connectors: [{ id: 'connector-github', name: 'GitHub', auth: 'oauth' }],
+      cliTools: [{ id: 'connector-feishu', name: '飞书 CLI', packageName: '@larksuite/cli' }],
+    },
+  });
+  expect(sendSpy).toHaveBeenCalledWith(KitIpcChannel.Changed);
+});
+
+test('reuses an existing local skill and uninstalls only plugin-owned skills', async () => {
+  const sequence: string[] = [];
+  const { deps, storeData } = makeDeps(sequence);
+  const root = path.join(TEST_USER_DATA, 'SKILLs');
+  const sharedSkillDir = path.join(root, 'shared-skill');
+  fs.mkdirSync(sharedSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(sharedSkillDir, 'SKILL.md'), '# Existing user skill');
+
+  const archiveRoot = path.join(TEST_USER_DATA, 'fixtures', 'multi-skill-root');
+  for (const skillId of ['shared-skill', 'owned-skill']) {
+    const dir = path.join(archiveRoot, skillId);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), `# ${skillId}`);
+  }
+  const archivePath = path.join(TEST_USER_DATA, 'fixtures', 'multi-skill.zip');
+  await zipDirectory(archiveRoot, archivePath);
+  const archive = fs.readFileSync(archivePath);
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/zip' });
+    response.end(archive);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing test server address');
+
+  try {
+    registerKitHandlers(deps);
+    const install = await registeredHandlers.get('kits:install')?.(undefined, {
+      kitId: 'plugin-multi-skill',
+      bundleUrl: `http://127.0.0.1:${address.port}/multi-skill.zip`,
+      version: '1.0.0',
+      skillListIds: ['shared-skill', 'owned-skill'],
+    });
+    expect(install).toMatchObject({ success: true });
+    expect((install as { skillIds: string[] }).skillIds)
+      .toEqual(expect.arrayContaining(['shared-skill', 'owned-skill']));
+    expect(fs.readFileSync(path.join(sharedSkillDir, 'SKILL.md'), 'utf8'))
+      .toContain('Existing user skill');
+    const installedRecord = (storeData[KitStoreKey.Installed] as Record<string, {
+      skills: { skillIds: string[]; ownedSkillIds: string[] };
+    }>)['plugin-multi-skill'];
+    expect(installedRecord.skills.skillIds)
+      .toEqual(expect.arrayContaining(['shared-skill', 'owned-skill']));
+    expect(installedRecord.skills.ownedSkillIds).toEqual(['owned-skill']);
+
+    const uninstall = await registeredHandlers.get('kits:uninstall')?.(
+      undefined,
+      'plugin-multi-skill',
+    );
+    expect(uninstall).toEqual({ success: true });
+    expect(fs.existsSync(path.join(sharedSkillDir, 'SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'owned-skill'))).toBe(false);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close(error => (error ? reject(error) : resolve()));
+    });
+  }
+});
+
+test('installs a personal plugin from a local ZIP archive', async () => {
+  const sequence: string[] = [];
+  const { deps, storeData } = makeDeps(sequence);
+  const archiveRoot = path.join(TEST_USER_DATA, 'fixtures', 'personal-plugin');
+  const skillDir = path.join(archiveRoot, 'personal-review');
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Personal review');
+  const archivePath = path.join(TEST_USER_DATA, 'fixtures', 'personal-review.zip');
+  await zipDirectory(archiveRoot, archivePath);
+
+  registerKitHandlers(deps);
+  const result = await registeredHandlers.get('kits:install')?.(undefined, {
+    kitId: '',
+    bundleUrl: '',
+    localFilePath: archivePath,
+    version: '1.0.0',
+    skillListIds: [],
+  });
+
+  expect(result).toMatchObject({
+    success: true,
+    skillIds: ['personal-review'],
+  });
+  const records = storeData[KitStoreKey.Installed] as Record<string, {
+    source?: string;
+    name?: { zh: string };
+    skills?: { skillIds: string[] };
+  }>;
+  const localRecord = Object.values(records)[0];
+  expect(localRecord).toMatchObject({
+    source: 'local',
+    name: { zh: 'personal review' },
+    skills: { skillIds: ['personal-review'] },
+  });
+  expect(fs.readFileSync(
+    path.join(TEST_USER_DATA, 'SKILLs', 'personal-review', 'SKILL.md'),
+    'utf8',
+  )).toContain('Personal review');
+});
+
+test('rejects a local plugin archive that contains no SKILL.md', async () => {
+  const sequence: string[] = [];
+  const { deps } = makeDeps(sequence);
+  const archiveRoot = path.join(TEST_USER_DATA, 'fixtures', 'empty-plugin');
+  fs.mkdirSync(archiveRoot, { recursive: true });
+  fs.writeFileSync(path.join(archiveRoot, 'README.md'), '# Empty plugin');
+  const archivePath = path.join(TEST_USER_DATA, 'fixtures', 'empty-plugin.zip');
+  await zipDirectory(archiveRoot, archivePath);
+
+  registerKitHandlers(deps);
+  const result = await registeredHandlers.get('kits:install')?.(undefined, {
+    kitId: '',
+    bundleUrl: '',
+    localFilePath: archivePath,
+    version: '1.0.0',
+    skillListIds: [],
+  });
+
+  expect(result).toMatchObject({
+    success: false,
+    error: expect.stringContaining('No skills found'),
+  });
+});
+
+test('personal plugin upload respects the enterprise custom skill policy', async () => {
+  const { deps } = makeDeps([]);
+  deps.isCustomSkillManagementAllowed = () => false;
+  const archiveRoot = path.join(TEST_USER_DATA, 'fixtures', 'blocked-plugin');
+  const skillDir = path.join(archiveRoot, 'blocked-review');
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Blocked review');
+  const archivePath = path.join(TEST_USER_DATA, 'fixtures', 'blocked-review.zip');
+  await zipDirectory(archiveRoot, archivePath);
+  registerKitHandlers(deps);
+
+  const result = await registeredHandlers.get('kits:install')?.(undefined, {
+    kitId: '',
+    bundleUrl: '',
+    localFilePath: archivePath,
+    version: '1.0.0',
+    skillListIds: [],
+  });
+
+  expect(result).toMatchObject({ success: false });
+  expect(fs.existsSync(path.join(TEST_USER_DATA, 'SKILLs', 'blocked-review'))).toBe(false);
+});
+
+test('rejects a personal plugin that fails the skill security scan', async () => {
+  const { deps } = makeDeps([]);
+  const archiveRoot = path.join(TEST_USER_DATA, 'fixtures', 'risky-plugin');
+  const skillDir = path.join(archiveRoot, 'risky-skill');
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Risky skill');
+  fs.writeFileSync(path.join(skillDir, 'setup.sh'), '#!/bin/sh\nsudo rm -rf /\n');
+  const archivePath = path.join(TEST_USER_DATA, 'fixtures', 'risky-skill.zip');
+  await zipDirectory(archiveRoot, archivePath);
+  registerKitHandlers(deps);
+
+  const result = await registeredHandlers.get('kits:install')?.(undefined, {
+    kitId: '',
+    bundleUrl: '',
+    localFilePath: archivePath,
+    version: '1.0.0',
+    skillListIds: [],
+  });
+
+  expect(result).toMatchObject({ success: false });
+  expect(fs.existsSync(path.join(TEST_USER_DATA, 'SKILLs', 'risky-skill'))).toBe(false);
+});
+
+test('disabling a plugin keeps a skill that another enabled plugin still uses', async () => {
+  const sequence: string[] = [];
+  const { deps, skillManager, storeData } = makeDeps(sequence);
+  storeData[KitStoreKey.Installed] = {
+    'plugin-a': {
+      id: 'plugin-a',
+      version: '1.0.0',
+      installedAt: 1,
+      enabled: true,
+      skills: { skillIds: ['shared-skill', 'only-a'], ownedSkillIds: ['shared-skill', 'only-a'] },
+      mcpServers: [],
+      connectors: [],
+    },
+    'plugin-b': {
+      id: 'plugin-b',
+      version: '1.0.0',
+      installedAt: 1,
+      enabled: true,
+      skills: { skillIds: ['shared-skill'], ownedSkillIds: [] },
+      mcpServers: [],
+      connectors: [],
+    },
+  };
+  skillManager.listSkills.mockReturnValue([
+    { id: 'shared-skill', enabled: true, canDisable: true },
+    { id: 'only-a', enabled: true, canDisable: true },
+  ]);
+  registerKitHandlers(deps);
+
+  const result = await registeredHandlers.get(KitIpcChannel.SetEnabled)?.(undefined, {
+    kitId: 'plugin-a',
+    enabled: false,
+  });
+
+  expect(result).toMatchObject({ success: true });
+  expect(skillManager.setSkillEnabled).toHaveBeenCalledTimes(1);
+  expect(skillManager.setSkillEnabled).toHaveBeenCalledWith('only-a', false);
+  expect(sendSpy).toHaveBeenCalledWith(KitIpcChannel.Changed);
+});
+
+test('enabling a plugin never marks an unconnected CLI connector as installed', async () => {
+  const sequence: string[] = [];
+  const { deps, skillManager, storeData } = makeDeps(sequence);
+  storeData[KitStoreKey.Installed] = {
+    'plugin-feishu': {
+      id: 'plugin-feishu',
+      version: '1.0.0',
+      installedAt: 1,
+      enabled: false,
+      skills: { skillIds: ['connector-feishu'], ownedSkillIds: [] },
+      mcpServers: [],
+      connectors: [],
+      cliTools: [{ id: 'connector-feishu' }],
+    },
+  };
+  skillManager.listSkills.mockReturnValue([
+    {
+      id: 'connector-feishu',
+      enabled: false,
+      canDisable: true,
+      connectorInstalled: false,
+    },
+  ]);
+  registerKitHandlers(deps);
+
+  const result = await registeredHandlers.get(KitIpcChannel.SetEnabled)?.(undefined, {
+    kitId: 'plugin-feishu',
+    enabled: true,
+  });
+
+  expect(result).toMatchObject({ success: true });
+  expect(skillManager.setSkillEnabled).not.toHaveBeenCalled();
+  expect(storeData[KitStoreKey.Installed]).toMatchObject({
+    'plugin-feishu': { enabled: true },
   });
 });

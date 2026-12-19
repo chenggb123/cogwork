@@ -177,7 +177,7 @@ export const RemoteCloudSyncConfirmCard: React.FC<RemoteCloudSyncConfirmCardProp
           onClick={onConfirm}
           className={
             isPopover
-              ? 'rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+              ? 'rounded-lg bg-action px-3.5 py-1.5 text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50'
               : SETTINGS_PRIMARY_BUTTON_CLASS
           }
         >

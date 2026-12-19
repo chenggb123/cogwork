@@ -3,6 +3,11 @@ import { type ReactNode, useState } from 'react';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import { McpIconTile } from './McpCard';
 
 interface PanelProps {
@@ -39,8 +44,8 @@ interface Props extends Pick<PanelProps, 'title' | 'icon' | 'description' | 'exa
 export function ConnectorDialogModal({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
     <Modal onClose={onClose} onEscape={onClose}
-      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      className="relative mx-4 max-h-[85vh] w-full max-w-lg overflow-auto rounded-2xl border border-border bg-surface p-6 text-foreground shadow-xl">
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content relative max-h-[85vh] w-full max-w-lg overflow-auto p-6 text-foreground ${MODAL_SURFACE_CLASS}`}>
       {children}
     </Modal>
   );
@@ -56,7 +61,7 @@ export function ConnectorDialogPanel(props: PanelProps) {
       </button>}
       <div className="flex flex-col items-center gap-4 pt-4 text-center">
         <div className="flex items-center gap-2">
-          <img src="logo.png" alt="LobsterAI" className="h-12 w-12 rounded-xl" />
+          <img src="logo.png" alt="Cogwork" className="h-12 w-12 rounded-xl" />
           <EllipsisHorizontalIcon aria-hidden="true" className="h-9 w-9 text-border" />
           <McpIconTile icon={props.icon} className="h-12 w-12 rounded-xl" />
         </div>
@@ -149,7 +154,7 @@ export default function ConnectorDialog(props: Props) {
             {t('mcpManageGitHubRepositories')}
           </button>
         )}
-        {props.error && <p role="alert" className="text-sm text-red-500">{props.error}</p>}
+        {props.error && <p role="alert" className={INLINE_ERROR_CLASS}>{props.error}</p>}
       </ConnectorDialogPanel>
     </ConnectorDialogModal>
   );

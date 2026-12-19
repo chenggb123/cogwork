@@ -99,6 +99,27 @@ final class AppConfigurationTests: XCTestCase {
         }
     }
 
+    func testApplicationStorageUsesCogworkAndMigratesLegacyDirectory() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("app-storage-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let legacy = root.appendingPathComponent("LobsterAI", isDirectory: true)
+        let legacyRemote = legacy.appendingPathComponent("Remote", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacyRemote, withIntermediateDirectories: true)
+        let expected = Data("remote-store".utf8)
+        try expected.write(to: legacyRemote.appendingPathComponent("remote-v1.sqlite"))
+
+        let current = AppStoragePaths.applicationDirectory(in: root)
+
+        XCTAssertEqual(current.lastPathComponent, "Cogwork")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        XCTAssertEqual(
+            try Data(contentsOf: current.appendingPathComponent("Remote/remote-v1.sqlite")),
+            expected
+        )
+    }
+
     @MainActor func testSelectionPersistsAndNotifiesAroundEnvironmentChange() {
         let suite = "AppConfigurationTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

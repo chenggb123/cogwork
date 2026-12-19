@@ -38,14 +38,14 @@ describe('PublishingSubscriptionRecoveryButton', () => {
     expect(renderButton(true)).toContain('h-7 px-2.5 text-xs');
   });
 
-  test('uses the concise Chinese automatic recovery label', () => {
+  test('uses the internal administration label instead of a subscription prompt', () => {
     const previousLanguage = i18nService.getLanguage();
     i18nService.setLanguage('zh', { persist: false });
 
     try {
       const html = renderButton();
-      expect(html).toContain('>订阅恢复</button>');
-      expect(html).not.toContain('订阅恢复分享');
+      expect(html).toContain('>联系管理员</button>');
+      expect(html).not.toContain('订阅恢复');
     } finally {
       i18nService.setLanguage(previousLanguage, { persist: false });
     }

@@ -13,6 +13,71 @@ import type { LibraryIpcDependencies } from './libraryIpc';
 import { normalizeLibraryTargetItemIds, normalizeLocalListOptions, registerLibraryIpcHandlers } from './libraryIpc';
 
 describe('library IPC validation', () => {
+  test('denies every registered library handler when enterprise policy disables the feature', async () => {
+    vi.mocked(ipcMain.handle).mockClear();
+    const list = vi.fn();
+    registerLibraryIpcHandlers({
+      localStore: { list },
+      indexService: {},
+      isLibraryAllowed: () => false,
+    } as unknown as LibraryIpcDependencies);
+    const calls = vi.mocked(ipcMain.handle).mock.calls;
+    expect(calls.length).toBeGreaterThanOrEqual(10);
+    for (const [, handler] of calls) {
+      await expect(Promise.resolve(handler({} as Electron.IpcMainInvokeEvent, undefined)))
+        .resolves.toMatchObject({
+          success: false,
+          code: LibraryErrorCode.PermissionDenied,
+          error: 'Library is disabled by your organization.',
+        });
+    }
+    expect(list).not.toHaveBeenCalled();
+    vi.mocked(ipcMain.handle).mockClear();
+  });
+
+  test('enforces library data-source switches while keeping existing local items readable', async () => {
+    vi.mocked(ipcMain.handle).mockClear();
+    const list = vi.fn(() => ({ list: [], hasMore: false }));
+    const recordCandidates = vi.fn();
+    registerLibraryIpcHandlers({
+      localStore: { list },
+      indexService: { recordCandidates },
+      isLibraryAllowed: () => true,
+      getLibraryPolicy: () => ({
+        autoCollectEnabled: false,
+        manualAddEnabled: false,
+        cloudFilesEnabled: false,
+      }),
+    } as unknown as LibraryIpcDependencies);
+    const handler = (channel: string) => (
+      vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === channel)![1]
+    );
+    const event = {} as Electron.IpcMainInvokeEvent;
+    expect(handler(LibraryIpc.ListLocal)(event, {})).toMatchObject({ success: true });
+    expect(await handler(LibraryIpc.ListCloud)(event, {})).toMatchObject({
+      success: false,
+      code: LibraryErrorCode.PermissionDenied,
+    });
+    expect(await handler(LibraryIpc.RecordCandidates)(event, [])).toMatchObject({
+      success: false,
+      code: LibraryErrorCode.PermissionDenied,
+    });
+    expect(await handler(LibraryIpc.AddLocalFiles)(event, [])).toMatchObject({
+      success: false,
+      code: LibraryErrorCode.PermissionDenied,
+    });
+    expect(handler(LibraryIpc.GetBackfillState)(event)).toMatchObject({
+      success: false,
+      code: LibraryErrorCode.PermissionDenied,
+    });
+    expect(handler(LibraryIpc.SetBackfillState)(event, {})).toMatchObject({
+      success: false,
+      code: LibraryErrorCode.PermissionDenied,
+    });
+    expect(recordCandidates).not.toHaveBeenCalled();
+    vi.mocked(ipcMain.handle).mockClear();
+  });
+
   test('preserves exact identifiers while deduplicating targeted reads', () => {
     expect(normalizeLibraryTargetItemIds({
       itemIds: [' item-1 ', 'item-2', 'item-1'],

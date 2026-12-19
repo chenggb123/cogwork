@@ -270,6 +270,29 @@ export const DecisionModelExperimentalSettings: React.FC<DecisionModelExperiment
 
   if (!saved || !draft) return null;
 
+  if (saved.managedBy === 'enterprise') {
+    return (
+      <SettingsSection
+        icon={<ScaleIcon className="h-4 w-4 text-foreground" />}
+        title={i18nService.t('decisionModelSettingsTitle')}
+        description={i18nService.t('decisionModelEnterpriseManagedDesc')}
+        action={(
+          <SettingsStatusBadge
+            tone={saved.active ? SettingsStatusTone.Success : SettingsStatusTone.Warning}
+            label={i18nService.t('decisionModelEnterpriseManaged')}
+          />
+        )}
+      >
+        <SettingsCard>
+          <SettingsItem
+            title={i18nService.t('decisionModelEnterpriseCurrent')}
+            description={saved.model || i18nService.t('decisionModelErrorMissingModel')}
+          />
+        </SettingsCard>
+      </SettingsSection>
+    );
+  }
+
   const apiKeyUrl = API_KEY_URLS[draft.provider];
   const apiKey = draftApiKey(draft);
   const model = draftModel(draft);

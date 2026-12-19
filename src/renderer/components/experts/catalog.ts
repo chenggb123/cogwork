@@ -1,4 +1,12 @@
-import { ExpertScenarioAccent, type LocalizedExpertText, type PresetAgent } from '@shared/agent/presets';
+import {
+  type ExpertCategoryDefinition,
+  ExpertScenarioAccent,
+  ExpertType,
+  type LocalizedExpertText,
+  type PresetAgent,
+} from '@shared/agent/presets';
+
+export type ExpertTypeFilter = 'all' | ExpertType;
 
 // Presentation tokens stay local; content and membership come from the catalog.
 export const EXPERT_SCENARIO_STYLES: Record<ExpertScenarioAccent, string> = {
@@ -19,11 +27,30 @@ export function expertText(value: LocalizedExpertText, language: string): string
   return language === 'en' ? value.en : value.zh;
 }
 
-export function filterExperts(presets: PresetAgent[], query: string, category: string | null, tag: string | null): PresetAgent[] {
+export function filterExperts(
+  presets: PresetAgent[],
+  query: string,
+  category: string | null,
+  tag: string | null,
+  categories: readonly ExpertCategoryDefinition[] = [],
+  expertType: ExpertTypeFilter = 'all',
+): PresetAgent[] {
   const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const allowedCategories = category
+    ? new Set([
+      category,
+      ...categories.filter(item => item.parentId === category).map(item => item.id),
+    ])
+    : null;
   return presets.filter(preset => {
-    if (category && preset.category !== category) return false;
+    if (allowedCategories && !allowedCategories.has(preset.category)) return false;
     if (tag && !preset.tags.some(item => item.zh === tag)) return false;
+    if (
+      expertType !== 'all'
+      && (preset.expertType ?? ExpertType.Agent) !== expertType
+    ) {
+      return false;
+    }
     const searchable = [preset.name, preset.nameEn, preset.description, preset.descriptionEn,
       ...preset.tags.flatMap(item => [item.zh, item.en])].join(' ').toLocaleLowerCase();
     return terms.every(term => searchable.includes(term));

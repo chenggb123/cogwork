@@ -2,9 +2,10 @@ import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import type { DshJobSummary } from '../../../shared/cowork/jobs';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { i18nService } from '../../services/i18n';
-import type { CoworkContextUsage } from '../../types/cowork';
+import type { CoworkContextUsage, SubagentSessionSummary } from '../../types/cowork';
 import { shouldUseDefaultAgentIcon, usesManagedPresetAvatar } from '../../utils/agentDisplay';
 import AgentAvatarIcon from '../agent/AgentAvatarIcon';
 import CopyIcon from '../icons/CopyIcon';
@@ -28,15 +29,16 @@ import {
   buildSessionContextViewModel,
   type SessionContextAgent,
 } from './sessionContextViewModel';
+import SessionOverviewActivitySections from './SessionOverviewActivitySections';
 import {
   buildSessionTelemetryViewModel,
   formatCompactDurationParts,
   formatExactTokenCount,
 } from './sessionTelemetry';
 
-const POPOVER_DESIRED_WIDTH = 296;
-const POPOVER_ESTIMATED_HEIGHT = 212;
-const POPOVER_ESTIMATED_HEIGHT_WITH_TELEMETRY = 332;
+const POPOVER_DESIRED_WIDTH = 336;
+const POPOVER_ESTIMATED_HEIGHT = 240;
+const POPOVER_ESTIMATED_HEIGHT_WITH_ACTIVITY = 560;
 const POPOVER_GAP_PX = 6;
 const COPY_FEEDBACK_DURATION_MS = 1800;
 const SESSION_HEADER_LEFT_SELECTOR = '[data-session-header-left="true"]';
@@ -68,6 +70,14 @@ export interface SessionContextPopoverProps {
   onTogglePerformancePin?: () => void;
   onOpenWorkingDirectory?: () => void;
   onOpenWorkspaceFiles?: () => void;
+  subagents?: SubagentSessionSummary[];
+  subagentsLoading?: boolean;
+  onSelectSubagent?: (subagent: SubagentSessionSummary) => void;
+  jobs?: DshJobSummary[];
+  jobsLoading?: boolean;
+  jobsError?: string | null;
+  jobsAvailable?: boolean;
+  onKillJob?: (jobId: string) => Promise<void>;
   className?: string;
 }
 
@@ -102,6 +112,14 @@ const SessionContextPopover: React.FC<SessionContextPopoverProps> = ({
   onTogglePerformancePin,
   onOpenWorkingDirectory,
   onOpenWorkspaceFiles,
+  subagents = [],
+  subagentsLoading = false,
+  onSelectSubagent,
+  jobs = [],
+  jobsLoading = false,
+  jobsError,
+  jobsAvailable = false,
+  onKillJob,
   className = '',
 }) => {
   const [open, setOpen] = useState(false);
@@ -122,6 +140,7 @@ const SessionContextPopover: React.FC<SessionContextPopoverProps> = ({
 
   const telemetryViewModel = useMemo(() => buildSessionTelemetryViewModel(usage), [usage]);
   const hasPerformanceMetrics = Boolean(telemetryViewModel.speed || telemetryViewModel.cacheHit);
+  const hasActivitySections = jobsAvailable || subagents.length > 0 || subagentsLoading;
 
   useEffect(() => {
     setOpen(false);
@@ -158,13 +177,15 @@ const SessionContextPopover: React.FC<SessionContextPopoverProps> = ({
       viewportHeight: window.innerHeight,
       desiredWidth: POPOVER_DESIRED_WIDTH,
       estimatedHeight: hasPerformanceMetrics
-        ? POPOVER_ESTIMATED_HEIGHT_WITH_TELEMETRY
+        ? POPOVER_ESTIMATED_HEIGHT_WITH_ACTIVITY
+        : hasActivitySections
+          ? POPOVER_ESTIMATED_HEIGHT_WITH_ACTIVITY
         : POPOVER_ESTIMATED_HEIGHT,
       gap: POPOVER_GAP_PX,
       boundary,
       preferredAlign: 'right',
     }));
-  }, [hasPerformanceMetrics]);
+  }, [hasActivitySections, hasPerformanceMetrics]);
 
   useIsomorphicLayoutEffect(() => {
     if (!open) {
@@ -397,6 +418,21 @@ const SessionContextPopover: React.FC<SessionContextPopoverProps> = ({
               </div>
             )}
           </div>
+
+          <SessionOverviewActivitySections
+            sessionId={sessionId}
+            subagents={subagents}
+            subagentsLoading={subagentsLoading}
+            onSelectSubagent={(subagent) => {
+              setOpen(false);
+              onSelectSubagent?.(subagent);
+            }}
+            jobs={jobs}
+            jobsLoading={jobsLoading}
+            jobsError={jobsError}
+            jobsAvailable={jobsAvailable}
+            onKillJob={onKillJob ?? (async () => undefined)}
+          />
 
           {hasPerformanceMetrics && (
             <div className="mt-3 border-t border-border pt-3">

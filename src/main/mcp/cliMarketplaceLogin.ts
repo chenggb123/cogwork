@@ -10,7 +10,11 @@ import { type CliConnectorId, CliConnectStage, WECOM_CONNECTOR_ID } from '../../
 import { t } from '../i18n';
 import { getNodeToolEnv, resolveUserShellPathAsync } from '../libs/coworkUtil';
 import { resolveNodePackageCliCommand } from '../libs/nodeRuntime';
-import { cliMarketplaceProviders, windowsConnectorPreloadPath } from './cliMarketplaceProviders';
+import {
+  cliMarketplaceProviders,
+  cliPackageSpec,
+  windowsConnectorPreloadPath,
+} from './cliMarketplaceProviders';
 
 type LoginId = Exclude<CliConnectorId, 'baidu-drive'>;
 
@@ -74,7 +78,13 @@ export async function cliAccountConnected(id: CliConnectorId): Promise<boolean> 
       return account?.authenticated === true && account.has_valid_token === true;
     }
     const launcher = connectorNpx(env);
-    const args = [...launcher.baseArgs, '--offline', '--no', cliMarketplaceProviders[id].pkg, ...statusArgs[id]];
+    const args = [
+      ...launcher.baseArgs,
+      '--offline',
+      '--no',
+      cliMarketplaceProviders[id].packageName,
+      ...statusArgs[id],
+    ];
     const { stdout } = await exec(launcher.command, args, { ...options, env: launcher.env, shell: launcher.shell });
     return isAuthorized(id, stdout);
   } catch {
@@ -84,12 +94,19 @@ export async function cliAccountConnected(id: CliConnectorId): Promise<boolean> 
 
 // Programs and arguments are selected locally. Catalogue data cannot supply a
 // binary, arguments or a URL to open. Device codes and CLI output stay local.
-export async function connectCliAccount(id: LoginId, signal: AbortSignal, onProgress: (stage: CliConnectStage) => void, reauthorize = false): Promise<void> {
+export async function connectCliAccount(
+  id: LoginId,
+  signal: AbortSignal,
+  onProgress: (stage: CliConnectStage) => void,
+  reauthorize = false,
+  requestedVersion?: string,
+): Promise<void> {
   const env = await cliEnv();
   if (reauthorize && id === WECOM_CONNECTOR_ID && env.WECOM_CLI_ACCESS_TOKEN?.trim()) {
     throw new Error(t('wecomExternalTokenExpired'));
   }
-  const { pkg, domains } = cliMarketplaceProviders[id];
+  const { domains } = cliMarketplaceProviders[id];
+  const pkg = cliPackageSpec(id, requestedVersion);
   const launcher = connectorNpx(env);
   let stage: CliConnectStage = CliConnectStage.Preparing;
   function advance(next: CliConnectStage) {

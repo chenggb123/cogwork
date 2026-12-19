@@ -78,6 +78,9 @@ const createStore = (): SqliteStore => {
 };
 
 let manager: SkillManager;
+let store: SqliteStore;
+let highRiskSkillInstallAllowed = true;
+let blockedReporter: ReturnType<typeof vi.fn>;
 
 const installedSkillDirs = (): string[] => {
   const skillsRoot = manager.getSkillsRoot();
@@ -93,8 +96,67 @@ beforeEach(() => {
   fs.mkdirSync(fixture.temp);
   scannerMocks.scanMultipleSkillDirs.mockResolvedValue([]);
   scannerMocks.mergeReports.mockReturnValue(null);
-  const store = createStore();
-  manager = new SkillManager(() => store);
+  store = createStore();
+  highRiskSkillInstallAllowed = true;
+  blockedReporter = vi.fn();
+  manager = new SkillManager(
+    () => store,
+    () => highRiskSkillInstallAllowed,
+    blockedReporter,
+  );
+});
+
+describe('enterprise high-risk skill installation policy', () => {
+  test('blocks install actions but still allows cancelling a high-risk review', async () => {
+    highRiskSkillInstallAllowed = false;
+    scannerMocks.mergeReports.mockReturnValue({ ...riskyReport, riskLevel: 'high' });
+    const zipPath = await writeZip('high-risk.zip', rootLevelSkillFiles());
+
+    const blocked = await manager.downloadSkill(zipPath);
+    expect(blocked).toMatchObject({
+      success: true,
+      highRiskInstallBlockedByPolicy: true,
+    });
+    expect(blocked.pendingInstallId).toBeTruthy();
+    expect(blockedReporter).toHaveBeenCalledTimes(1);
+    expect(blockedReporter).toHaveBeenCalledWith(expect.objectContaining({
+      riskLevel: 'high',
+      skillName: 'skill-vetter',
+    }));
+    const denied = manager.confirmPendingInstall(blocked.pendingInstallId!, 'install');
+    expect(denied.success).toBe(false);
+    expect(denied.error).toContain('高风险技能');
+    expect(installedSkillDirs()).toEqual([]);
+
+    const cancelPending = await manager.downloadSkill(zipPath);
+    expect(cancelPending.highRiskInstallBlockedByPolicy).toBe(true);
+    const cancelled = manager.confirmPendingInstall(cancelPending.pendingInstallId!, 'cancel');
+    expect(cancelled.success).toBe(true);
+    expect(installedSkillDirs()).toEqual([]);
+    expect(fs.readdirSync(fixture.temp)).toEqual([]);
+  });
+
+  test('rechecks enterprise policy at confirmation and leaves medium-risk installs unchanged', async () => {
+    scannerMocks.mergeReports.mockReturnValue({ ...riskyReport, riskLevel: 'high' });
+    const zipPath = await writeZip('policy-toggle.zip', rootLevelSkillFiles());
+    const pending = await manager.downloadSkill(zipPath);
+    expect(pending.highRiskInstallBlockedByPolicy).toBe(false);
+
+    highRiskSkillInstallAllowed = false;
+    const denied = manager.confirmPendingInstall(pending.pendingInstallId!, 'install');
+    expect(denied.success).toBe(false);
+    expect(blockedReporter).toHaveBeenCalledTimes(1);
+    expect(blockedReporter).toHaveBeenCalledWith(expect.objectContaining({
+      riskLevel: 'high',
+    }));
+    expect(installedSkillDirs()).toEqual([]);
+
+    scannerMocks.mergeReports.mockReturnValue(riskyReport);
+    const medium = await manager.downloadSkill(zipPath);
+    expect(medium.highRiskInstallBlockedByPolicy).toBe(false);
+    expect(manager.confirmPendingInstall(medium.pendingInstallId!, 'install').success).toBe(true);
+    expect(installedSkillDirs()).toEqual(['skill-vetter']);
+  });
 });
 
 afterEach(() => {

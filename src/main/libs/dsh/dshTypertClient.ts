@@ -632,6 +632,35 @@ export interface DshPluginChangedEvent {
   readonly reason?: 'plugin' | 'bundle' | 'install' | 'remove';
 }
 
+export type DshJobWireStatus = 'running' | 'stopping' | 'completed' | 'killed' | 'failed';
+
+export interface DshJobWire {
+  readonly id: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly owner?: string;
+  readonly outputLimitBytes?: number;
+  readonly status: DshJobWireStatus;
+  readonly progress?: string;
+  readonly detail?: string;
+  readonly startedAt: number;
+  readonly finishedAt?: number;
+  readonly output: {
+    readonly total: number;
+    readonly earliest: number;
+    readonly spillPaths?: readonly string[];
+  };
+}
+
+export interface DshJobListFrame {
+  readonly type: 'rows';
+  readonly jobs: readonly DshJobWire[];
+}
+
+export interface DshJobKillValue {
+  readonly outcome: 'requested' | 'already-finished';
+}
+
 export class DshTypertClient extends EventEmitter {
   private readonly runtimePid?: number;
   private readonly requester: DshHttpRequester;
@@ -1075,6 +1104,14 @@ export class DshTypertClient extends EventEmitter {
         ...options,
       },
     });
+  }
+
+  listJobs(sessionId: string, signal?: AbortSignal): AsyncGenerator<DshJobListFrame, void, void> {
+    return this.openStream<DshJobListFrame>('job/list', { request: { sessionId } }, signal);
+  }
+
+  killJob(sessionId: string, jobId: string): Promise<DshJobKillValue> {
+    return this.call<DshJobKillValue>('job/kill', { request: { sessionId, jobId } });
   }
 
   followSession<TFrame = Record<string, unknown>>(

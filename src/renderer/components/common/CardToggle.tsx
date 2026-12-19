@@ -25,15 +25,21 @@ const CardToggle: React.FC<CardToggleProps> = ({ isOn, label, onToggle, disabled
     title={label}
     disabled={disabled}
     onClick={(event) => { event.stopPropagation(); onToggle(); }}
-    className={`flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+    className={`group relative -my-3 -mr-3 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-none ${
       disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
-    } ${isOn ? 'bg-primary' : 'bg-gray-400 dark:bg-gray-600'}`}
+    }`}
   >
     <span
-      className={`h-3.5 w-3.5 rounded-full bg-white shadow-md transition-transform ${
-        isOn ? 'translate-x-[18px]' : 'translate-x-[3px]'
+      className={`flex h-[22px] w-[38px] items-center rounded-full transition-colors group-focus-visible:ring-2 group-focus-visible:ring-primary/60 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-surface ${
+        isOn ? 'bg-primary' : 'bg-gray-400 dark:bg-gray-600'
       }`}
-    />
+    >
+      <span
+        className={`h-[18px] w-[18px] rounded-full bg-white shadow-md transition-transform ${
+          isOn ? 'translate-x-[18px]' : 'translate-x-[2px]'
+        }`}
+      />
+    </span>
   </button>
 );
 

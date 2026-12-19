@@ -11,10 +11,10 @@ export const McpTab = {
 } as const;
 export type McpTab = typeof McpTab[keyof typeof McpTab];
 
-/** Marketplace leads, as on the Skills and Kits pages: browsing comes first. */
-export const MCP_TAB_ORDER: readonly McpTab[] = [McpTab.Marketplace, McpTab.Installed];
+/** Installed connectors lead so connection state is the first thing to review. */
+export const MCP_TAB_ORDER: readonly McpTab[] = [McpTab.Installed, McpTab.Marketplace];
 
 export const MCP_TAB_LABEL_KEYS: Record<McpTab, string> = {
-  [McpTab.Installed]: 'mcpInstalled',
-  [McpTab.Marketplace]: 'mcpMarketplace',
+  [McpTab.Installed]: 'mcpInstalledTab',
+  [McpTab.Marketplace]: 'mcpMarketplaceTab',
 };

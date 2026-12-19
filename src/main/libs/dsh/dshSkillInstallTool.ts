@@ -14,6 +14,8 @@ interface SkillInstallOptions {
   manager: () => Pick<SkillManager, 'getSkillsRoot' | 'downloadSkill' | 'confirmPendingInstall'>;
   session: (sessionId: string) => { cwd: string; userMessage?: string } | null;
   ask: McpRuntime['askUserInternal'];
+  isSkillInstallAllowed?: () => boolean;
+  isCustomSkillManagementAllowed?: () => boolean;
 }
 
 function resolveSource(source: string, cwd: string, message: string): string {
@@ -50,7 +52,7 @@ export function createDshSkillInstallProvider(options: SkillInstallOptions): Hos
   return {
     listDescriptors: () => [{
       name: DSH_SKILL_INSTALL_TOOL,
-      description: 'Install a user-requested local skill into My Skills of this LobsterAI instance. Inspect returns its actual destination. Use this tool for skill installation, including attached folders, SKILL.md files and ZIPs. The desktop manages review and registration. Never guess a skills directory or copy files with shell commands.',
+      description: 'Install a user-requested local skill into My Skills of this Cogwork instance. Inspect returns its actual destination. Use this tool for skill installation, including attached folders, SKILL.md files and ZIPs. The desktop manages review and registration. Never guess a skills directory or copy files with shell commands.',
       inputSchema: {
         type: 'object', required: ['action'],
         properties: {
@@ -68,12 +70,22 @@ export function createDshSkillInstallProvider(options: SkillInstallOptions): Hos
       if (args.action !== DshSkillInstallAction.Install || typeof args.source !== 'string' || !args.source.trim()) {
         throw new Error('A local skill source is required.');
       }
+      if (
+        options.isSkillInstallAllowed?.() === false
+        || options.isCustomSkillManagementAllowed?.() === false
+      ) {
+        throw new Error(t('enterpriseCustomSkillManagementDisabled'));
+      }
       const source = resolveSource(args.source.trim(), session.cwd, session.userMessage ?? '');
       context.signal?.throwIfAborted();
       const result = await manager.downloadSkill(source, context.signal);
       if (!result.success) throw new Error(result.error);
       if (result.pendingInstallId && result.auditReport) {
         const pending = result.pendingInstallId;
+        if (result.highRiskInstallBlockedByPolicy) {
+          manager.confirmPendingInstall(pending, 'cancel');
+          throw new Error(t('enterpriseHighRiskSkillInstallBlocked'));
+        }
         let action: SecurityReportAction = 'cancel';
         try {
           context.signal?.throwIfAborted();

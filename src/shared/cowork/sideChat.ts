@@ -1,4 +1,8 @@
 import type { CoworkStagedAttachmentInput } from '../attachments/types';
+import type {
+  EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionNotice,
+} from '../enterpriseAccount/sensitiveDataPolicy';
 import type { CoworkImageAttachmentPayload } from './imageAttachments';
 import type { CoworkSelectedTextSnippet } from './selectedText';
 import { stripNullChars } from './text';
@@ -96,6 +100,8 @@ export interface CoworkSideChatCreateRequest {
 export interface CoworkSideChatSendRequest {
   parentSessionId: string;
   sideChatId: string;
+  submissionId?: string;
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
   prompt: string;
   displayPrompt?: string;
   selectedTextSnippets?: CoworkSelectedTextSnippet[];
@@ -155,6 +161,9 @@ export interface CoworkSideChatCreateResponse {
 export interface CoworkSideChatActionResponse {
   success: boolean;
   error?: string;
+  code?: string;
+  cancelled?: boolean;
+  enterpriseSensitiveData?: EnterpriseSensitiveDataSubmissionNotice;
 }
 
 export interface CoworkSideChatRenameResponse {

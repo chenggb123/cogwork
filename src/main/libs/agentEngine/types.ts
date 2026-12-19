@@ -15,6 +15,7 @@ import type { CoworkMessageEditRequest, CoworkMessageVersionSwitchRequest } from
 import type { CoworkSelectedTextSnippet } from '../../../shared/cowork/selectedText';
 import type { CoworkSteerResponse } from '../../../shared/cowork/steer';
 import type { DshRemoteTurnUnknownReason, DshSessionIdleReason, RetainedImPlatform } from '../../../shared/dshEngine/hostConstants';
+import type { EnterpriseSensitiveDataApproval } from '../../../shared/enterpriseAccount/sensitiveDataPolicy';
 import type {
   KitReference,
   ResolvedKitCapabilities,
@@ -183,6 +184,7 @@ export interface CoworkRemoteTurnOptions {
 }
 
 export type CoworkStartOptions = {
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
   imPlatform?: RetainedImPlatform;
   imSessionTitle?: string;
   imDeliveryInstruction?: string;
@@ -218,6 +220,7 @@ export type CoworkStartOptions = {
 };
 
 export type CoworkContinueOptions = {
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
   /** Desktop file discovery must finish before the native turn can write to the workspace. */
   fileBaseline?: Promise<void>;
   imPlatform?: RetainedImPlatform;

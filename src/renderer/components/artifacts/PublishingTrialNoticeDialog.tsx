@@ -27,7 +27,6 @@ interface PublishingTrialNoticeDialogProps {
   quota: PublishingQuotaErrorData;
   onCancel: () => void;
   onContinue: () => void;
-  onSubscribe: () => void;
   analyticsAttempt?: PublishingAnalyticsAttemptContext | null;
 }
 
@@ -53,7 +52,6 @@ const PublishingTrialNoticeDialog: React.FC<PublishingTrialNoticeDialogProps> = 
   quota,
   onCancel,
   onContinue,
-  onSubscribe,
   analyticsAttempt,
 }) => {
   const titleId = useId();
@@ -191,20 +189,6 @@ const PublishingTrialNoticeDialog: React.FC<PublishingTrialNoticeDialogProps> = 
             className="h-11 rounded-lg bg-action px-5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-wait disabled:opacity-60"
           >
             {t(isShare ? 'publishingTrialContinueShare' : 'publishingTrialContinueSite')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              reportAction(
-                PublishingAnalyticsActionType.Click,
-                PublishingAnalyticsCtaId.Secondary,
-                PublishingAnalyticsTarget.LearnBenefits,
-              );
-              onSubscribe();
-            }}
-            className="self-center text-sm text-muted transition-colors hover:text-foreground"
-          >
-            {t('publishingTrialLearnBenefits')}
           </button>
         </div>
       </div>

@@ -38,7 +38,7 @@ describe('loopback firewall rule', () => {
   test('allows only inbound TCP between loopback addresses for one program', () => {
     expect(buildLoopbackFirewallRuleArgs(programPath)).toEqual([
       'advfirewall', 'firewall', 'add', 'rule',
-      'name=LobsterAI loopback',
+      'name=Cogwork loopback',
       'dir=in',
       'action=allow',
       `program=${programPath}`,
@@ -52,7 +52,7 @@ describe('loopback firewall rule', () => {
 
   test('gives administrators a command they can paste', () => {
     expect(formatLoopbackFirewallManualCommand(programPath)).toBe(
-      'netsh advfirewall firewall add rule name="LobsterAI loopback" dir=in action=allow '
+      'netsh advfirewall firewall add rule name="Cogwork loopback" dir=in action=allow '
       + `program="${programPath}" protocol=TCP localip=127.0.0.1 remoteip=127.0.0.1 profile=any`,
     );
   });
@@ -60,7 +60,7 @@ describe('loopback firewall rule', () => {
   test('runs on demand at runtime instead of requiring elevation in the installer', () => {
     const installer = fs.readFileSync(path.resolve(process.cwd(), 'scripts/nsis-installer.nsh'), 'utf8');
 
-    expect(WINDOWS_LOOPBACK_FIREWALL_RULE_NAME).toBe('LobsterAI loopback');
+    expect(WINDOWS_LOOPBACK_FIREWALL_RULE_NAME).toBe('Cogwork loopback');
     expect(installer).not.toContain('RequestExecutionLevel admin');
     expect(installer).not.toContain('advfirewall');
   });
@@ -75,15 +75,18 @@ describe('buildLoopbackFirewallElevatedScript', () => {
     expect(lines[1]).toBe(
       `& $netsh 'advfirewall' 'firewall' 'delete' 'rule' 'name=LobsterAI loopback' 'dir=in' 'program=${programPath}' | Out-Null`,
     );
-    expect(lines[2]).toContain("'localip=127.0.0.1' 'remoteip=127.0.0.1'");
-    expect(lines[3]).toBe('exit $LASTEXITCODE');
+    expect(lines[2]).toBe(
+      `& $netsh 'advfirewall' 'firewall' 'delete' 'rule' 'name=Cogwork loopback' 'dir=in' 'program=${programPath}' | Out-Null`,
+    );
+    expect(lines[3]).toContain("'localip=127.0.0.1' 'remoteip=127.0.0.1'");
+    expect(lines[4]).toBe('exit $LASTEXITCODE');
   });
 
   test('keeps quotes in the program path literal', () => {
     // PowerShell ends a single-quoted string at a typographic quote too.
-    const script = buildLoopbackFirewallElevatedScript('C:\\Users\\O\'Brien\\Lobster\u2019s\\LobsterAI.exe');
+    const script = buildLoopbackFirewallElevatedScript('C:\\Users\\O\'Brien\\Cogwork\u2019s\\Cogwork.exe');
 
-    expect(script).toContain('\'program=C:\\Users\\O\'\'Brien\\Lobster\u2019\u2019s\\LobsterAI.exe\'');
+    expect(script).toContain('\'program=C:\\Users\\O\'\'Brien\\Cogwork\u2019\u2019s\\Cogwork.exe\'');
   });
 });
 

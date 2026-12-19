@@ -9,8 +9,10 @@ import {
   FULL_ACCESS_RISK_ITEMS,
   FullAccessRiskItemId,
   getPermissionPresetOption,
+  isPermissionPresetAvailable,
   PERMISSION_PRESET_OPTIONS,
   requiresPermissionPresetConfirmation,
+  resolveEffectivePermissionPreset,
 } from './permissionPresetOptions';
 
 describe('permissionPresetOptions', () => {
@@ -56,6 +58,17 @@ describe('permissionPresetOptions', () => {
     expect(
       requiresPermissionPresetConfirmation(DshPermissionPreset.WorkspaceWrite, DshPermissionPreset.ReadOnly),
     ).toBe(false);
+  });
+
+  test('clamps full access to workspace write when enterprise policy disables it', () => {
+    expect(isPermissionPresetAvailable(DshPermissionPreset.FullAccess, false)).toBe(false);
+    expect(isPermissionPresetAvailable(DshPermissionPreset.WorkspaceWrite, false)).toBe(true);
+    expect(resolveEffectivePermissionPreset(DshPermissionPreset.FullAccess, false))
+      .toBe(DshPermissionPreset.WorkspaceWrite);
+    expect(resolveEffectivePermissionPreset(DshPermissionPreset.ReadOnly, false))
+      .toBe(DshPermissionPreset.ReadOnly);
+    expect(resolveEffectivePermissionPreset(DshPermissionPreset.FullAccess, true))
+      .toBe(DshPermissionPreset.FullAccess);
   });
 
   test('provides localized full-access confirmation copy and risk capability items in zh and en', () => {

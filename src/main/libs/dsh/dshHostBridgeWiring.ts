@@ -77,6 +77,27 @@ export interface ApprovalAllowRulePort {
     agentId: string;
     scopeKey?: string;
   }): boolean;
+  isEnterpriseTerminalExecutionAllowed?(toolName: string): boolean;
+  getEnterpriseTerminalExecutionDeniedMessage?(toolName: string): string | undefined;
+  onEnterpriseTerminalExecutionDenied?(params: { toolName: string }): void;
+  evaluateEnterpriseSandbox?(params: {
+    toolName: string;
+    args: unknown;
+    workdir?: string;
+  }): {
+    action: 'allow' | 'ask' | 'deny';
+    reason: string;
+  } | null;
+  evaluateEnterpriseRuntimeResult?(params: {
+    toolName: string;
+    content: string;
+    callId?: string;
+    sessionId?: string;
+    coworkSessionId?: string;
+    agentId: string;
+    signal?: AbortSignal;
+  }): Promise<{ kind: 'accept' | 'block'; reason?: string }>
+    | { kind: 'accept' | 'block'; reason?: string };
 }
 
 export interface HostToolProvider {
@@ -89,6 +110,15 @@ export interface HostToolProvider {
 }
 
 const SHELL_TOOL_NAMES = new Set(['bash', 'pwsh', 'shell', 'exec', 'terminal_exec']);
+const ENTERPRISE_TERMINAL_TOOL_NAMES = new Set([
+  ...SHELL_TOOL_NAMES,
+  'node',
+  'node_exec',
+  'run_node',
+  'python',
+  'python_exec',
+  'run_python',
+]);
 
 export function extractShellCommandFromArgs(args: unknown): string {
   if (!args || typeof args !== 'object') return '';
@@ -129,6 +159,18 @@ export function evaluateDshToolApproval(
   const danger = command ? getCommandDangerLevel(command) : { level: 'safe' as const, reason: '' };
   const scopeKey = buildApprovalScopeKey(toolName, request.args, danger.reason);
 
+  if (
+    ENTERPRISE_TERMINAL_TOOL_NAMES.has(toolName.toLowerCase())
+    && allowRules?.isEnterpriseTerminalExecutionAllowed?.(toolName) === false
+  ) {
+    allowRules.onEnterpriseTerminalExecutionDenied?.({ toolName });
+    return {
+      kind: 'deny',
+      reason: allowRules.getEnterpriseTerminalExecutionDeniedMessage?.(toolName)
+        ?? t('enterpriseTerminalExecutionDisabled'),
+    };
+  }
+
   if (request.remoteRequestId && toolName === BUILTIN_SCHEDULE_TOOL_NAME
     && (!request.args || typeof request.args !== 'object' || !('action' in request.args) || request.args.action !== LobsterScheduleAction.List)) {
     return { kind: 'deny', reason: t('remoteScheduleReadOnly') };
@@ -145,6 +187,18 @@ export function evaluateDshToolApproval(
         reason: officeGuiBlock.reason ?? '禁止启动桌面办公软件进行预览或转换。',
       };
     }
+  }
+
+  const enterpriseSandbox = allowRules?.evaluateEnterpriseSandbox?.({
+    toolName,
+    args: request.args,
+    workdir: request.effectiveWorkdir,
+  });
+  if (enterpriseSandbox) {
+    return {
+      kind: enterpriseSandbox.action,
+      reason: enterpriseSandbox.reason,
+    };
   }
 
   if (
@@ -516,6 +570,7 @@ export function wireDshHostBridge(options: {
   hostManager: Pick<
     DshHostManager,
     'registerBridgeToolHandler' | 'setFallbackBridgeToolHandler' | 'setApprovalEvaluator' | 'syncHostTools'
+    | 'setRuntimeResultEvaluator'
   >;
   memoryService: LobsterMemoryService;
   isMemoryEnabled?: () => boolean;
@@ -687,6 +742,10 @@ export function wireDshHostBridge(options: {
 
   // 3. Tool pre-execute approval policy evaluator.
   hostManager.setApprovalEvaluator((req) => evaluateDshToolApproval(req, allowRules));
+  hostManager.setRuntimeResultEvaluator(async (req) => {
+    if (!allowRules?.evaluateEnterpriseRuntimeResult) return { kind: 'accept' };
+    return allowRules.evaluateEnterpriseRuntimeResult(req);
+  });
 
   return {
     syncDynamicHostTools: () => hostManager.syncHostTools(collectDescriptors()),
@@ -694,6 +753,7 @@ export function wireDshHostBridge(options: {
       for (const d of disposers) d();
       hostManager.setFallbackBridgeToolHandler(null);
       hostManager.setApprovalEvaluator(null);
+      hostManager.setRuntimeResultEvaluator(null);
     },
   };
 }

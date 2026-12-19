@@ -81,6 +81,19 @@ const openWithTimeout = (
 });
 
 /**
+ * The hosted portal uses hash routes and understands electronLogin=success.
+ * A self-hosted login page is a server-rendered form, so returning there
+ * would show the login form again after the client already completed sign-in.
+ */
+export const shouldReturnToPortalAfterLogin = (baseUrl: string): boolean => {
+  try {
+    return new URL(baseUrl).hash.startsWith('#/');
+  } catch {
+    return false;
+  }
+};
+
+/**
  * Open the portal login page in the system browser.
  *
  * The preferred URL redirects back to a loopback callback server; when that
@@ -99,13 +112,17 @@ export async function openBrowserLogin(options: OpenBrowserLoginOptions): Promis
   try {
     console.log('[Auth] starting browser login with local callback server');
     const localCallback = await startLocalCallback();
-    const returnTo = appendLoginParams(baseUrl, {
-      source: 'electron',
-      electronLogin: 'success',
-    });
+    const returnTo = shouldReturnToPortalAfterLogin(baseUrl)
+      ? appendLoginParams(baseUrl, {
+        source: 'electron',
+        electronLogin: 'success',
+      })
+      : null;
     callbackUrl = appendLoginParams(baseUrl, {
       source: 'electron',
-      redirect_uri: appendCallbackReturnTo(localCallback.redirectUri, returnTo),
+      redirect_uri: returnTo
+        ? appendCallbackReturnTo(localCallback.redirectUri, returnTo)
+        : localCallback.redirectUri,
       state: localCallback.state,
     });
   } catch (error) {

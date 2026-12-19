@@ -65,13 +65,7 @@ export type CoworkMessageType = 'user' | 'assistant' | 'tool_use' | 'tool_result
 export type CoworkExecutionMode = 'auto' | 'local' | 'sandbox';
 export type CoworkAgentEngine = 'dsh';
 
-export const CoworkCollaborationMode = {
-  Default: 'default',
-  Plan: 'plan',
-} as const;
-
-export type CoworkCollaborationMode =
-  typeof CoworkCollaborationMode[keyof typeof CoworkCollaborationMode];
+export * from '../../shared/cowork/collaborationMode';
 
 export const OpenClawSessionKeepAlive = {
   OneDay: '1d',
@@ -270,6 +264,7 @@ export interface CoworkSession {
 // Cowork configuration
 export interface CoworkConfig {
   workingDirectory: string;
+  pinnedDirectories: string[];
   systemPrompt: string;
   executionMode: CoworkExecutionMode;
   agentEngine: CoworkAgentEngine;
@@ -312,6 +307,7 @@ export interface CoworkTempDirPreview {
 export type CoworkConfigUpdate = Partial<Pick<
   CoworkConfig,
   | 'workingDirectory'
+  | 'pinnedDirectories'
   | 'executionMode'
   | 'agentEngine'
   | 'memoryEnabled'
@@ -476,6 +472,8 @@ export interface SubagentSessionSummary {
 
 // Start session options
 export interface CoworkStartOptions {
+  enterpriseSensitiveDataApproval?: import('../../shared/enterpriseAccount/sensitiveDataPolicy').EnterpriseSensitiveDataApproval;
+  projectId?: string;
   localInput?: CoworkLocalInput;
   analytics?: UsageContext;
   prompt: string;
@@ -504,6 +502,7 @@ export interface CoworkStartOptions {
 
 // Continue session options
 export interface CoworkContinueOptions {
+  enterpriseSensitiveDataApproval?: import('../../shared/enterpriseAccount/sensitiveDataPolicy').EnterpriseSensitiveDataApproval;
   submissionId?: string;
   localInput?: CoworkLocalInput;
   retryMessageId?: string;

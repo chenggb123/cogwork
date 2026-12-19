@@ -9,6 +9,7 @@ export type AgentSidebarIndicator =
   typeof AgentSidebarIndicator[keyof typeof AgentSidebarIndicator];
 
 export const AgentTaskRowVariant = {
+  Flat: 'flat',
   Nested: 'nested',
   Pinned: 'pinned',
   Activity: 'activity',
@@ -16,6 +17,14 @@ export const AgentTaskRowVariant = {
 
 export type AgentTaskRowVariant =
   typeof AgentTaskRowVariant[keyof typeof AgentTaskRowVariant];
+
+export const AgentTaskPinScope = {
+  Conversation: 'conversation',
+  Project: 'project',
+} as const;
+
+export type AgentTaskPinScope =
+  typeof AgentTaskPinScope[keyof typeof AgentTaskPinScope];
 
 export const PinnedTaskSortMode = {
   UpdatedAt: 'updated_at',

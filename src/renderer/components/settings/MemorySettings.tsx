@@ -24,6 +24,10 @@ import ErrorMessage from '../ErrorMessage';
 import BrainIcon from '../icons/BrainIcon';
 import EditIcon from '../icons/EditIcon';
 import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
+import {
   buildMemoryAgentOptions,
   filterMemoryEntries,
   formatProjectKeyLabel,
@@ -820,6 +824,7 @@ const MemorySettings: React.FC<MemorySettingsProps> = ({
                 type="text"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
+                aria-label={i18nService.t('coworkMemorySearchPlaceholder')}
                 placeholder={i18nService.t('coworkMemorySearchPlaceholder')}
                 className="h-9 w-full rounded-lg border border-border bg-surface pl-9 pr-8 text-xs text-foreground placeholder:text-secondary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
               />
@@ -1229,12 +1234,13 @@ const MemorySettings: React.FC<MemorySettingsProps> = ({
           isOpen
           onClose={() => setRawMode(false)}
           onEscape={() => setRawMode(false)}
-          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/15 p-6 dark:bg-black/50"
-          className="flex h-[min(720px,calc(100vh-48px))] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[0_12px_40px_rgba(0,0,0,0.16)]"
+          ariaLabelledby="memory-raw-editor-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content flex h-[min(720px,calc(100vh-48px))] w-[min(920px,calc(100vw-48px))] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 id="memory-raw-editor-title" className="text-base font-semibold text-foreground">
                 {`${i18nService.t('coworkMemoryRawButton')} · ${activeAgent?.name ?? selectedAgentId}`}
               </h2>
               <p className="mt-0.5 text-xs text-secondary">

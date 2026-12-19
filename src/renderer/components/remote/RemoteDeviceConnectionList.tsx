@@ -5,6 +5,7 @@ import { RemoteConnectionReleaseState, RemoteDeviceAdmissionState, type RemoteDe
 import { i18nService } from '../../services/i18n';
 import { type DeviceConnectionsState, remoteDeviceConnectionsService } from '../../services/remoteDeviceConnections';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 const t = (key: string) => i18nService.t(key);
 const ACTION_CLASS = 'rounded-md px-2 py-1.5 text-secondary hover:bg-surface-raised hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50';
@@ -32,7 +33,6 @@ export function RemoteDeviceConnectionList({ snapshot, sectionRef }: {
   const [target, setTarget] = useState<RemoteDeviceConnection | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const dialog = useRef<HTMLDivElement>(null);
   const dialogGeneration = useRef(0);
   const [feedback, setFeedback] = useState('');
   const data = snapshot.data;
@@ -102,17 +102,12 @@ export function RemoteDeviceConnectionList({ snapshot, sectionRef }: {
     </p>}
     {feedback && <p role="status" className="text-xs text-secondary">{t(feedback)}</p>}
     <Modal isOpen={Boolean(target)} onClose={close} onEscape={close}
-      overlayClassName="fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4"
-      className="w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-modal">
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-remove-title`} aria-describedby={`${id}-remove-description`}
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const elements = dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
-          if (!elements?.length) { event.preventDefault(); return; }
-          const first = elements[0]; const last = elements[elements.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        }}>
+      role="alertdialog"
+      ariaLabelledby={`${id}-remove-title`}
+      ariaDescribedby={`${id}-remove-description`}
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}>
+      <div>
         <h3 id={`${id}-remove-title`} className="break-words text-base font-semibold">{t('remoteRemoveConnectionTitle').replace('{name}', target?.name || target?.hostName || t('remoteComputer'))}</h3>
         <div id={`${id}-remove-description`} className="mt-4 space-y-2 text-sm leading-6 text-secondary">
           <p>{t('remoteRemoveConnectionDescription')}</p><p>{t('remoteRemoveConnectionResumeHelp')}</p>

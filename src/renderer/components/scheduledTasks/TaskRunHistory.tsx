@@ -147,31 +147,29 @@ const TaskRunHistory: React.FC<TaskRunHistoryProps> = ({ task, runs }) => {
 
   return (
     <div>
-      {/* Filter: status pills + date range, compact inline */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-3">
-        {/* Status pills */}
-        <div className="flex items-center gap-1">
-          {STATUS_OPTIONS.map(s => {
-            const isActive = filter.status === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => handleStatusToggle(s)}
-                className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
-                  isActive
-                    ? 'bg-surface-raised border-secondary/40 text-foreground'
-                    : 'border-transparent text-secondary hover:bg-surface-raised'
-                }`}
-              >
-                {i18nService.t(statusLabelKeys[s])}
-              </button>
-            );
-          })}
-        </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {STATUS_OPTIONS.map(status => {
+          const isActive = filter.status === status;
+          return (
+            <button
+              key={status}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => handleStatusToggle(status)}
+              className={`h-7 rounded-lg px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                isActive
+                  ? 'bg-surface-raised text-foreground'
+                  : 'text-secondary hover:bg-surface-raised hover:text-foreground'
+              }`}
+            >
+              {i18nService.t(statusLabelKeys[status])}
+            </button>
+          );
+        })}
+      </div>
 
-        {/* Date range + clear */}
-        <div className="flex items-center gap-1.5 ml-auto">
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <DateInput
             value={filter.startDate ?? ''}
             max={filter.endDate}
@@ -185,30 +183,47 @@ const TaskRunHistory: React.FC<TaskRunHistoryProps> = ({ task, runs }) => {
             onChange={v => handleDateFilterChange({ ...filter, endDate: v || undefined })}
             placeholder={i18nService.t('scheduledTasksFilterEndDate')}
           />
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={handleClearFilter}
-              className="ml-0.5 p-0.5 rounded text-secondary hover:text-foreground hover:bg-surface-raised transition-colors"
-              title={i18nService.t('scheduledTasksFilterClear')}
-            >
-              <XMarkIcon className="h-3 w-3" />
-            </button>
-          )}
         </div>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={handleClearFilter}
+            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            title={i18nService.t('scheduledTasksFilterClear')}
+          >
+            <XMarkIcon className="h-3 w-3" />
+            {i18nService.t('scheduledTasksFilterClear')}
+          </button>
+        )}
       </div>
 
       {displayedRuns.length === 0 ? (
-        <div className="text-center py-6 text-sm text-secondary">
+        <div className="flex flex-col items-center py-12 text-center text-sm text-secondary" role="status">
+          <CheckCircleIcon className="mb-3 h-6 w-6 text-secondary/40" />
           {hasActiveFilter
             ? i18nService.t('scheduledTasksFilterNoResults')
             : i18nService.t('scheduledTasksNoRuns')}
         </div>
       ) : (
-        <div className="divide-y divide-border/50">
+        <div className="relative">
+          {displayedRuns.length > 1 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-4 left-[9px] top-4 w-px bg-border"
+            />
+          )}
+          <div className="space-y-0.5">
           {displayedRuns.map(run => {
             const deliveryFailed = hasRunDeliveryFailure(run, task.delivery);
             const canView = Boolean(run.sessionId || run.sessionKey || run.summary || run.error || deliveryFailed);
+            const statusTone =
+              run.status === TaskStatus.Success
+                ? 'text-green-600 dark:text-green-400'
+                : run.status === TaskStatus.Error
+                  ? 'text-red-600 dark:text-red-400'
+                  : run.status === TaskStatus.Running
+                    ? 'text-primary'
+                    : 'text-secondary';
             return (
               <button
                 key={run.id}
@@ -222,39 +237,59 @@ const TaskRunHistory: React.FC<TaskRunHistoryProps> = ({ task, runs }) => {
                   });
                   setViewingRun(run);
                 }}
-                className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-surface-raised/60 disabled:cursor-default"
+                className="group relative flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-surface-raised/80 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30"
               >
-                {deliveryFailed
-                  ? <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-amber-500" />
-                  : <RunStatusIcon status={run.status} />}
-                <span className="shrink-0 text-sm text-foreground">
-                  {formatDateTime(new Date(run.startedAt))}
+                <span className="relative z-10 mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-background">
+                  {deliveryFailed
+                    ? <ExclamationTriangleIcon className="h-4 w-4 text-amber-500" />
+                    : <RunStatusIcon status={run.status} />}
                 </span>
-                {deliveryFailed && (
-                  <span className="min-w-0 flex-1 truncate text-xs text-amber-600 dark:text-amber-400">
-                    {i18nService.t(run.status === TaskStatus.Success
-                      ? 'scheduledTasksReportReadyDeliveryFailed' : 'scheduledTasksDeliveryFailed')}
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <time
+                      dateTime={run.startedAt}
+                      className="text-sm font-medium leading-[22px] text-foreground"
+                    >
+                      {formatDateTime(new Date(run.startedAt))}
+                    </time>
+                    <span className={`text-xs ${statusTone}`}>
+                      {i18nService.t(statusLabelKeys[run.status])}
+                    </span>
                   </span>
-                )}
-                {run.status === 'error' && run.error && (
-                  <span
-                    className="min-w-0 flex-1 truncate text-xs text-red-500"
-                    title={run.error}
-                  >
-                    {run.error}
-                  </span>
-                )}
-                <span className="ml-auto flex shrink-0 items-center gap-2.5">
+                  {deliveryFailed && (
+                    <span className="mt-1 block text-[13px] leading-5 text-amber-600 dark:text-amber-400">
+                      {i18nService.t(run.status === TaskStatus.Success
+                        ? 'scheduledTasksReportReadyDeliveryFailed' : 'scheduledTasksDeliveryFailed')}
+                    </span>
+                  )}
+                  {run.status === TaskStatus.Error && run.error && (
+                    <span
+                      className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-red-500"
+                      title={run.error}
+                    >
+                      {run.error}
+                    </span>
+                  )}
+                  {run.summary && !deliveryFailed && run.status !== TaskStatus.Error && (
+                    <span className="mt-1 line-clamp-2 break-words text-[13px] leading-5 text-secondary">
+                      {run.summary}
+                    </span>
+                  )}
+                </span>
+                <span className="ml-auto flex shrink-0 items-start gap-2 pt-0.5">
                   {run.durationMs !== null && (
-                    <span className="text-xs tabular-nums text-secondary">
+                    <span className="text-xs leading-5 tabular-nums text-secondary">
                       {formatDuration(run.durationMs)}
                     </span>
                   )}
-                  {canView && <ChevronRightIcon className="h-3.5 w-3.5 text-secondary/50" />}
+                  {canView && (
+                    <ChevronRightIcon className="mt-1 h-3.5 w-3.5 text-secondary/45 transition-transform group-hover:translate-x-0.5" />
+                  )}
                 </span>
               </button>
             );
           })}
+          </div>
         </div>
       )}
 
@@ -262,7 +297,7 @@ const TaskRunHistory: React.FC<TaskRunHistoryProps> = ({ task, runs }) => {
         <button
           type="button"
           onClick={handleLoadMore}
-          className="w-full py-2 mt-2 text-sm text-foreground hover:underline underline-offset-4 transition-colors"
+          className="mt-3 h-8 w-full rounded-lg text-[13px] text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
         >
           {i18nService.t('scheduledTasksLoadMore')}
         </button>

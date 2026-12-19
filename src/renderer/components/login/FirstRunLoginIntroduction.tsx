@@ -9,8 +9,6 @@ import ChatLoginExperienceModal from '../cowork/ChatLoginExperienceModal';
 import BrowserLoginWaitPanel from './BrowserLoginWaitPanel';
 import { useBrowserLoginSession } from './useBrowserLoginSession';
 
-const SERVICE_TERMS_URL = 'https://c.youdao.com/dict/hardware/lobsterai/lobsterai_service.html';
-
 interface FirstRunLoginIntroductionProps {
   onContinueAsGuest?: () => Promise<void>;
   forced?: boolean;
@@ -100,17 +98,6 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
         : null
     : null;
 
-  const [noticeBefore, noticeAfter] = t('welcomeAgreementNotice').split('{link}');
-  const agreement = (
-    <p className="login-first-run-agreement">
-      {noticeBefore}
-      <button type="button" onClick={() => { void window.electron.shell.openExternal(SERVICE_TERMS_URL); }}>
-        {t('welcomeAgreementLinkText')}
-      </button>
-      {noticeAfter}
-    </p>
-  );
-
   return (
     <ChatLoginExperienceModal
       loginPending={session !== null}
@@ -140,7 +127,6 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
             <button type="button" className="login-first-run-text" disabled={continuing} onClick={close}>{t('firstRunBackToLogin')}</button>
             {continueFailed && <p role="alert" className="login-first-run-note">{t('firstRunContinueFailed')}</p>}
           </div>
-          {agreement}
         </div>
       ) : (
         <div className="login-first-run-panel" data-testid={forced ? 'forced-login-welcome' : 'first-run-welcome'}>
@@ -148,7 +134,8 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
             <div className="login-introduction-glow" aria-hidden="true" />
             <p className="login-first-run-eyebrow">{t('chatLoginExperienceTitlePrefix')}</p>
             <h1 className="login-introduction-brand flex items-center gap-2 font-semibold tracking-[-1px]">
-              LobsterAI<img src="logo.png" alt="" width={28} height={28} className="shrink-0 rounded-lg" draggable={false} />
+              <img src="logo.png" alt="" width={28} height={28} className="shrink-0 rounded-lg select-none" draggable={false} />
+              Cogwork
             </h1>
             <p className="login-first-run-description">{t('firstRunLoginDescription')}</p>
           </div>
@@ -165,7 +152,6 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
             <button type="button" className="login-first-run-primary" onClick={start}>{t('firstRunLoginStart')}</button>
             <p className="login-first-run-note text-center">{t('firstRunBrowserHandoffHint')}</p>
           </div>
-          {agreement}
         </div>
       )}
     </ChatLoginExperienceModal>

@@ -19,7 +19,7 @@ import type {
   OwnershipBatchPreview,
   OwnershipBatchSkippedBusyItem,
 } from '@shared/ownership/types';
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { authService } from '../../services/auth';
 import { i18nService } from '../../services/i18n';
@@ -32,6 +32,7 @@ import { remoteSettingsService } from '../../services/remoteSettings';
 import Modal from '../common/Modal';
 import RemoteControlIcon from '../icons/RemoteControlIcon';
 import { RemoteCloudSyncReassuranceBox } from '../remote/RemoteCloudSyncConfirmCard';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   filterLegacyBatchGroups,
   getLegacyGroupSelectionState,
@@ -129,8 +130,6 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
     ownershipBatchService.getPanelSnapshot,
     ownershipBatchService.getPanelSnapshot,
   );
-  const dialog = useRef<HTMLDivElement>(null);
-  const focusReturn = useRef<HTMLElement | null>(null);
   const open = panel !== null;
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
@@ -139,16 +138,6 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
   const [skippedBusyLimit, setSkippedBusyLimit] = useState(SKIPPED_LIST_INITIAL_LIMIT);
   const [openingTaskId, setOpeningTaskId] = useState<string | null>(null);
   const [openTaskErrorId, setOpenTaskErrorId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    focusReturn.current = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => dialog.current?.focus());
-    return () => {
-      cancelAnimationFrame(frame);
-      if (focusReturn.current?.isConnected) focusReturn.current.focus();
-    };
-  }, [open]);
 
   const previewPlanId = panel?.preview?.planId ?? '';
   const previewEligible = panel?.preview?.eligible ?? true;
@@ -212,27 +201,6 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
       }
     } finally {
       setOpeningTaskId(current => (current === itemKey ? null : current));
-    }
-  };
-
-  const trapFocus = (event: React.KeyboardEvent) => {
-    if (event.key !== 'Tab') return;
-    const items = Array.from(
-      dialog.current?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), summary, [href], [tabindex="0"]',
-      ) ?? [],
-    );
-    if (!items.length) {
-      event.preventDefault();
-      return;
-    }
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    if (event.shiftKey && index <= 0) {
-      event.preventDefault();
-      items[items.length - 1].focus();
-    } else if (!event.shiftKey && (index < 0 || index === items.length - 1)) {
-      event.preventDefault();
-      items[0].focus();
     }
   };
 
@@ -466,17 +434,12 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
     <Modal
       onClose={handleClose}
       onEscape={handleClose}
-      overlayClassName="fixed inset-0 z-[95] flex items-center justify-center bg-black/40"
-      className={`mx-4 flex max-h-[85vh] w-full ${isConfirmEnableBoth ? 'max-w-md' : 'max-w-xl'} flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl`}
+      ariaLabelledby="legacy-history-sync-title"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`modal-content flex max-h-[85vh] w-full ${isConfirmEnableBoth ? 'max-w-md' : 'max-w-xl'} flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="legacy-history-sync-title"
-        tabIndex={-1}
-        onKeyDown={trapFocus}
-        className="flex min-h-0 flex-col outline-none"
+        className="flex min-h-0 flex-col"
       >
         <div className="flex shrink-0 items-center gap-2.5 border-b border-border px-6 py-4">
           {result ? (
@@ -960,7 +923,7 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
                 type="button"
                 disabled={Boolean(panel.loading || panel.committing || panel.recheckingRemote)}
                 onClick={() => void ownershipBatchService.confirmEnableBoth()}
-                className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-40"
+                className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover disabled:opacity-40"
               >
                 {t(panel.committing ? 'saving' : 'remoteEnableBoth')}
               </button>
@@ -969,7 +932,7 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
             <button
               type="button"
               onClick={handleClose}
-              className="rounded-lg bg-primary px-4 py-2 text-sm text-white"
+              className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover"
             >
               {t('close')}
             </button>
@@ -1004,7 +967,7 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
                   onClick={() => {
                     void authService.login();
                   }}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm text-white"
+                  className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover"
                 >
                   {t('ownershipLogin')}
                 </button>
@@ -1025,7 +988,7 @@ const LegacyHistorySyncModal: React.FC<LegacyHistorySyncModalProps> = ({ onOpenT
                   type="button"
                   disabled={!hasCommitTarget}
                   onClick={() => void ownershipBatchService.commit()}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-40"
+                  className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover disabled:opacity-40"
                 >
                   {primaryLabel}
                 </button>

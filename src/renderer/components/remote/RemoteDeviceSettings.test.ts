@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { type RemoteConnectionsSnapshot, RemoteDeviceAdmissionState, RemoteDeviceConnectionState } from '../../../shared/remote/connections';
 import { REMOTE_DEVICE_RETIRED_CODE, RemoteAdmissionStatus, RemoteConnectionReason, RemoteConnectionStatus, RemoteInitializationFailure, type RemoteSettingsState, RemoteSyncHealthReason, RemoteSyncHealthStatus, RemoteSyncLaneStatus, RemoteSyncStatus, RemoteSyncTaskIssueStatus } from '../../../shared/remote/constants';
+import { configureRendererEndpoints } from '../../services/endpoints';
 import { i18nService } from '../../services/i18n';
 import ComposeIcon from '../icons/ComposeIcon';
 import RemoteDeviceSettings from './RemoteDeviceSettings';
@@ -70,6 +71,7 @@ const click = (button: React.ButtonHTMLAttributes<HTMLButtonElement> | undefined
 };
 
 beforeEach(() => {
+  configureRendererEndpoints({ server: { baseUrl: 'http://10.0.0.8:7801' } });
   harness.snapshot = { state: connected, busy: false, error: null };
   harness.submit.mockClear(); harness.refresh.mockClear(); harness.resume.mockClear();
   harness.prepareEnableRemoteWithCloudSync.mockReset().mockResolvedValue({
@@ -143,7 +145,7 @@ describe('current remote device settings', () => {
     expect(html).toContain(i18nService.t('remoteDevicesBannerTitle'));
     expect(html).toContain(i18nService.t('remoteDevicesBannerDownloadDescription'));
     expect(html).toContain(i18nService.t('remoteQrAppDownload'));
-    expect(html).toContain('https://c.youdao.com/dict/hardware/lobsterai/m-download.html');
+    expect(html).toContain('http://10.0.0.8:7801/download');
     expect(html).not.toContain(i18nService.t('remoteDevicesBannerBenefits'));
     expect(html).not.toContain(i18nService.t('remoteQrAppDownloadHint'));
     expect(html).toContain(i18nService.t('remoteAllowConnection'));

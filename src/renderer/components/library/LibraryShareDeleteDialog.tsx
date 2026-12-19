@@ -8,6 +8,7 @@ import {
   MANAGEMENT_TITLE_TEXT,
 } from '../common/managementTypography';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CONFIRM_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface LibraryShareDeleteDialogProps {
   fileName: string;
@@ -39,15 +40,14 @@ const LibraryShareDeleteDialog: React.FC<LibraryShareDeleteDialogProps> = ({
     <Modal
       onClose={cancel}
       onEscape={cancel}
-      overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-[460px] rounded-2xl border border-border bg-surface p-6 shadow-modal"
+      escapeDisabled={busy}
+      role="alertdialog"
+      ariaLabelledby={titleId}
+      ariaDescribedby={descriptionId}
+      overlayClassName={MODAL_OVERLAY_CONFIRM_CLASS}
+      className={`modal-content w-full max-w-[460px] p-6 ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-      >
+      <div>
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/10 text-red-600">
           <TrashIcon className="h-5 w-5" aria-hidden="true" />
         </div>
@@ -81,7 +81,7 @@ const LibraryShareDeleteDialog: React.FC<LibraryShareDeleteDialogProps> = ({
           className={`${MANAGEMENT_BODY_TEXT} mt-2 h-10 w-full rounded-lg border border-border bg-surface px-3 text-foreground outline-none transition-colors focus:border-red-500`}
         />
         {error && (
-          <p className={`${MANAGEMENT_BODY_TEXT} mt-3 text-red-600 dark:text-red-400`}>
+          <p role="alert" className={`${MANAGEMENT_BODY_TEXT} mt-3 text-red-600 dark:text-red-400`}>
             {error}
           </p>
         )}

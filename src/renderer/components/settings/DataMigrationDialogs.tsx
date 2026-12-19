@@ -11,6 +11,11 @@ import type {
 } from '../../../shared/dataMigration/constants';
 import { mapDataMigrationProgressPhaseLabel } from '../../services/dataMigration';
 import { i18nService } from '../../services/i18n';
+import Modal from '../common/Modal';
+import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 
 interface DataMigrationDialogsProps {
   restorePreview: DataMigrationPreviewResult | null;
@@ -61,21 +66,26 @@ const DataMigrationDialogs: React.FC<DataMigrationDialogsProps> = ({
   return (
     <>
       {restorePreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-          onClick={onCancelRestorePreview}
+        <Modal
+          onClose={() => {
+            if (!isRestoring) onCancelRestorePreview();
+          }}
+          onEscape={() => {
+            if (!isRestoring) onCancelRestorePreview();
+          }}
+          escapeDisabled={isRestoring}
+          role="alertdialog"
+          ariaLabelledby="data-migration-restore-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-lg overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-border bg-surface shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
             <div className="border-b border-border px-5 pt-5 pb-4">
               <div className="flex items-center gap-3">
                 <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-foreground">
                   <ArrowPathRoundedSquareIcon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-foreground">
+                  <h3 id="data-migration-restore-title" className="text-base font-semibold text-foreground">
                     {i18nService.t('openClawDataMigrationConfirmTitle')}
                   </h3>
                   <p className="mt-0.5 truncate font-mono text-xs text-secondary">
@@ -161,17 +171,21 @@ const DataMigrationDialogs: React.FC<DataMigrationDialogsProps> = ({
                   : i18nService.t('dataMigrationConfirmImportRestart')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {(isBackingUp || isRestoring) && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 px-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface px-5 py-5 text-center shadow-xl">
+        <Modal
+          onClose={() => undefined}
+          escapeDisabled
+          ariaLabelledby="data-migration-progress-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-md px-5 py-5 text-center ${MODAL_SURFACE_CLASS}`}
+        >
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-surface-raised text-foreground">
               <ArrowPathIcon className="h-5 w-5 animate-spin" />
             </div>
-            <h3 className="mt-4 text-base font-semibold text-foreground">
+            <h3 id="data-migration-progress-title" className="mt-4 text-base font-semibold text-foreground">
               {i18nService.t(isBackingUp
                 ? 'openClawDataBackupBlockingTitle'
                 : 'openClawDataMigrationBlockingTitle')}
@@ -198,8 +212,7 @@ const DataMigrationDialogs: React.FC<DataMigrationDialogsProps> = ({
                   : 'openClawDataMigrationBlockingWarning')}
               </span>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </>
   );

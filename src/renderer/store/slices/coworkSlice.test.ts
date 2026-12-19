@@ -183,6 +183,7 @@ test('only finishes the matching cross-agent session navigation', () => {
 test('setConfig preserves loaded OpenClaw session policy', () => {
   const state = coworkReducer(undefined, setConfig({
     workingDirectory: '/tmp',
+    pinnedDirectories: [],
     systemPrompt: '',
     executionMode: 'local',
     agentEngine: 'dsh',

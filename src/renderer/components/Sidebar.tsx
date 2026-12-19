@@ -1,10 +1,31 @@
-import { ExclamationTriangleIcon, PuzzlePieceIcon } from '@heroicons/react/24/outline';
+import {
+  ExclamationTriangleIcon,
+  GlobeAltIcon,
+  PuzzlePieceIcon,
+  SparklesIcon,
+  Square3Stack3DIcon,
+} from '@heroicons/react/24/outline';
 import { AgentId } from '@shared/agent';
+import {
+  type EnterpriseCustomNavigationMenu,
+  type EnterpriseNavigationItem,
+  EnterpriseNavigationItemId,
+  resolveEnterpriseCapabilityGroupVisibility,
+  resolveEnterpriseCustomMenuLabel,
+  resolveEnterpriseNavigationLabel,
+  resolveEnterpriseNavigationPolicy,
+} from '@shared/enterpriseAccount/navigation';
+import {
+  EnterpriseOperationInternalView,
+  type EnterpriseOperationInternalView as EnterpriseOperationInternalViewType,
+} from '@shared/enterpriseAccount/operationSlot';
 import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '@shared/featureFlags';
+import type { ProjectRecord } from '@shared/projects/types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
 import { ShortcutAction } from '../config';
+import { selectEnterpriseAccountContext } from '../features/enterpriseAccount/selectors';
 import { agentService } from '../services/agent';
 import { coworkService } from '../services/cowork';
 import {
@@ -28,7 +49,6 @@ import {
 import type { CoworkSessionSummary } from '../types/cowork';
 import { MainView } from '../types/navigation';
 import { getAgentDisplayNameById } from '../utils/agentDisplay';
-import { getAccountConnectionState } from './accountConnectionState';
 import {
   type AgentSidebarBatchItem,
   AgentSidebarBatchItemKind,
@@ -59,17 +79,14 @@ import {
 import Cog6ToothIcon from './icons/Cog6ToothIcon';
 import ComposeIcon from './icons/ComposeIcon';
 import SidebarAutomationIcon from './icons/SidebarAutomationIcon';
-import SidebarExpertIcon from './icons/SidebarExpertIcon';
 import SidebarLibraryIcon from './icons/SidebarLibraryIcon';
 import SidebarToggleIcon from './icons/SidebarToggleIcon';
 import TrashIcon from './icons/TrashIcon';
 import LoginButton from './LoginButton';
-import LowCreditPurchaseOfferCard from './LowCreditPurchaseOfferCard';
 import { RemoteControlPopover } from './remote/RemoteControlPopover';
 import SidebarRemoteControlButton from './remote/SidebarRemoteControlButton';
 import type { SettingsOpenOptions } from './Settings';
 import { SettingsTabId } from './settings/settingsTabs';
-import SidebarCapabilitiesMenu from './SidebarCapabilitiesMenu';
 import SidebarExperienceSlot from './SidebarExperienceSlot';
 import {
   isSidebarFeatureBadgeUnseen,
@@ -78,14 +95,15 @@ import {
   SidebarNewFeatureBadge,
 } from './sidebarNewFeatureBadge';
 import SidebarPluginOverflowMenu from './SidebarPluginOverflowMenu';
+import { MODAL_SURFACE_CLASS } from './ui/overlayStyles';
 import Tooltip, { TooltipAlign, TooltipPosition } from './ui/Tooltip';
-import { useSidebarPurchaseGuide } from './useSidebarPurchaseGuide';
 import { useIsWindowFullscreen } from './window/useIsWindowFullscreen';
 
 interface SidebarProps {
   onShowSettings: (options?: SettingsOpenOptions) => void;
   onShowLogin: () => void;
   hideDeviceManagement?: boolean;
+  hideRemoteControl?: boolean;
   remoteControlOpen: boolean;
   onRemoteControlOpenChange: (open: boolean) => void;
   onBatchModeChange: (active: boolean) => void;
@@ -97,15 +115,25 @@ interface SidebarProps {
   onShowSkills: () => void;
   onShowConnectors: () => void;
   onShowExperts: () => void;
+  onStartProjectTask?: (project: ProjectRecord) => void;
+  onOpenProjectTask?: (
+    sessionId: string,
+    project: ProjectRecord | null,
+  ) => Promise<boolean | void> | boolean | void;
+  onProjectUpdated?: (project: ProjectRecord) => void;
+  onProjectDeleted?: (projectId: string) => void;
   onShowLibrary: () => void;
   activePluginPanelKey?: string | null;
   onSelectPluginPanel?: (plugin: DshEmbeddedPluginTarget) => void;
+  activeCustomMenuId?: string | null;
+  onShowCustomMenu?: (menu: EnterpriseCustomNavigationMenu) => void;
   onNewChat: () => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   taskFilter: SidebarTaskFilter;
   onTaskFilterChange: (filter: SidebarTaskFilter) => void;
   onWidthChange?: (width: number) => void;
+  isCompactOverlay?: boolean;
   updateNotice?: React.ReactNode;
   /** The expanded update card owns the sidebar bottom; temporarily hide the
    * promo banner while preserving it for a smooth return after collapse. */
@@ -113,19 +141,36 @@ interface SidebarProps {
   hideLogin?: boolean;
 }
 
+type SidebarNavigationRenderEntry =
+  | {
+    kind: 'combined';
+    key: 'skills-connectors';
+    label: string;
+    icon: string | null;
+  }
+  | {
+    kind: 'bot';
+    key: 'bots';
+    label: string;
+    icon: string | null;
+  }
+  | {
+    kind: 'item';
+    item: EnterpriseNavigationItem;
+  };
+
 const DEFAULT_SIDEBAR_WIDTH = 260;
 const MIN_SIDEBAR_WIDTH = 220;
 const MAX_SIDEBAR_WIDTH = 420;
 const SIDEBAR_COLLAPSE_TRANSITION_MS = 200;
-const SIDEBAR_LOGIN_PROMO_TIP_DURATION_MS = 5000;
 
 const normalizeAgentId = (agentId?: string | null) => agentId?.trim() || AgentId.Main;
 const sidebarNavItemBaseClassName =
-  'group w-full inline-flex min-h-[34px] py-1 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[length:var(--lobster-text-sidebarCompact)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35';
+  'group w-full inline-flex min-h-[32px] py-1 items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[length:var(--lobster-text-sidebarCompact)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25';
 const sidebarNavItemClassName =
   `${sidebarNavItemBaseClassName} font-normal text-foreground/90 hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground`;
 const activeSidebarNavItemClassName =
-  `${sidebarNavItemBaseClassName} font-medium text-foreground bg-[var(--lobster-sidebar-item-hover)]`;
+  `${sidebarNavItemBaseClassName} lobster-sidebar-item-active font-medium text-foreground`;
 const sidebarNavIconClassName =
   'h-[17px] w-[17px] shrink-0 text-foreground/65 transition-colors group-hover:text-foreground';
 const activeSidebarNavIconClassName = 'h-[17px] w-[17px] shrink-0 text-foreground';
@@ -219,6 +264,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onShowSettings,
   onShowLogin,
   hideDeviceManagement = false,
+  hideRemoteControl = false,
   remoteControlOpen,
   onRemoteControlOpenChange,
   onBatchModeChange,
@@ -230,26 +276,31 @@ const Sidebar: React.FC<SidebarProps> = ({
   onShowSkills,
   onShowConnectors,
   onShowExperts,
+  onStartProjectTask,
+  onOpenProjectTask,
+  onProjectUpdated,
+  onProjectDeleted,
   onShowLibrary,
   activePluginPanelKey,
   onSelectPluginPanel,
+  activeCustomMenuId,
+  onShowCustomMenu,
   onNewChat,
   isCollapsed,
   onToggleCollapse,
   taskFilter,
   onTaskFilterChange,
   onWidthChange,
+  isCompactOverlay = false,
   updateNotice,
   hideAdBanner,
   hideLogin,
 }) => {
   const currentAgentId = useSelector((state: RootState) => state.agent.currentAgentId);
   const agents = useSelector((state: RootState) => state.agent.agents);
-  const isLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
-  const isAuthLoading = useSelector((state: RootState) => state.auth.isLoading);
-  const accountConnectionState = useSelector((state: RootState) => getAccountConnectionState(state.auth));
   const sessions = useSelector(selectCoworkSessions);
   const currentSessionId = useSelector(selectCurrentSessionId);
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
   // The home page is the "new task" view, so its nav item reads as selected there.
   const isNewTaskViewActive = activeView === MainView.Cowork && !currentSessionId;
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -257,8 +308,41 @@ const Sidebar: React.FC<SidebarProps> = ({
   const remoteControlButton = useRef<HTMLButtonElement>(null);
   const accountGeneration = useSelector((state: RootState) => state.auth.accountGeneration);
   const closeRemote = useCallback(() => onRemoteControlOpenChange(false), [onRemoteControlOpenChange]);
+  const navigateOperationSlot = useCallback((view: EnterpriseOperationInternalViewType) => {
+    switch (view) {
+      case EnterpriseOperationInternalView.Cowork:
+        onShowCowork();
+        break;
+      case EnterpriseOperationInternalView.Experts:
+        onShowExperts();
+        break;
+      case EnterpriseOperationInternalView.Kits:
+        onShowKits();
+        break;
+      case EnterpriseOperationInternalView.Skills:
+        onShowSkills();
+        break;
+      case EnterpriseOperationInternalView.Connectors:
+        onShowConnectors();
+        break;
+      case EnterpriseOperationInternalView.ScheduledTasks:
+        onShowScheduledTasks();
+        break;
+      case EnterpriseOperationInternalView.Library:
+        onShowLibrary();
+        break;
+    }
+  }, [
+    onShowConnectors,
+    onShowCowork,
+    onShowExperts,
+    onShowKits,
+    onShowLibrary,
+    onShowScheduledTasks,
+    onShowSkills,
+  ]);
   useEffect(() => { onBatchModeChange(isBatchMode); }, [isBatchMode, onBatchModeChange]);
-  const remoteOpen = ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && remoteControlOpen && !isCollapsed && !isBatchMode && !remoteControlBlocked;
+  const remoteOpen = ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && !hideRemoteControl && remoteControlOpen && !isCollapsed && !isBatchMode && !remoteControlBlocked;
   useEffect(() => {
     if (!remoteOpen) closeRemote();
   }, [remoteOpen, closeRemote]);
@@ -273,7 +357,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isSidebarBannerVisible, setIsSidebarBannerVisible] = useState(false);
   const [showExpertsNewBadge, setShowExpertsNewBadge] = useState(false);
   const [showRemoteControlNewBadge, setShowRemoteControlNewBadge] = useState(false);
-  const [showLoginPromoTip, setShowLoginPromoTip] = useState(true);
   const [installedDshPlugins, setInstalledDshPlugins] = useState<DshPluginEntry[]>([]);
   const [dshPluginOrder, setDshPluginOrder] = useState<string[]>([]);
   const remoteControlBadgeDismissedRef = useRef(false);
@@ -282,10 +365,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const resizeStartWidthRef = useRef(DEFAULT_SIDEBAR_WIDTH);
   const previousBodyCursorRef = useRef('');
   const agentScrollContainerRef = useRef<HTMLDivElement>(null);
-  const purchaseGuide = useSidebarPurchaseGuide();
-  const canShowPurchaseGuide = !isCollapsed && !isBatchMode && !hideLogin;
-  const paymentGuideVisible = canShowPurchaseGuide && purchaseGuide.candidate !== null;
-  const paymentGuideOwnsSlot = canShowPurchaseGuide && (paymentGuideVisible || purchaseGuide.loading);
   const isWindows = window.electron.platform === 'win32';
   const isMac = window.electron.platform === 'darwin';
   const showHeaderRow = !isWindows;
@@ -295,8 +374,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const settingsShortcutHint = useShortcutHint(ShortcutAction.Settings);
   // macOS hides the traffic lights in full screen; take their slot instead of leaving a gap.
   const alignHeaderStart = isMac && isWindowFullscreen;
-  const showLoginPromo = !hideLogin && !isAuthLoading && !isLoggedIn && !accountConnectionState;
-  const shouldShowLoginPromoTip = showLoginPromo && showLoginPromoTip;
   const batchSelectableKeySet = useMemo(
     () => new Set(batchSelectableItems.map((item) => item.key)),
     [batchSelectableItems],
@@ -353,7 +430,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC) return undefined;
+    if (!ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC || hideRemoteControl) return undefined;
     let isCurrent = true;
 
     const loadRemoteControlNewBadgeState = async () => {
@@ -380,7 +457,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [hideRemoteControl]);
 
   useEffect(() => {
     let active = true;
@@ -454,9 +531,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, []);
 
   const sidebarLanguage: 'zh' | 'en' = i18nService.getLanguage() === 'en' ? 'en' : 'zh';
+  const dshPluginsEnabled = enterpriseAccountContext?.clientPolicy?.features?.dshPlugins !== false;
   const orderedDshPlugins = useMemo(
-    () => sortPluginsByDisplayOrder(installedDshPlugins, dshPluginOrder),
-    [installedDshPlugins, dshPluginOrder],
+    () => (
+      dshPluginsEnabled
+        ? sortPluginsByDisplayOrder(installedDshPlugins, dshPluginOrder)
+        : []
+    ),
+    [dshPluginsEnabled, installedDshPlugins, dshPluginOrder],
   );
   const sidebarPluginPanels = useMemo(
     () => getSidebarPluginPanels(orderedDshPlugins, sidebarLanguage, (key) => i18nService.t(key)),
@@ -477,32 +559,6 @@ const Sidebar: React.FC<SidebarProps> = ({
       ...(panel.icon ? { icon: panel.icon } : {}),
     });
   }, [activeView, isCollapsed, onSelectPluginPanel]);
-
-  useEffect(() => {
-    if (!showLoginPromo) {
-      setShowLoginPromoTip(true);
-      return undefined;
-    }
-
-    if (!showLoginPromoTip) {
-      return undefined;
-    }
-
-    const startMessage = 'starting login promo tip auto-hide timer';
-    console.debug(`[Sidebar] ${startMessage}`);
-    writeSidebarRendererLog('debug', startMessage);
-
-    const hideTimer = window.setTimeout(() => {
-      const message = 'auto hiding login promo tip';
-      console.debug(`[Sidebar] ${message}`);
-      writeSidebarRendererLog('debug', message);
-      setShowLoginPromoTip(false);
-    }, SIDEBAR_LOGIN_PROMO_TIP_DURATION_MS);
-
-    return () => {
-      window.clearTimeout(hideTimer);
-    };
-  }, [showLoginPromo, showLoginPromoTip]);
 
   const dismissExpertsNewBadge = useCallback(() => {
     if (!showExpertsNewBadge) return;
@@ -538,7 +594,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, [remoteOpen, hideLogin, dismissRemoteControlNewBadge]);
 
   const showRemoteControlDot = shouldShowRemoteControlNewBadge({
-    featureEnabled: ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC,
+    featureEnabled: ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && !hideRemoteControl,
     hideLogin,
     hasUnseenBadge: showRemoteControlNewBadge,
   });
@@ -824,13 +880,215 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [updateAgentScrollEdges]);
 
+  const navigationPolicy = resolveEnterpriseNavigationPolicy(
+    enterpriseAccountContext?.clientPolicy?.navigation,
+  );
+  const navigationLanguage = i18nService.getLanguage() === 'en' ? 'en' : 'zh';
+  const capabilityVisibility = resolveEnterpriseCapabilityGroupVisibility(navigationPolicy);
+  const expertsVisible = ENABLE_EXPERT_PLAZA_UI && capabilityVisibility.experts;
+  const capabilityChildrenVisible = (
+    capabilityVisibility.kits
+    || capabilityVisibility.skills
+    || capabilityVisibility.connectors
+  );
+  const combinedNavigationVisible = capabilityChildrenVisible;
+  const botNavigationVisible = expertsVisible;
+  const expertsPolicyItem = navigationPolicy.items.find(
+    item => item.id === EnterpriseNavigationItemId.Experts,
+  );
+  const capabilitiesPolicyItem = navigationPolicy.items.find(
+    item => item.id === EnterpriseNavigationItemId.Capabilities,
+  );
+  const combinedNavigationLabel = resolveEnterpriseNavigationLabel(
+    capabilitiesPolicyItem,
+    navigationLanguage,
+    i18nService.t('skillsAndConnectors'),
+  );
+  const combinedNavigationIcon = capabilitiesPolicyItem?.icon ?? null;
+  const botNavigationLabel = resolveEnterpriseNavigationLabel(
+    expertsPolicyItem,
+    navigationLanguage,
+    i18nService.t('bot'),
+  );
+  const botNavigationIcon = expertsPolicyItem?.icon ?? null;
+  const visibleNavigationEntries: SidebarNavigationRenderEntry[] = [];
+  let moduleNavigationInserted = false;
+  for (const item of navigationPolicy.items) {
+    if (
+      item.id === EnterpriseNavigationItemId.Experts
+      || item.id === EnterpriseNavigationItemId.Capabilities
+    ) {
+      if (
+        !moduleNavigationInserted
+        && (combinedNavigationVisible || botNavigationVisible)
+      ) {
+        if (combinedNavigationVisible) {
+          visibleNavigationEntries.push({
+            kind: 'combined',
+            key: 'skills-connectors',
+            label: combinedNavigationLabel,
+            icon: combinedNavigationIcon,
+          });
+        }
+        if (botNavigationVisible) {
+          visibleNavigationEntries.push({
+            kind: 'bot',
+            key: 'bots',
+            label: botNavigationLabel,
+            icon: botNavigationIcon,
+          });
+        }
+        moduleNavigationInserted = true;
+      }
+      continue;
+    }
+    if (item.id === EnterpriseNavigationItemId.Projects) {
+      continue;
+    }
+    if (
+      item.id !== EnterpriseNavigationItemId.ScheduledTasks
+      && item.id !== EnterpriseNavigationItemId.Library
+    ) {
+      continue;
+    }
+    if (
+      item.id === EnterpriseNavigationItemId.Library
+      && enterpriseAccountContext?.clientPolicy?.features?.library === false
+    ) {
+      continue;
+    }
+    if (!item.visible) continue;
+    visibleNavigationEntries.push({ kind: 'item', item });
+  }
+  const visibleCustomMenus = (navigationPolicy.customItems ?? []).filter(item => item.enabled);
+  const combinedNavigationActive = activeView === MainView.Skills
+    || activeView === MainView.Kits
+    || activeView === MainView.Connectors;
+  const botNavigationActive = activeView === MainView.Experts;
+
+  const renderNavigationEntry = (entry: SidebarNavigationRenderEntry) => {
+    const renderIcon = (
+      DefaultIcon: React.ComponentType<{ className?: string }>,
+      active: boolean,
+      icon: string | null | undefined,
+    ) => {
+      const className = active ? activeSidebarNavIconClassName : sidebarNavIconClassName;
+      return icon
+        ? <img src={icon} alt="" aria-hidden="true" className={`${className} rounded-[4px] object-contain`} />
+        : <DefaultIcon className={className} />;
+    };
+    if (entry.kind === 'combined') {
+      return (
+        <button
+          key={entry.key}
+          type="button"
+          onClick={() => {
+            reportSidebarAction('open_skills_connectors', {
+              activeView,
+              isCollapsed,
+            });
+            setIsSearchOpen(false);
+            if (capabilityVisibility.kits) {
+              onShowKits();
+            } else if (capabilityVisibility.skills) {
+              onShowSkills();
+            } else if (capabilityVisibility.connectors) {
+              onShowConnectors();
+            }
+          }}
+          className={combinedNavigationActive ? activeSidebarNavItemClassName : sidebarNavItemClassName}
+          aria-current={combinedNavigationActive ? 'page' : undefined}
+          title={entry.label}
+        >
+          {renderIcon(Square3Stack3DIcon, combinedNavigationActive, entry.icon)}
+          <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+        </button>
+      );
+    }
+    if (entry.kind === 'bot') {
+      return (
+        <button
+          key={entry.key}
+          type="button"
+          onClick={() => {
+            reportSidebarAction('open_bots', {
+              activeView,
+              isCollapsed,
+            });
+            setIsSearchOpen(false);
+            dismissExpertsNewBadge();
+            onShowExperts();
+          }}
+          className={botNavigationActive ? activeSidebarNavItemClassName : sidebarNavItemClassName}
+          aria-current={botNavigationActive ? 'page' : undefined}
+          title={entry.label}
+        >
+          {renderIcon(SparklesIcon, botNavigationActive, entry.icon)}
+          <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+        </button>
+      );
+    }
+    const { item } = entry;
+    const label = (fallbackKey: string) => resolveEnterpriseNavigationLabel(
+      item,
+      navigationLanguage,
+      i18nService.t(fallbackKey),
+    );
+    switch (item.id) {
+      case EnterpriseNavigationItemId.ScheduledTasks:
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              reportSidebarAction('open_scheduled_tasks', { activeView, isCollapsed });
+              setIsSearchOpen(false);
+              onShowScheduledTasks();
+            }}
+            className={activeView === MainView.ScheduledTasks ? activeSidebarNavItemClassName : sidebarNavItemClassName}
+            aria-current={activeView === MainView.ScheduledTasks ? 'page' : undefined}
+          >
+            {renderIcon(
+              SidebarAutomationIcon,
+              activeView === MainView.ScheduledTasks,
+              item.icon,
+            )}
+            <span className="min-w-0 truncate">
+              {label('scheduledTasks')}
+            </span>
+          </button>
+        );
+      case EnterpriseNavigationItemId.Library:
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => {
+              reportSidebarAction('open_library', { activeView, isCollapsed });
+              setIsSearchOpen(false);
+              onShowLibrary();
+            }}
+            className={activeView === MainView.Library ? activeSidebarNavItemClassName : sidebarNavItemClassName}
+            aria-current={activeView === MainView.Library ? 'page' : undefined}
+          >
+            {renderIcon(SidebarLibraryIcon, activeView === MainView.Library, item.icon)}
+            <span className="min-w-0 truncate">
+              {label('librarySidebarTitle')}
+            </span>
+          </button>
+        );
+      default:
+        return null;
+    }
+  };
+
   const toggleSidebarLabel = isCollapsed ? i18nService.t('expand') : i18nService.t('collapse');
 
   return (
     <aside
       data-skin-sidebar="true"
       className={`relative h-full shrink-0 bg-[var(--lobster-sidebar-bg)] ${
-        isCollapsed ? '' : 'border-r border-border'
+        isCompactOverlay ? 'absolute inset-y-0 left-0 z-40 shadow-2xl' : ''
       } ${isResizing ? '' : 'sidebar-transition'}`}
       style={{ width: isCollapsed ? 0 : sidebarWidth }}
     >
@@ -844,7 +1102,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           transitionDuration: `${SIDEBAR_COLLAPSE_TRANSITION_MS}ms`,
         }}
       >
-      <div className="pt-2.5 pb-2.5">
+      <div className="pt-2 pb-2">
         {showHeaderRow && (
           <div
             // When left-aligned, 13px (not 12px) puts the toggle icon's drawn edge in line
@@ -877,23 +1135,25 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <SidebarToggleIcon className="h-[18px] w-[18px]" isCollapsed={isCollapsed} />
                   </button>
                 </Tooltip>
-                {!isCollapsed && (
-                  <SidebarTaskSearchButton
-                    onClick={() => {
-                      reportSidebarAction('open_search', { activeView, isCollapsed });
-                      openTaskSearch(CoworkTaskSearchRequestSource.SidebarHeader);
-                    }}
-                    className="non-draggable"
-                    tooltipAlign={alignHeaderStart ? TooltipAlign.Center : TooltipAlign.End}
-                    label={i18nService.t('search')}
-                  />
-                )}
               </>
             )}
           </div>
         )}
-        {/* Keep the highlighted nav item clear of the icon row above it; Windows has no row here. */}
-        <div className={`${showHeaderRow ? 'mt-2.5' : 'mt-[6px]'} space-y-0.5 px-2.5`}>
+        <div className="non-draggable mx-3 mb-1 flex h-10 min-w-0 items-center justify-between gap-2 px-1">
+          <span className="cogwork-wordmark">
+            <span>Cog</span><span className="cogwork-wordmark__accent">Work</span>
+          </span>
+          <SidebarTaskSearchButton
+            onClick={() => {
+              reportSidebarAction('open_search', { activeView, isCollapsed });
+              openTaskSearch(CoworkTaskSearchRequestSource.SidebarHeader);
+            }}
+            className="non-draggable"
+            tooltipAlign={TooltipAlign.End}
+            label={i18nService.t('search')}
+          />
+        </div>
+        <div className="mt-2 space-y-0.5 px-2.5">
           <button
             type="button"
             data-onboarding-target="new-task"
@@ -902,8 +1162,8 @@ const Sidebar: React.FC<SidebarProps> = ({
               onNewChat();
             }}
             className={isNewTaskViewActive
-              ? activeSidebarNavItemClassName
-              : `${sidebarNavItemBaseClassName} font-medium text-foreground/90 hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground`}
+              ? `${activeSidebarNavItemClassName} lobster-sidebar-new-task`
+              : sidebarNavItemClassName}
             aria-current={isNewTaskViewActive ? 'page' : undefined}
           >
             <ComposeIcon className={isNewTaskViewActive ? activeSidebarNavIconClassName : sidebarNavIconClassName} />
@@ -911,84 +1171,44 @@ const Sidebar: React.FC<SidebarProps> = ({
             {newChatShortcutHint && (
               <span
                 aria-hidden="true"
-                className="shrink-0 text-[11px] font-normal tracking-wide text-secondary/80 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                className="shrink-0 text-[11px] font-normal tracking-wide text-foreground/50 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
               >
                 {newChatShortcutHint}
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              reportSidebarAction('open_scheduled_tasks', { activeView, isCollapsed });
-              setIsSearchOpen(false);
-              onShowScheduledTasks();
-            }}
-            className={activeView === MainView.ScheduledTasks ? activeSidebarNavItemClassName : sidebarNavItemClassName}
-            aria-current={activeView === MainView.ScheduledTasks ? 'page' : undefined}
-          >
-            <SidebarAutomationIcon
-              className={activeView === MainView.ScheduledTasks ? activeSidebarNavIconClassName : sidebarNavIconClassName}
-            />
-            <span className="min-w-0 truncate">{i18nService.t('scheduledTasks')}</span>
-          </button>
-          {ENABLE_EXPERT_PLAZA_UI && (
-            <button
-              type="button"
-              onClick={() => {
-                reportSidebarAction('open_experts', { activeView, isCollapsed });
-                setIsSearchOpen(false);
-                dismissExpertsNewBadge();
-                onShowExperts();
-              }}
-              className={activeView === MainView.Experts ? activeSidebarNavItemClassName : sidebarNavItemClassName}
-              aria-current={activeView === MainView.Experts ? 'page' : undefined}
-            >
-              <SidebarExpertIcon
-                className={activeView === MainView.Experts ? activeSidebarNavIconClassName : sidebarNavIconClassName}
-              />
-              <span className="min-w-0 truncate">{i18nService.t('expertPlaza')}</span>
-              {showExpertsNewBadge && (
-                <span className="inline-flex h-4 shrink-0 items-center rounded-full bg-rose-500/12 px-1.5 text-[10px] font-semibold leading-none text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
-                  {i18nService.t('newFeatureBadge')}
+          {visibleNavigationEntries.map(renderNavigationEntry)}
+          {visibleCustomMenus.map((menu) => {
+            const active = activeView === MainView.EnterpriseCustomMenu
+              && activeCustomMenuId === menu.id;
+            return (
+              <button
+                key={`custom-menu:${menu.id}`}
+                type="button"
+                onClick={() => {
+                  reportSidebarAction('open_custom_menu', { activeView, isCollapsed });
+                  setIsSearchOpen(false);
+                  onShowCustomMenu?.(menu);
+                }}
+                className={active ? activeSidebarNavItemClassName : sidebarNavItemClassName}
+                aria-current={active ? 'page' : undefined}
+              >
+                {menu.icon ? (
+                  <img
+                    src={menu.icon}
+                    alt=""
+                    aria-hidden="true"
+                    className={`${active ? activeSidebarNavIconClassName : sidebarNavIconClassName} rounded-[4px] object-contain`}
+                  />
+                ) : (
+                  <GlobeAltIcon className={active ? activeSidebarNavIconClassName : sidebarNavIconClassName} />
+                )}
+                <span className="min-w-0 truncate">
+                  {resolveEnterpriseCustomMenuLabel(menu, navigationLanguage)}
                 </span>
-              )}
-            </button>
-          )}
-          <SidebarCapabilitiesMenu
-            activeView={activeView}
-            isCollapsed={isCollapsed}
-            className={sidebarNavItemClassName}
-            activeClassName={activeSidebarNavItemClassName}
-            iconClassName={sidebarNavIconClassName}
-            activeIconClassName={activeSidebarNavIconClassName}
-            onSelect={(view) => {
-              const destinations = {
-                [MainView.Kits]: { action: 'open_kits', navigate: onShowKits },
-                [MainView.Skills]: { action: 'open_skills', navigate: onShowSkills },
-                [MainView.Connectors]: { action: 'open_mcp', navigate: onShowConnectors },
-              };
-              const destination = destinations[view];
-              reportSidebarAction(destination.action, { activeView, isCollapsed });
-              setIsSearchOpen(false);
-              destination.navigate();
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => {
-              reportSidebarAction('open_library', { activeView, isCollapsed });
-              setIsSearchOpen(false);
-              onShowLibrary();
-            }}
-            className={activeView === MainView.Library ? activeSidebarNavItemClassName : sidebarNavItemClassName}
-            aria-current={activeView === MainView.Library ? 'page' : undefined}
-          >
-            <SidebarLibraryIcon
-              className={activeView === MainView.Library ? activeSidebarNavIconClassName : sidebarNavIconClassName}
-            />
-            <span className="min-w-0 truncate">{i18nService.t('librarySidebarTitle')}</span>
-          </button>
+              </button>
+            );
+          })}
           {visiblePluginPanels.map((panel) => {
             const panelKey = getDshPluginPanelKey(panel);
             const isPanelActive =
@@ -1032,7 +1252,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
       </div>
-      <div className="mx-3 shrink-0 border-t border-border" role="separator" />
+      <div className="mt-2 shrink-0" aria-hidden="true" />
       <div className="relative min-h-0 flex-1">
         <div
           ref={agentScrollContainerRef}
@@ -1042,6 +1262,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           onScroll={handleAgentScroll}
         >
           <MyAgentSidebarTree
+            activeView={activeView}
             isBatchMode={isBatchMode}
             batchAgentId={batchAgentId}
             deletedSessionIds={deletedSessionIds}
@@ -1050,6 +1271,11 @@ const Sidebar: React.FC<SidebarProps> = ({
             onTaskFilterChange={onTaskFilterChange}
             onClearTaskFilter={() => onTaskFilterChange(DEFAULT_SIDEBAR_TASK_FILTER)}
             onShowCowork={onShowCowork}
+            onOpenTaskSearch={() => openTaskSearch(CoworkTaskSearchRequestSource.SidebarHeader)}
+            onStartProjectTask={onStartProjectTask}
+            onOpenProjectTask={onOpenProjectTask}
+            onProjectUpdated={onProjectUpdated}
+            onProjectDeleted={onProjectDeleted}
             onTaskSelected={(params) => {
               console.debug('[Sidebar] reporting agent sidebar task selection analytics');
               void reportYdAnalyzer({
@@ -1073,8 +1299,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
         {!isBatchMode && (
           <SidebarExperienceSlot
-            hidden={hideAdBanner || paymentGuideOwnsSlot}
+            hidden={hideAdBanner}
             onVisibleChange={setIsSidebarBannerVisible}
+            onNavigate={navigateOperationSlot}
           />
         )}
         <div
@@ -1090,16 +1317,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         currentSessionId={currentSessionId}
         onSelectSession={handleSelectSession}
       />
-      {!isBatchMode && (updateNotice || paymentGuideVisible) && (
+      {!isBatchMode && updateNotice && (
         <div className="non-draggable px-2.5 pb-1.5 pt-1">
-          <div hidden={paymentGuideOwnsSlot}>{updateNotice}</div>
-          {paymentGuideVisible && purchaseGuide.candidate && (
-            <LowCreditPurchaseOfferCard
-              offer={purchaseGuide.candidate.offer}
-              variant={purchaseGuide.candidate.variant}
-              onClose={purchaseGuide.dismiss}
-            />
-          )}
+          {updateNotice}
         </div>
       )}
       {isBatchMode ? (
@@ -1149,18 +1369,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div className="border-t border-border px-2.5 py-2">
           <div className="flex items-center justify-between gap-2">
             {!hideLogin && (
-              <div className="min-w-0 shrink-0">
+              <div className="min-w-0 flex-1">
                 <LoginButton
                   onActivate={closeRemote}
                   dismissMenu={remoteOpen}
-                  contentLeftOffset={isCollapsed ? 0 : sidebarWidth}
-                  loggedOutVariant="sidebarPromo"
-                  loginPromoTipVisible={shouldShowLoginPromoTip}
                 />
               </div>
             )}
             <div className="ml-auto flex shrink-0 items-center justify-end gap-1">
-              {ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && (
+              {ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && !hideRemoteControl && (
                 <SidebarRemoteControlButton
                   ref={remoteControlButton}
                   isOpen={remoteOpen}
@@ -1219,13 +1436,15 @@ const Sidebar: React.FC<SidebarProps> = ({
             });
             setShowBatchDeleteConfirm(false);
           }}
-          className="w-full max-w-sm mx-4 bg-surface rounded-2xl shadow-xl overflow-hidden"
+          role="alertdialog"
+          ariaLabelledby="sidebar-batch-delete-title"
+          className={`modal-content w-full max-w-sm overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
           <div className="flex items-center gap-3 px-5 py-4">
-            <div className="p-2 rounded-full bg-red-100 dark:bg-red-900/30">
+            <div className="rounded-full bg-red-500/10 p-2">
               <ExclamationTriangleIcon className="h-5 w-5 text-red-600 dark:text-red-500" />
             </div>
-            <h2 className="text-base font-semibold text-foreground">
+            <h2 id="sidebar-batch-delete-title" className="text-base font-semibold text-foreground">
               {i18nService.t('batchDeleteConfirmTitle')}
             </h2>
           </div>

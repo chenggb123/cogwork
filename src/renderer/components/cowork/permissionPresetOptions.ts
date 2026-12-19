@@ -54,6 +54,22 @@ export function requiresPermissionPresetConfirmation(
   );
 }
 
+export function isPermissionPresetAvailable(
+  preset: DshPermissionPreset,
+  fullAccessAllowed = true,
+): boolean {
+  return fullAccessAllowed || preset !== DshPermissionPreset.FullAccess;
+}
+
+export function resolveEffectivePermissionPreset(
+  preset: DshPermissionPreset,
+  fullAccessAllowed = true,
+): DshPermissionPreset {
+  return isPermissionPresetAvailable(preset, fullAccessAllowed)
+    ? preset
+    : DshPermissionPreset.WorkspaceWrite;
+}
+
 export const FullAccessRiskItemId = {
   Files: 'files',
   Terminal: 'terminal',

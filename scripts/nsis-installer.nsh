@@ -560,7 +560,7 @@ FunctionEnd
     $$deniedRounds = 0;\
     for ($$i = 0; $$i -lt 30; $$i++) {\
       $$procs = @();\
-      $$procs += Get-Process -Name LobsterAI -ErrorAction SilentlyContinue;\
+      $$procs += Get-Process -Name Cogwork,LobsterAI -ErrorAction SilentlyContinue;\
       $$procs += Get-Process node -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like \"*LobsterAI*\" };\
       if ($$sweep) { $$procs += Get-Process -ErrorAction SilentlyContinue | Where-Object { $$fp = $$null; try { $$fp = $$_.Path } catch { }; $$fp -and $$fp.StartsWith($$root, [System.StringComparison]::OrdinalIgnoreCase) -and $$_.Id.ToString() -ne $$selfPid } };\
       if ($$procs.Count -eq 0) { exit 0 };\
@@ -591,7 +591,7 @@ FunctionEnd
           $$safePid = ($$selfPid -replace \"[^0-9]\", \"\");\
           $$sq = [char]39;\
           $$dq = [char]34;\
-          $$elevScript = \"`$$root = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($$sq$$rootB64$$sq)); `$$selfPid = $$sq$$safePid$$sq; `$$sweep = `$$root -and `$$root.Length -gt 3; for (`$$j = 0; `$$j -lt 30; `$$j++) { `$$q = @(); `$$q += Get-Process -Name LobsterAI -ErrorAction SilentlyContinue; `$$q += Get-Process node -ErrorAction SilentlyContinue | Where-Object { `$$_.Path -like $$dq*LobsterAI*$$dq }; if (`$$sweep) { `$$q += Get-Process -ErrorAction SilentlyContinue | Where-Object { `$$fp = `$$null; try { `$$fp = `$$_.Path } catch { }; `$$fp -and `$$fp.StartsWith(`$$root, [System.StringComparison]::OrdinalIgnoreCase) -and `$$_.Id.ToString() -ne `$$selfPid } }; if (`$$q.Count -eq 0) { exit 0 }; `$$q | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }; exit 3\";\
+          $$elevScript = \"`$$root = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($$sq$$rootB64$$sq)); `$$selfPid = $$sq$$safePid$$sq; `$$sweep = `$$root -and `$$root.Length -gt 3; for (`$$j = 0; `$$j -lt 30; `$$j++) { `$$q = @(); `$$q += Get-Process -Name Cogwork,LobsterAI -ErrorAction SilentlyContinue; `$$q += Get-Process node -ErrorAction SilentlyContinue | Where-Object { `$$_.Path -like $$dq*LobsterAI*$$dq }; if (`$$sweep) { `$$q += Get-Process -ErrorAction SilentlyContinue | Where-Object { `$$fp = `$$null; try { `$$fp = `$$_.Path } catch { }; `$$fp -and `$$fp.StartsWith(`$$root, [System.StringComparison]::OrdinalIgnoreCase) -and `$$_.Id.ToString() -ne `$$selfPid } }; if (`$$q.Count -eq 0) { exit 0 }; `$$q | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }; exit 3\";\
           $$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($$elevScript));\
           try {\
             $$psi = New-Object System.Diagnostics.ProcessStartInfo;\
@@ -654,7 +654,7 @@ FunctionEnd
     $$selfPid = $$env:LOBSTERAI_STOP_SELF_PID;\
     $$sweep = $$root -and $$root.Length -gt 3;\
     $$procs = @();\
-    $$procs += Get-Process -Name LobsterAI -ErrorAction SilentlyContinue;\
+    $$procs += Get-Process -Name Cogwork,LobsterAI -ErrorAction SilentlyContinue;\
     $$procs += Get-Process node -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like \"*LobsterAI*\" };\
     if ($$sweep) { $$procs += Get-Process -ErrorAction SilentlyContinue | Where-Object { $$fp = $$null; try { $$fp = $$_.Path } catch { }; $$fp -and $$fp.StartsWith($$root, [System.StringComparison]::OrdinalIgnoreCase) -and $$_.Id.ToString() -ne $$selfPid } };\
     $$seen = @{};\

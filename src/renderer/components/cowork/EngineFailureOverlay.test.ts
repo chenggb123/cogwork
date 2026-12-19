@@ -25,7 +25,7 @@ describe('EngineFailureOverlay', () => {
 
     const html = renderToStaticMarkup(React.createElement(EngineFailureOverlay));
 
-    expect(html).toContain('role="dialog"');
+    expect(html).toContain('role="alertdialog"');
     expect(html).toContain(snapshot.status.message);
     expect(html).toContain('coworkOpenClawQuickRepair');
   });
@@ -122,7 +122,7 @@ describe('EngineFailureOverlay', () => {
       configApplyStalled: { detail: 'config.apply failed: gateway request timeout for config.apply' },
     };
     const html = renderToStaticMarkup(React.createElement(EngineFailureOverlay));
-    expect(html).toContain('role="dialog"');
+    expect(html).toContain('role="alertdialog"');
     expect(html).toContain('coworkOpenClawError');
     expect(html).not.toContain('coworkOpenClawConfigStalledTitle');
     expect(html).toContain('failed to become healthy in time');

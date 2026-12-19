@@ -17,7 +17,7 @@ export const AppDeepLinkEvent = {
 const SETTINGS_TABS: readonly SettingsTab[] = Object.values(SettingsTabId);
 
 const MAIN_VIEWS: readonly MainView[] = Object.values(MainView).filter(
-  (view) => view !== MainView.PluginPanel,
+  (view) => view !== MainView.PluginPanel && view !== MainView.EnterpriseCustomMenu,
 );
 
 export type AppDeepLinkTarget =
@@ -29,6 +29,7 @@ export type AppDeepLinkTarget =
 const SETTINGS_LABEL_KEY = 'settings';
 const SETTINGS_TAB_LABEL_KEYS: Record<SettingsTab, string> = {
   [SettingsTabId.General]: 'general',
+  [SettingsTabId.UsageQuota]: 'enterpriseQuotaSectionTitle',
   [SettingsTabId.Appearance]: 'appearance',
   [SettingsTabId.DesktopCompanion]: 'desktopCompanionTitle',
   [SettingsTabId.CoworkAgentEngine]: 'coworkAgentEngine',
@@ -55,6 +56,7 @@ const MAIN_VIEW_LABEL_KEYS: Record<MainView, string> = {
   [MainView.ScheduledTasks]: 'scheduledTasks',
   [MainView.Library]: 'librarySidebarTitle',
   [MainView.PluginPanel]: 'pluginsTab',
+  [MainView.EnterpriseCustomMenu]: 'mainViewEnterpriseCustomMenu',
 };
 
 /**

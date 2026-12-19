@@ -15,6 +15,7 @@ import {
   DshPluginUpdateOutcomeKind,
   type DshSessionRecovery,
 } from '../../../shared/dshEngine/hostConstants';
+import { t } from '../../i18n';
 import type { DshHostManager } from '../../libs/dsh/dshHostManager';
 import type { DshNodeToolchain } from '../../libs/dsh/dshProfileManager';
 import type {
@@ -111,6 +112,8 @@ export interface DshHostIpcDeps {
   getExecutablePath: () => string;
   getNodeToolchain?: () => DshNodeToolchain | null;
   isAuthGateBlocked?: () => boolean;
+  isPluginInstallAllowed?: () => boolean;
+  isDshPluginFeatureAllowed?: () => boolean;
   openEcosystemWindow?: (authenticatedUrl: string, routeHash?: string) => Promise<void> | void;
   closeEcosystemWindow?: () => void;
   syncAgentWorkspaces?: () => Promise<unknown> | void;
@@ -137,6 +140,11 @@ function getLivePluginClient(manager: DshHostManager): DshTypertClient | null {
   }
   return null;
 }
+
+export const gatedDshPlugins = <T>(
+  plugins: readonly T[],
+  allowed: boolean,
+): T[] => (allowed ? [...plugins] : []);
 
 async function listEnrichedPlugins(
   manager: DshHostManager,
@@ -325,12 +333,16 @@ export function registerDshHostHandlers(deps: DshHostIpcDeps): void {
       status.profileDir,
       deps.getRuntimeDir(),
     );
+    const visiblePlugins = gatedDshPlugins(
+      plugins,
+      deps.isDshPluginFeatureAllowed?.() !== false,
+    );
     return {
       ok: true,
       profileDir: status.profileDir,
       cliShimPath: status.cliShimPath,
       hmrAvailable,
-      plugins,
+      plugins: visiblePlugins,
     };
   });
 
@@ -547,6 +559,9 @@ export function registerDshHostHandlers(deps: DshHostIpcDeps): void {
 
   ipcMain.handle(DshHostIpc.InstallPlugin, async (_event, rawRequest: unknown) => {
     if (deps.isAuthGateBlocked?.()) return { ok: false, error: 'Authentication is required.' };
+    if (deps.isPluginInstallAllowed?.() === false) {
+      return { ok: false, error: t('enterprisePluginInstallDisabled') };
+    }
     const manager = deps.getHostManager();
     if (!manager) return { ok: false, error: 'DSH host manager not initialized' };
     const parsed = parseInstallRequest(rawRequest);
@@ -650,6 +665,9 @@ export function registerDshHostHandlers(deps: DshHostIpcDeps): void {
 
   ipcMain.handle(DshHostIpc.RemovePlugin, async (_event, packageName: string) => {
     if (deps.isAuthGateBlocked?.()) return { ok: false, error: 'Authentication is required.' };
+    if (deps.isPluginInstallAllowed?.() === false) {
+      return { ok: false, error: t('enterprisePluginInstallDisabled') };
+    }
     const manager = deps.getHostManager();
     if (!manager) return { ok: false, error: 'DSH host manager not initialized' };
     const name = validatePluginPackageName(packageName);
@@ -722,6 +740,9 @@ export function registerDshHostHandlers(deps: DshHostIpcDeps): void {
   ipcMain.handle(
     DshHostIpc.SetPluginEnabled,
     async (_event, packageName: string, enabled: boolean) => {
+      if (deps.isPluginInstallAllowed?.() === false) {
+        return { ok: false, error: t('enterprisePluginInstallDisabled') };
+      }
       const manager = deps.getHostManager();
       if (!manager) return { ok: false, error: 'DSH host manager not initialized' };
       if (typeof enabled !== 'boolean') {
@@ -848,6 +869,17 @@ export function registerDshHostHandlers(deps: DshHostIpcDeps): void {
   ipcMain.handle(
     DshHostIpc.UpdatePlugin,
     async (_event, rawRequest: unknown): Promise<DshPluginUpdateOutcome> => {
+      if (deps.isPluginInstallAllowed?.() === false) {
+        return {
+          ok: false,
+          outcome: DshPluginUpdateOutcomeKind.CheckRefused,
+          from: '',
+          to: '',
+          errorCode: 'enterprise-policy',
+          error: t('enterprisePluginInstallDisabled'),
+          plugins: [],
+        };
+      }
       const manager = deps.getHostManager();
       if (!manager) {
         return {

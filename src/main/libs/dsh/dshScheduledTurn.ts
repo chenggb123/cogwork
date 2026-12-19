@@ -6,8 +6,11 @@ import {
   DeliveryMode,
   PayloadKind,
   RunDeliveryStatus,
+  SessionReuseMode,
+  SessionTarget,
 } from '../../../scheduledTask/constants';
 import type { ScheduledTask } from '../../../scheduledTask/types';
+import { parseManagedSessionKey } from '../../../shared/cowork/managedSessionKey';
 import { isPopoGroupDelivery } from '../../../shared/im/popoMentions';
 import { PlatformRegistry } from '../../../shared/platform';
 import type { CoworkStore } from '../../coworkStore';
@@ -25,7 +28,12 @@ export interface ExecuteDshScheduledTaskDeps {
     start(): Promise<void>;
   };
   runtimeAdapter: ScheduledRuntime;
-  coworkStore: AutomationOwnershipPort & Partial<Pick<CoworkStore, 'prepareScheduledTaskSession' | 'getScheduledRunSummary'>>;
+  coworkStore: AutomationOwnershipPort & Partial<Pick<
+    CoworkStore,
+    'prepareScheduledTaskSession'
+    | 'prepareLinkedScheduledTaskSession'
+    | 'getScheduledRunSummary'
+  >>;
   reconcileSession?: (sessionId: string) => Promise<boolean>;
   getDefaultCwd: (agentId?: string) => string;
   channelsBridge?: {
@@ -223,7 +231,7 @@ export async function deliverScheduledTaskWebhook(
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'user-agent': 'LobsterAI-Scheduler/1.0',
+        'user-agent': 'Cogwork-Scheduler/1.0',
       },
       body: JSON.stringify(payload),
       signal: controller.signal,
@@ -245,6 +253,13 @@ export async function deliverScheduledTaskWebhook(
     options?.signal?.removeEventListener('abort', onParentAbort);
   }
 }
+
+export const resolveLinkedScheduledSession = (
+  task: Pick<ScheduledTask, 'sessionTarget' | 'sessionKey'>,
+): { agentId: string | null; sessionId: string } | null => {
+  if (task.sessionTarget !== SessionTarget.Main) return null;
+  return parseManagedSessionKey(task.sessionKey);
+};
 
 /**
  * Full execution handler for `LobsterScheduler` backed by DSH:
@@ -308,9 +323,33 @@ export async function executeDshScheduledTask(
   if (!store.prepareScheduledTaskSession || !store.getScheduledRunSummary) {
     throw new Error('Scheduled task conversation store is unavailable.');
   }
-  const sessionId = store.prepareScheduledTaskSession({
-    taskId: task.id, agentId, title: `[${t('cronSessionPrefix')}] ${task.name}`, cwd, modelOverride,
-  });
+  const linkedSession = resolveLinkedScheduledSession(task);
+  let sessionId: string;
+  let executionAgentId = agentId;
+  let deliveryWorkspaceRoot = cwd;
+  if (linkedSession) {
+    if (!store.prepareLinkedScheduledTaskSession) {
+      throw new Error(t('scheduledLinkedConversationUnavailable'));
+    }
+    const prepared = store.prepareLinkedScheduledTaskSession({
+      sessionId: linkedSession.sessionId,
+      fallbackAgentId: linkedSession.agentId || agentId,
+      modelOverride,
+      actor: creationOptions.owner,
+    });
+    sessionId = prepared.sessionId;
+    executionAgentId = prepared.agentId;
+    if (prepared.cwd) deliveryWorkspaceRoot = prepared.cwd;
+  } else {
+    sessionId = store.prepareScheduledTaskSession({
+      taskId: task.id,
+      agentId,
+      title: `[${t('cronSessionPrefix')}] ${task.name}`,
+      cwd,
+      modelOverride,
+      ...(task.sessionMode === SessionReuseMode.NewEachRun ? { fresh: true } : {}),
+    });
+  }
 
   let stopped = false;
   try {
@@ -328,7 +367,7 @@ export async function executeDshScheduledTask(
     stopped = await runScheduledTurn(
       deps.runtimeAdapter,
       sessionId,
-      agentId,
+      executionAgentId,
       promptText,
       signal,
       { timeoutSeconds, requestId: runId, turnOptions: popoGroup
@@ -369,7 +408,7 @@ export async function executeDshScheduledTask(
         instanceId: task.delivery.accountId,
         chatId: task.delivery.to,
         ...message,
-        workspaceRoot: cwd,
+        workspaceRoot: deliveryWorkspaceRoot,
       });
       deliveryStatus = RunDeliveryStatus.Delivered;
     } catch (error) {

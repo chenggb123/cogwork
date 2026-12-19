@@ -4,12 +4,6 @@ import type { GenerateSessionTitleRequest } from '../common/sessionTitle';
 import { IpcChannel as ScheduledTaskIpc } from '../scheduledTask/constants';
 import type { ScheduledRunSessionRequest } from '../scheduledTask/types';
 import { AccountMenuMoreIpc } from '../shared/accountMenuMore/constants';
-import {
-  type ActivityHostExecuteActionInput,
-  type ActivityHostGetContextInput,
-  type ActivityHostGetSlotInput,
-  ActivityIpc,
-} from '../shared/activity/constants';
 import type { AgentModelSelectionMode, SubagentCollaborationMode } from '../shared/agent/constants';
 import { AgentIpcChannel, AgentLegacyIdentityCleanupStatus } from '../shared/agent/constants';
 import {
@@ -153,6 +147,7 @@ import {
   EnterpriseAccountIpcChannel,
   type EnterpriseQuotaRequestType,
 } from '../shared/enterpriseAccount/constants';
+import type { QuotaGovernanceRequestInput } from '../shared/enterpriseAccount/quotaGovernance';
 import { type FeedbackInput,FeedbackIpc } from '../shared/feedback/constants';
 import {
   type HtmlShareAccessMode,
@@ -217,6 +212,8 @@ import { PermissionIpcChannel } from '../shared/permissions/constants';
 import type { Platform } from '../shared/platform';
 import { type PptAssetRequest, type PptCatalog, PptCreationIpc, type PptPreparedFile } from '../shared/pptCreation/constants';
 import { type PptCoverExportRequest, PptCoverIpc, type PptCoverRequest } from '../shared/pptCreation/cover';
+import { ProjectIpcChannel } from '../shared/projects/constants';
+import type { ProjectInput } from '../shared/projects/types';
 import { ModelContextWindowIpc, type ModelContextWindowRequest } from '../shared/providers/modelContextWindow';
 import {
   ProviderModelDiscoveryIpcChannel,
@@ -227,6 +224,7 @@ import type { RemoteConnectionOperationRequest, RemoteConnectionRemoveRequest, R
 import { type RemoteConfigureRequest, RemoteIpc, type RemoteSettingsState } from '../shared/remote/constants';
 import { RemoteTelemetryIpc } from '../shared/remote/telemetry';
 import type { RemoteTelemetryUiInput } from '../shared/remote/telemetryUi';
+import { LocalResourceIpcChannel } from '../shared/resources/constants';
 import {
   type ShareDeploymentAnalyzeProjectInput,
   type ShareDeploymentCreateNodeInput,
@@ -247,7 +245,11 @@ import {
   type SiteUpdateAccessStatusInput,
   type SiteUpdateTitleInput,
 } from '../shared/site/constants';
-import { type SetSkillEnabledRequest, SkillIpcChannel } from '../shared/skills/constants';
+import {
+  type SetSkillEnabledRequest,
+  SkillIpcChannel,
+  type SkillSubmissionRequest,
+} from '../shared/skills/constants';
 import { type SkinBackdropVisibility, SkinIpc } from '../shared/skin/constants';
 import type {
   SkinApplyResponse,
@@ -258,7 +260,6 @@ import type {
   SkinListResponse,
   SkinSetBackdropVisibilityResponse,
 } from '../shared/skin/types';
-import { SubscriptionTrialIpc } from '../shared/subscriptionTrial/constants';
 import { createMessageSpeechBridge } from './conversation/messageSpeechPreload';
 import { createLanguageToolsBridge } from './desktopCompanion/languageToolsPreload';
 import { createImageEditingBridge } from './imageEditingPreload';
@@ -400,9 +401,15 @@ contextBridge.exposeInMainWorld('electron', {
     setEnabled: (options: SetSkillEnabledRequest) =>
       ipcRenderer.invoke(SkillIpcChannel.SetEnabled, options),
     delete: (id: string) => ipcRenderer.invoke('skills:delete', id),
-    download: (source: string) => ipcRenderer.invoke('skills:download', source),
-    upgrade: (skillId: string, downloadUrl: string) =>
-      ipcRenderer.invoke('skills:upgrade', skillId, downloadUrl),
+    download: (source: string, sourceKind?: 'enterprise' | 'personal') =>
+      ipcRenderer.invoke('skills:download', source, sourceKind),
+    upgrade: (skillId: string, downloadUrl: string, confirmOverwriteLocalModifications?: boolean) =>
+      ipcRenderer.invoke(
+        'skills:upgrade',
+        skillId,
+        downloadUrl,
+        confirmOverwriteLocalModifications === true,
+      ),
     confirmInstall: (pendingId: string, action: string) =>
       ipcRenderer.invoke('skills:confirmInstall', pendingId, action),
     getRoot: () => ipcRenderer.invoke('skills:getRoot'),
@@ -419,13 +426,23 @@ contextBridge.exposeInMainWorld('electron', {
     testEmailConnectivity: (skillId: string, config: Record<string, string>) =>
       ipcRenderer.invoke('skills:testEmailConnectivity', skillId, config),
     fetchMarketplace: () => ipcRenderer.invoke('skills:fetchMarketplace'),
+    submitToStore: (request: SkillSubmissionRequest) =>
+      ipcRenderer.invoke(SkillIpcChannel.SubmitToStore, request),
+    listSubmissions: () => ipcRenderer.invoke(SkillIpcChannel.ListSubmissions),
     detectFromOpenClaw: () => ipcRenderer.invoke('skills:detectFromOpenClaw'),
     syncFromOpenClaw: () => ipcRenderer.invoke('skills:syncFromOpenClaw'),
-    refreshPluginSkillIds: () => ipcRenderer.invoke('skills:refreshPluginSkillIds'),
     onChanged: (callback: () => void) => {
       const handler = () => callback();
       ipcRenderer.on('skills:changed', handler);
       return () => ipcRenderer.removeListener('skills:changed', handler);
+    },
+  },
+  localResources: {
+    list: (kind?: string) => ipcRenderer.invoke(LocalResourceIpcChannel.List, kind),
+    onChanged: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on(LocalResourceIpcChannel.Changed, handler);
+      return () => ipcRenderer.removeListener(LocalResourceIpcChannel.Changed, handler);
     },
   },
   mcp: {
@@ -459,7 +476,9 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.on(McpIpcChannel.WecomRecoveryChanged, listener);
       return () => ipcRenderer.removeListener(McpIpcChannel.WecomRecoveryChanged, listener);
     },
-    connectCli: (id: string, restartInstall?: boolean) => ipcRenderer.invoke(McpIpcChannel.ConnectCli, id, restartInstall),
+    connectCli: (id: string, restartInstall?: boolean, version?: string) => (
+      ipcRenderer.invoke(McpIpcChannel.ConnectCli, id, restartInstall, version)
+    ),
     onCliConnectProgress: (callback: (progress: CliConnectProgress) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, progress: CliConnectProgress) => callback(progress);
       ipcRenderer.on(McpIpcChannel.CliConnectProgress, listener);
@@ -482,15 +501,32 @@ contextBridge.exposeInMainWorld('electron', {
     install: (params: {
       kitId: string;
       bundleUrl: string;
+      localFilePath?: string;
+      bundleSha256?: string;
+      bundleSignature?: {
+        algorithm: string;
+        keyId: string;
+        signature: string;
+        publicKey: string;
+      };
       version: string;
       skillListIds: string[];
       skillList?: KitSkillMetadata[];
       mcpServers?: unknown[] | null;
       connectors?: unknown[] | null;
+      cliTools?: unknown[] | null;
+      tryAsking?: unknown[] | null;
     }) =>
       ipcRenderer.invoke('kits:install', params),
     uninstall: (kitId: string) => ipcRenderer.invoke('kits:uninstall', kitId),
     listInstalled: () => ipcRenderer.invoke('kits:listInstalled'),
+    setEnabled: (params: { kitId: string; enabled: boolean }) =>
+      ipcRenderer.invoke(KitIpcChannel.SetEnabled, params),
+    onChanged: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on(KitIpcChannel.Changed, handler);
+      return () => ipcRenderer.removeListener(KitIpcChannel.Changed, handler);
+    },
   },
   skin: {
     getActive: (): Promise<SkinGetActiveResponse> => ipcRenderer.invoke(SkinIpc.GetActive),
@@ -525,11 +561,48 @@ contextBridge.exposeInMainWorld('electron', {
     requestQuotaIncrease: (enterpriseId: number, requestType: EnterpriseQuotaRequestType) => (
       ipcRenderer.invoke(EnterpriseAccountIpcChannel.RequestQuotaIncrease, enterpriseId, requestType)
     ),
+    getPlatformModelCatalog: () => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.GetPlatformModelCatalog)
+    ),
+    getQuotaGovernanceSummary: () => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.GetQuotaGovernanceSummary)
+    ),
+    getQuotaGovernanceRequests: () => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.GetQuotaGovernanceRequests)
+    ),
+    submitQuotaGovernanceRequest: (input: QuotaGovernanceRequestInput) => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.SubmitQuotaGovernanceRequest, input)
+    ),
+    getUsageOverview: (days: number) => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.GetUsageOverview, days)
+    ),
+    getCustomMenuLoginUrl: (menuId: string) => (
+      ipcRenderer.invoke(EnterpriseAccountIpcChannel.GetCustomMenuLoginUrl, menuId)
+    ),
     onContextInvalidated: (callback: () => void) => {
       const handler = () => callback();
       ipcRenderer.on(EnterpriseAccountIpcChannel.ContextInvalidated, handler);
       return () => ipcRenderer.removeListener(EnterpriseAccountIpcChannel.ContextInvalidated, handler);
     },
+  },
+  projects: {
+    list: () => ipcRenderer.invoke(ProjectIpcChannel.List),
+    create: (input: Partial<ProjectInput>) => (
+      ipcRenderer.invoke(ProjectIpcChannel.Create, input)
+    ),
+    update: (id: string, input: Partial<ProjectInput>) => (
+      ipcRenderer.invoke(ProjectIpcChannel.Update, id, input)
+    ),
+    delete: (id: string) => ipcRenderer.invoke(ProjectIpcChannel.Delete, id),
+    listSessions: (projectId: string) => (
+      ipcRenderer.invoke(ProjectIpcChannel.ListSessions, projectId)
+    ),
+    findBySession: (sessionId: string) => (
+      ipcRenderer.invoke(ProjectIpcChannel.FindBySession, sessionId)
+    ),
+    setSessionPinned: (projectId: string, sessionId: string, pinned: boolean) => (
+      ipcRenderer.invoke(ProjectIpcChannel.SetSessionPinned, projectId, sessionId, pinned)
+    ),
   },
   api: {
     // 普通 API 请求（非流式）
@@ -622,6 +695,8 @@ contextBridge.exposeInMainWorld('electron', {
   generateSessionTitle: (request: GenerateSessionTitleRequest) =>
     ipcRenderer.invoke(CoworkIpcChannel.GenerateSessionTitle, request),
   getRecentCwds: (limit?: number) => ipcRenderer.invoke('get-recent-cwds', limit),
+  checkWorkingDirectory: (directory: string) =>
+    ipcRenderer.invoke(CoworkIpcChannel.CheckWorkingDirectory, directory),
   decisionModel: {
     getConfig: () => ipcRenderer.invoke(DecisionModelIpcChannel.GetConfig),
     saveConfig: (update: DecisionModelConfigUpdate) => ipcRenderer.invoke(DecisionModelIpcChannel.SaveConfig, update),
@@ -897,7 +972,14 @@ contextBridge.exposeInMainWorld('electron', {
       if (!result?.success) throw new Error(result?.error || 'Failed to load expert catalog');
       return result.catalog;
     },
-    upgradePreset: (agentId: string, revision: number) => ipcRenderer.invoke(AgentIpcChannel.UpgradePreset, agentId, revision),
+    upgradePreset: (agentId: string, revision: number, overwriteLocalModification?: boolean) => (
+      ipcRenderer.invoke(
+        AgentIpcChannel.UpgradePreset,
+        agentId,
+        revision,
+        overwriteLocalModification === true,
+      )
+    ),
     dismissPresetUpdate: (agentId: string, revision: number) => ipcRenderer.invoke(AgentIpcChannel.DismissPresetUpdate, agentId, revision),
     isExpertBusy: (agentId: string) => ipcRenderer.invoke(AgentIpcChannel.IsExpertBusy, agentId),
     addPreset: async (presetId: string, modelSelection?: AgentModelSelection) => {
@@ -915,6 +997,7 @@ contextBridge.exposeInMainWorld('electron', {
     // Session management
     startSession: (options: {
       submissionId?: string;
+      enterpriseSensitiveDataApproval?: import('../shared/enterpriseAccount/sensitiveDataPolicy').EnterpriseSensitiveDataApproval;
       pptCover?: PptCoverRequest;
       analytics?: UsageContext;
       prompt: string;
@@ -948,6 +1031,7 @@ contextBridge.exposeInMainWorld('electron', {
     continueSession: (options: {
       retryMessageId?: string;
       submissionId?: string;
+      enterpriseSensitiveDataApproval?: import('../shared/enterpriseAccount/sensitiveDataPolicy').EnterpriseSensitiveDataApproval;
       analytics?: UsageContext;
       sessionId: string;
       prompt: string;
@@ -1030,7 +1114,12 @@ contextBridge.exposeInMainWorld('electron', {
         return () => ipcRenderer.removeListener(CoworkSideChatIpcChannel.StreamPermissionResolved, handler);
       },
     },
-    submitSteer: (options: { sessionId: string; text: string; clientSteerId: string }) =>
+    submitSteer: (options: {
+      sessionId: string;
+      text: string;
+      clientSteerId: string;
+      enterpriseSensitiveDataApproval?: import('../shared/enterpriseAccount/sensitiveDataPolicy').EnterpriseSensitiveDataApproval;
+    }) =>
       ipcRenderer.invoke(CoworkIpcChannel.SubmitSteer, options),
     runGoalCommand: (options: { sessionId: string; command: string }) =>
       ipcRenderer.invoke(CoworkIpcChannel.GoalCommand, options),
@@ -1121,6 +1210,10 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke(CoworkIpcChannel.SubagentListByAgent, options),
     deleteSubagentSession: (options: { parentSessionId: string; runId: string }) =>
       ipcRenderer.invoke(CoworkIpcChannel.SubagentDelete, options),
+    listDshJobs: (parentSessionId: string) =>
+      ipcRenderer.invoke(CoworkIpcChannel.DshJobList, { parentSessionId }),
+    killDshJob: (parentSessionId: string, jobId: string) =>
+      ipcRenderer.invoke(CoworkIpcChannel.DshJobKill, { parentSessionId, jobId }),
 
     // Media task management
     cancelMediaTask: (taskId: string) =>
@@ -1135,6 +1228,7 @@ contextBridge.exposeInMainWorld('electron', {
     getConfig: () => ipcRenderer.invoke('cowork:config:get'),
     setConfig: (config: {
       workingDirectory?: string;
+      pinnedDirectories?: string[];
       executionMode?: 'auto' | 'local' | 'sandbox';
       agentEngine?: 'dsh';
       memoryEnabled?: boolean;
@@ -1652,19 +1746,8 @@ contextBridge.exposeInMainWorld('electron', {
   feedback: {
     submit: (input: FeedbackInput) => ipcRenderer.invoke(FeedbackIpc.Submit, input),
   },
-  subscriptionTrial: {
-    status: () => ipcRenderer.invoke(SubscriptionTrialIpc.Status),
-  },
   accountMenuMore: {
     get: () => ipcRenderer.invoke(AccountMenuMoreIpc.Get),
-  },
-  activity: {
-    getSlot: (input: ActivityHostGetSlotInput) =>
-      ipcRenderer.invoke(ActivityIpc.HostGetSlot, input),
-    getContext: (input: ActivityHostGetContextInput) =>
-      ipcRenderer.invoke(ActivityIpc.HostGetContext, input),
-    executeAction: (input: ActivityHostExecuteActionInput) =>
-      ipcRenderer.invoke(ActivityIpc.HostExecuteAction, input),
   },
   appUpdate: {
     getState: () => ipcRenderer.invoke(AppUpdateIpc.GetState),
@@ -1896,6 +1979,10 @@ contextBridge.exposeInMainWorld('electron', {
     login: (loginUrl?: string) => ipcRenderer.invoke(AuthIpcChannel.Login, { loginUrl }),
     cancelLogin: () => ipcRenderer.invoke(AuthIpcChannel.CancelLogin),
     exchange: (code: string) => ipcRenderer.invoke(AuthIpcChannel.Exchange, { code }),
+    changePassword: (currentPassword: string, newPassword: string) => ipcRenderer.invoke(
+      AuthIpcChannel.ChangePassword,
+      { currentPassword, newPassword },
+    ),
     getUser: () => ipcRenderer.invoke(AuthIpcChannel.GetUser),
     getCachedSnapshot: () => ipcRenderer.invoke(AuthIpcChannel.GetCachedSnapshot),
     getQuota: () => ipcRenderer.invoke(AuthIpcChannel.GetQuota),
@@ -1905,11 +1992,6 @@ contextBridge.exposeInMainWorld('electron', {
     getModels: () => ipcRenderer.invoke(AuthIpcChannel.GetModels),
     getPricingCatalog: () => ipcRenderer.invoke(AuthIpcChannel.GetPricingCatalog),
     getProfileSummary: () => ipcRenderer.invoke(AuthIpcChannel.GetProfileSummary),
-    claimCreditsFinalReward: (campaignCode: string) =>
-      ipcRenderer.invoke(AuthIpcChannel.ClaimCreditsFinalReward, { campaignCode }),
-    getActiveClientBanner: () => ipcRenderer.invoke(AuthIpcChannel.GetActiveClientBanner),
-    getActiveClientBanners: () => ipcRenderer.invoke(AuthIpcChannel.GetActiveClientBanners),
-    getClientBannerSnapshot: (placement?: string) => ipcRenderer.invoke(AuthIpcChannel.GetClientBannerSnapshot, placement),
     getPendingCallback: () => ipcRenderer.invoke(AuthIpcChannel.GetPendingCallback),
     onCallback: (callback: (data: { code: string }) => void) => {
       const handler = (_event: any, data: { code: string }) => callback(data);

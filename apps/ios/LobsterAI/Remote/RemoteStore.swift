@@ -1588,11 +1588,7 @@ final class RemoteStore: RemoteSessionReadStoring, RemoteDeviceSnapshotStoring, 
     }
 
     private static func defaultDatabaseURL() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base
-            .appendingPathComponent("LobsterAI", isDirectory: true)
-            .appendingPathComponent("Remote", isDirectory: true)
+        return AppStoragePaths.remoteDirectory()
             .appendingPathComponent("remote-v1.sqlite", isDirectory: false)
     }
 

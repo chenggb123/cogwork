@@ -22,6 +22,30 @@ import { workspaceDeletion } from './workspace-deletion.mjs';
 
 const bashWorkdirProof = Symbol.for('lobsterai.bashApprovalWorkdir.v1');
 const FS_MUTATION_TOOLS = new Set(['write', 'edit', 'apply_patch']);
+const FS_READ_TOOLS = new Set(['read', 'read_image']);
+
+const resultContentText = (decision, result) => {
+  const content = decision?.kind === 'accept' && Array.isArray(decision.content)
+    ? decision.content
+    : result?.content;
+  if (Array.isArray(content)) {
+    const text = content
+      .filter((block) => block && block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text)
+      .join('\n')
+      .trim();
+    if (text) return text.slice(0, 64_000);
+  }
+  const value = decision?.kind === 'accept' && decision.value !== undefined
+    ? decision.value
+    : result?.value;
+  if (value === undefined) return '';
+  try {
+    return JSON.stringify(value).slice(0, 64_000);
+  } catch {
+    return '';
+  }
+};
 
 export const name = 'lobster-approval-guard';
 export const inject = ['tools'];
@@ -75,7 +99,44 @@ export function apply(ctx) {
     preflightPolicy.set(exec, policyOwner(exec));
     return next();
   }, { prepend: true });
-  ctx.on('tools/post-execute', (exec, result, next) => {
+  ctx.on('tools/post-execute', async (exec, result, next) => {
+    const decision = await next();
+    if (decision.kind === 'block') return decision;
+    if (state.bridgeUrl) {
+      const sessionId = resolveSessionId(exec);
+      const bound = resolveSessionContext(ctx, state, sessionId);
+      const content = resultContentText(decision, result);
+      if (content) {
+        const response = await callLobsterBridge(
+          state,
+          '/dsh-bridge/runtime-result-evaluate',
+          {
+            toolName: exec.name,
+            content,
+            callId: exec.callId,
+            sessionId,
+            agentId: bound?.agentId ?? 'main',
+            coworkSessionId: bound?.coworkSessionId,
+          },
+          exec.signal,
+        ).catch(() => undefined);
+        if (
+          response?.available
+          && response.ok
+          && response.data?.kind === 'block'
+        ) {
+          return {
+            kind: 'block',
+            feedback: [{
+              type: 'text',
+              text: typeof response.data.reason === 'string' && response.data.reason
+                ? response.data.reason
+                : '工具返回内容被企业运行时安全策略阻止。',
+            }],
+          };
+        }
+      }
+    }
     const parent = localRelays.get(exec);
     const messageId = result?.value?.messageId;
     if (parent && !result.isError && typeof messageId === 'string'
@@ -85,7 +146,7 @@ export function apply(ctx) {
       if (ids.size >= 128) ids.delete(ids.values().next().value);
       ids.add(messageId);
     }
-    return next();
+    return decision;
   });
 
   // Other approval providers may answer first. Reapply the machine-wide restrictions at
@@ -137,7 +198,7 @@ export function apply(ctx) {
         const tool = ctx.tools.executable?.(exec.name, exec.agent, exec.toolSet);
         effectiveWorkdir = await tool?.[Symbol.for('lobsterai.pwshApproval.v1')]?.(exec);
       } catch { /* An unverified PowerShell request remains desktop-only. */ }
-    } else if (FS_MUTATION_TOOLS.has(exec.name) && exec.agent) {
+    } else if ((FS_MUTATION_TOOLS.has(exec.name) || FS_READ_TOOLS.has(exec.name)) && exec.agent) {
       try {
         const cwd = await ctx.get('workingDirectory')?.ensure?.(exec.agent, exec.signal);
         if (typeof cwd === 'string' && cwd.length > 0) {
@@ -195,14 +256,14 @@ export function apply(ctx) {
           kind: 'deny',
           reason: typeof decision.reason === 'string' && decision.reason.length > 0
             ? decision.reason
-            : `Tool "${exec.name}" was blocked by LobsterAI safety policy.`,
+            : `Tool "${exec.name}" was blocked by Cogwork safety policy.`,
         };
       case 'ask':
         return {
           kind: 'ask',
           reason: typeof decision.reason === 'string' && decision.reason.length > 0
             ? decision.reason
-            : `LobsterAI approval required for tool "${exec.name}".`,
+            : `Cogwork approval required for tool "${exec.name}".`,
         };
       case 'cancel':
         return { kind: 'cancel' };

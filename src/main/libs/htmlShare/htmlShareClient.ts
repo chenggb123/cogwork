@@ -336,6 +336,10 @@ function getShareRecordSourceType(record: Record<string, unknown>): string | und
   return getRecordString(record, 'sourceType') ?? getRecordString(getNestedRecord(record, 'source') ?? {}, 'type');
 }
 
+function getShareRecordShareId(record: Record<string, unknown>): string | undefined {
+  return getRecordString(record, 'shareId') ?? getRecordString(record, 'id');
+}
+
 function getShareRecordClientSourceKey(record: Record<string, unknown>): string | undefined {
   return (
     getRecordString(record, 'clientSourceKey') ??
@@ -573,6 +577,24 @@ export async function getHtmlShareBySource(
     success: true,
     share: fallbackShare,
   };
+}
+
+export async function getHtmlShareSourceTypeById(
+  serverBaseUrl: string,
+  fetchWithAuth: FetchWithAuth,
+  shareId: string,
+): Promise<(typeof HtmlShareSourceType)[keyof typeof HtmlShareSourceType] | null> {
+  const response = await fetchWithAuth(`${serverBaseUrl}/api/html-shares/my`);
+  const payload = (await response.json().catch((): null => null)) as HtmlShareListApiResponse | null;
+  if (!response.ok || payload?.code !== 0) return null;
+  const record = getHtmlShareListItems(payload.data)
+    .find(item => getShareRecordShareId(item) === shareId);
+  const sourceType = record ? getShareRecordSourceType(record) : undefined;
+  return Object.values(HtmlShareSourceType).includes(
+    sourceType as (typeof HtmlShareSourceType)[keyof typeof HtmlShareSourceType],
+  )
+    ? sourceType as (typeof HtmlShareSourceType)[keyof typeof HtmlShareSourceType]
+    : null;
 }
 
 export async function getGeneratedVideoShareSource(

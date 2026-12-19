@@ -1,10 +1,16 @@
 import {
+  ArrowDownTrayIcon,
+  ArrowsPointingInIcon,
   ArrowTurnDownRightIcon,
+  ChatBubbleLeftRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CpuChipIcon,
   ExclamationTriangleIcon,
   PauseCircleIcon,
   PlayCircleIcon,
+  PlusIcon,
+  ShieldCheckIcon,
 } from '@heroicons/react/24/outline';
 import { ArrowUpIcon } from '@heroicons/react/24/solid';
 import { AuthSubscriptionStatus } from '@shared/auth/constants';
@@ -30,6 +36,7 @@ import {
   createCoworkBtwRunId,
   parseCoworkBtwCommand,
 } from '../../../shared/cowork/btw';
+import { resolveEffectiveCoworkCollaborationMode } from '../../../shared/cowork/collaborationMode';
 import { COWORK_TEMP_SESSION_ID_PREFIX } from '../../../shared/cowork/constants';
 import {
   type CoworkGoal,
@@ -88,7 +95,6 @@ import {
   dshHostService,
   loadDshAgentPresetSettings,
 } from '../../services/dshHost';
-import { getPortalPricingUrl } from '../../services/endpoints';
 import { switchExpertInDraft } from '../../services/expertOnboarding';
 import { i18nService } from '../../services/i18n';
 import { imageEditUserPrompt } from '../../services/imageEditingPrompt';
@@ -104,6 +110,11 @@ import { getOnboardingErrorCode, reportOnboardingAction } from '../../services/o
 import { resolveLocalizedText, skillService } from '../../services/skill';
 import { getDraftAnalytics } from '../../services/usageAnalytics';
 import { useMediaPreferences } from '../../services/useMediaPreferences';
+import {
+  classifyWorkingDirectoryRisk,
+  WorkingDirectoryRiskLevel,
+  workingDirectoryRiskTitleKey,
+} from '../../services/workingDirectoryRisk';
 import { type AppDispatch, RootState, store } from '../../store';
 import { selectDraftPrompts } from '../../store/selectors/coworkSelectors';
 import {
@@ -148,6 +159,7 @@ import { getAgentDisplayName, usesManagedPresetAvatar } from '../../utils/agentD
 import { applyOptimisticGoalCommand } from '../../utils/goalCommand';
 import { getModelRefBillingSide, ModelBillingSide, toOpenClawModelRef } from '../../utils/openclawModelRef';
 import { getCompactFolderName } from '../../utils/path';
+import { emitToast } from '../../utils/toast';
 import { AccountConnectionNotice } from '../AccountConnectionNotice';
 import { getModelConnectionState } from '../accountConnectionState';
 import AgentAvatarIcon from '../agent/AgentAvatarIcon';
@@ -156,12 +168,13 @@ import { useImageEditSubmission } from '../artifacts/imageEditor/useImageEditSub
 import Modal from '../common/Modal';
 import { PromptFoldedTool, PromptSubmenuSide, resolvePromptSubmenuSide } from '../common/promptSubmenu';
 import AgentPickerPopover, { type AgentPickerOption } from '../experts/AgentPickerPopover';
+import FeedbackDialog from '../feedback/FeedbackDialog';
+import AgentPresetIcon from '../icons/AgentPresetIcon';
 import EditIcon from '../icons/EditIcon';
 import GoalIcon from '../icons/GoalIcon';
 import MagicIcon from '../icons/MagicIcon';
 import PaperClipIcon from '../icons/PaperClipIcon';
 import PlanModeIcon from '../icons/PlanModeIcon';
-import PromptAddIcon from '../icons/PromptAddIcon';
 import SidebarKitsIcon from '../icons/SidebarKitsIcon';
 import SkillIcon from '../icons/SkillIcon';
 import TaskPauseIcon from '../icons/TaskPauseIcon';
@@ -177,6 +190,8 @@ import ModelSelector, {
   ModelSelectorGroup,
 } from '../ModelSelector';
 import { SkillsPopover } from '../skills';
+import { ToastTone } from '../Toast';
+import { MODAL_OVERLAY_CRITICAL_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import Tooltip, { TooltipAlign, TooltipPosition } from '../ui/Tooltip';
 import {
   buildSessionModelSelectionPatch,
@@ -192,6 +207,7 @@ import AttachmentPermissionBanner from './AttachmentPermissionBanner';
 import BrowserAnnotationAttachmentBadge from './BrowserAnnotationAttachmentBadge';
 import ChatLoginExperienceModal from './ChatLoginExperienceModal';
 import { getClipboardAttachmentFiles, getCopiedMessageImageFiles } from './clipboardAttachments';
+import { parseCoworkPlanCommand } from './collaborationModeCommand';
 import { CoworkUiEvent } from './constants';
 import { ContextChipTone } from './ContextChip';
 import CoworkPageFileDropOverlay from './CoworkPageFileDropOverlay';
@@ -235,6 +251,14 @@ import {
   reportPromptSubmit,
 } from './promptAnalytics';
 import {
+  PROMPT_COMMAND_DEFINITIONS,
+  PromptCommandId,
+  PromptCommandSection,
+  type PromptSlashContext,
+  resolvePromptSlashContext,
+  scorePromptCommandQuery,
+} from './promptCommandMenu';
+import {
   collectPromptHistoryEntries,
   type PromptHistoryBrowse,
   PromptHistoryDirection,
@@ -244,7 +268,7 @@ import { buildSelectedKitContextPrompt } from './selectedKitContextPrompt';
 import { buildSelectedSkillRoutingPrompt } from './selectedSkillRoutingPrompt';
 import SelectedTextSnippetBadge from './SelectedTextSnippetBadge';
 import { matchesSendShortcut } from './sendShortcut';
-import { buildPlanModeSystemPrompt } from './skillSystemPrompt';
+import { buildAskModeSystemPrompt, buildPlanModeSystemPrompt } from './skillSystemPrompt';
 import { usePersistAgentModelSelection } from './usePersistAgentModelSelection';
 import { useCoworkVoiceInput } from './voiceInput/useCoworkVoiceInput';
 import { useVoiceInputShortcut } from './voiceInput/useVoiceInputShortcut';
@@ -372,8 +396,8 @@ const reportModelSelected = (
 // so that attachment state survives view switches (cowork ↔ skills, etc.)
 type CoworkAttachment = DraftAttachment;
 
-const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+const showToast = (message: string, tone: ToastTone = ToastTone.Warning): void => {
+  emitToast(message, tone);
 };
 
 const DEFAULT_FREE_ASR_LIMIT_SECONDS = 20 * 60;
@@ -406,6 +430,12 @@ const ContextLabelMaxLength = {
 const LARGE_TOOLBAR_COMPACT_WIDTH = 520;
 const LARGE_TOOLBAR_COMPACT_WITH_MEDIA_PILL_WIDTH = 600;
 type GoalInputMode = 'start' | 'set';
+const PromptCommandMenuTrigger = {
+  Button: 'button',
+  Slash: 'slash',
+} as const;
+type PromptCommandMenuTrigger =
+  typeof PromptCommandMenuTrigger[keyof typeof PromptCommandMenuTrigger];
 
 const truncateDisplayText = (value: string, maxLength: number): string => {
   const trimmed = value.trim();
@@ -455,6 +485,24 @@ const AgentContextAvatar: React.FC<{ agent: AgentPickerOption; className?: strin
   );
 };
 
+const PROMPT_COMMAND_ICONS: Record<
+  PromptCommandId,
+  React.ComponentType<{ className?: string }>
+> = {
+  [PromptCommandId.File]: PaperClipIcon,
+  [PromptCommandId.Goal]: GoalIcon,
+  [PromptCommandId.Plan]: PlanModeIcon,
+  [PromptCommandId.Feedback]: ChatBubbleLeftRightIcon,
+  [PromptCommandId.Skill]: SkillIcon,
+  [PromptCommandId.Kit]: SidebarKitsIcon,
+  [PromptCommandId.Media]: MagicIcon,
+  [PromptCommandId.AgentPreset]: AgentPresetIcon,
+  [PromptCommandId.Compact]: ArrowsPointingInIcon,
+  [PromptCommandId.Permission]: ShieldCheckIcon,
+  [PromptCommandId.Model]: CpuChipIcon,
+  [PromptCommandId.Export]: ArrowDownTrayIcon,
+};
+
 export interface CoworkPromptInputRef {
   /** 设置输入框值 */
   setValue: (value: string, inputSource?: 'template') => void;
@@ -496,6 +544,7 @@ interface CoworkPromptInputProps {
   submitDisabled?: boolean;
   size?: 'normal' | 'large' | 'compact';
   workingDirectory?: string;
+  workingDirectoryLabel?: string;
   onWorkingDirectoryChange?: (dir: string) => void;
   showFolderSelector?: boolean;
   showModelSelector?: boolean;
@@ -551,6 +600,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       submitDisabled = false,
       size = 'normal',
       workingDirectory = '',
+      workingDirectoryLabel,
       onWorkingDirectoryChange,
       showFolderSelector = false,
       showModelSelector = false,
@@ -651,10 +701,14 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     );
     const currentAgentId = useSelector((state: RootState) => state.agent.currentAgentId);
     const agents = useSelector((state: RootState) => state.agent.agents);
+    const configDefaultWorkingDirectory = useSelector(
+      (state: RootState) => state.cowork.config.workingDirectory,
+    );
     const coworkAgentEngine = useSelector((state: RootState) => state.cowork.config.agentEngine);
     const availableModels = useSelector((state: RootState) => state.model.availableModels);
     const serverModelLoadStatus = useSelector((state: RootState) => state.model.serverModelLoadStatus);
     const currentSession = useSelector((state: RootState) => state.cowork.currentSession);
+    const compactingSessionIds = useSelector((state: RootState) => state.cowork.compactingSessionIds);
     const auth = useSelector((state: RootState) => state.auth);
     const { isLoggedIn } = auth;
     const authQuota = useSelector((state: RootState) => state.auth.quota);
@@ -686,6 +740,19 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     const [mentionPickerPosition, setMentionPickerPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
     const [textareaScrollTop, setTextareaScrollTop] = useState(0);
     const [showAddMenu, setShowAddMenu] = useState(false);
+    const [addMenuTrigger, setAddMenuTrigger] = useState<PromptCommandMenuTrigger>(
+      PromptCommandMenuTrigger.Button,
+    );
+    const [promptCommandQuery, setPromptCommandQuery] = useState('');
+    const [promptCommandActiveIndex, setPromptCommandActiveIndex] = useState(0);
+    const [promptSlashContext, setPromptSlashContext] = useState<PromptSlashContext | null>(null);
+    const [promptCommandMenuPosition, setPromptCommandMenuPosition] = useState<{
+      left: number;
+      bottom: number;
+      width: number;
+      maxHeight: number;
+    } | null>(null);
+    const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
     const [showSkillsPopover, setShowSkillsPopover] = useState(false);
     // The expert, kit and media submenus; the skills submenu keeps its own flag.
     const [foldedTool, setFoldedTool] = useState<PromptFoldedTool | null>(null);
@@ -708,6 +775,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     draftKeyRef.current = draftKey;
     const addMenuButtonRef = useRef<HTMLButtonElement>(null);
     const addMenuRef = useRef<HTMLDivElement>(null);
+    const promptCommandViewportRef = useRef<HTMLDivElement>(null);
     const goalEditTextareaRef = useRef<HTMLTextAreaElement>(null);
     const skillMenuItemRef = useRef<HTMLButtonElement>(null);
     const folderButtonRef = useRef<HTMLButtonElement>(null);
@@ -805,6 +873,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     (state: RootState) => state.cowork.planConfirmations[draftKey]
   );
   const isPlanMode = draftCollaborationMode === CoworkCollaborationMode.Plan;
+  const isAskMode = draftCollaborationMode === CoworkCollaborationMode.Ask;
   const currentAgent = agents.find((agent) => agent.id === currentAgentId);
   const currentAgentSelectedModel = useAgentSelectedModel(
     currentAgentId, currentAgent?.model ?? '',
@@ -1313,6 +1382,10 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     if (!showAddMenu) {
       setShowSkillsPopover(false);
       setFoldedTool(null);
+      setAddMenuTrigger(PromptCommandMenuTrigger.Button);
+      setPromptCommandQuery('');
+      setPromptCommandActiveIndex(0);
+      setPromptSlashContext(null);
       if (skillSubmenuCloseTimerRef.current) {
         clearTimeout(skillSubmenuCloseTimerRef.current);
         skillSubmenuCloseTimerRef.current = null;
@@ -1323,10 +1396,12 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
   // Submenus open on the side of the add menu with room for them: in a narrow
   // card beside the screen edge, that is toward the middle of the screen.
   useLayoutEffect(() => {
-    if (!showAddMenu) return;
-    const rect = addMenuRef.current?.getBoundingClientRect();
-    if (rect) setSubmenuSide(resolvePromptSubmenuSide(rect, window.innerWidth));
-  }, [showAddMenu]);
+    if (!showAddMenu || !promptCommandMenuPosition) return;
+    setSubmenuSide(resolvePromptSubmenuSide({
+      left: promptCommandMenuPosition.left,
+      right: promptCommandMenuPosition.left + promptCommandMenuPosition.width,
+    }, window.innerWidth));
+  }, [promptCommandMenuPosition, showAddMenu]);
 
   useEffect(() => {
     modelPatchRequestIdRef.current += 1;
@@ -1399,6 +1474,46 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     segment => segment.kind === MediaMentionSegmentKind.Mention
   );
 
+  useLayoutEffect(() => {
+    if (!showAddMenu || typeof window === 'undefined') {
+      setPromptCommandMenuPosition(null);
+      return undefined;
+    }
+    const updatePosition = () => {
+      const anchor = promptRootRef.current?.querySelector<HTMLElement>(
+        '[data-onboarding-target="home-prompt"]',
+      ) ?? promptRootRef.current;
+      const rect = anchor?.getBoundingClientRect();
+      if (!rect) return;
+      const viewportPadding = 12;
+      const width = Math.max(280, Math.min(rect.width, window.innerWidth - viewportPadding * 2));
+      const left = Math.max(
+        viewportPadding,
+        Math.min(rect.left, window.innerWidth - width - viewportPadding),
+      );
+      setPromptCommandMenuPosition({
+        left,
+        bottom: Math.max(viewportPadding, window.innerHeight - rect.top + 8),
+        width,
+        maxHeight: Math.max(180, Math.min(400, rect.top - 76)),
+      });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [activeTextareaValue, showAddMenu]);
+
+  useEffect(() => {
+    if (!showAddMenu) return;
+    document
+      .querySelector<HTMLElement>('[data-prompt-command-option][data-active="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [promptCommandActiveIndex, promptCommandQuery, showAddMenu]);
+
   const handleMentionSelect = useCallback((item: MediaLabel) => {
     const textarea = textareaRef.current;
     if (!textarea) return;
@@ -1428,6 +1543,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     if (steerInputActive) {
       setSteerValue(newValue);
       setMentionPickerOpen(false);
+      setShowAddMenu(false);
       return;
     }
     setValue(newValue);
@@ -1442,12 +1558,15 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       });
     }
 
-    // Detect @ mention trigger
     const cursorPos = e.target.selectionStart;
+    const slashContext = resolvePromptSlashContext(newValue, cursorPos);
+
+    // Detect @ mention trigger
     const mentionTrigger = mediaLabels.length > 0
       ? resolveMediaMentionTrigger(newValue, cursorPos)
       : null;
     if (mentionTrigger) {
+      setShowAddMenu(false);
       setMentionPickerOpen(true);
       setMentionFilter(mentionTrigger.filter);
       setMentionCursorPos(mentionTrigger.cursorPos);
@@ -1456,7 +1575,19 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       return;
     }
     setMentionPickerOpen(false);
-  }, [mediaLabels, reportPromptControl, steerInputActive]);
+
+    if (slashContext) {
+      setShowAddMenu(true);
+      setAddMenuTrigger(PromptCommandMenuTrigger.Slash);
+      setPromptSlashContext(slashContext);
+      setPromptCommandQuery(slashContext.query);
+      setPromptCommandActiveIndex(0);
+      setShowSkillsPopover(false);
+      setFoldedTool(null);
+    } else if (showAddMenu) {
+      setShowAddMenu(false);
+    }
+  }, [mediaLabels, reportPromptControl, showAddMenu, steerInputActive]);
 
   const handleTextareaFocus = useCallback(() => {
     reportPromptControl('input_focus', {
@@ -1584,6 +1715,39 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     const { text: value, attachments, selectedTextSnippets, browserAnnotationBatches } = draft;
     if (retry && (retry.sessionId !== sessionId || retry.phase !== FollowUpPhase.Failed || isStreaming
       || goalInputActive || steerInputActive || isVoiceRecording)) return;
+    const planCommand = !goalInputActive && !steerInputActive && !isVoiceRecording && !remoteManaged
+      ? parseCoworkPlanCommand(value)
+      : { matched: false } as const;
+    if (planCommand.matched && !planCommand.message) {
+      if (disabled || voiceInputLocksEditing) return;
+      const nextMode = planCommand.active
+        ? CoworkCollaborationMode.Plan
+        : CoworkCollaborationMode.Default;
+      dispatch(setDraftCollaborationMode({ draftKey, mode: nextMode }));
+      if (nextMode !== CoworkCollaborationMode.Plan
+        && planConfirmation?.state === PlanConfirmationState.Awaiting) {
+        dispatch(setPlanConfirmationHandled({
+          sessionId: draftKey,
+          messageId: planConfirmation.messageId,
+        }));
+      }
+      setValue('');
+      dispatch(setDraftPrompt({ sessionId: draftKey, draft: '' }));
+      setShowAddMenu(false);
+      setShowSkillsPopover(false);
+      setPromptCommandQuery('');
+      setPromptSlashContext(null);
+      setPromptCommandActiveIndex(0);
+      reportPromptControl(
+        planCommand.active ? 'plan_mode_enabled' : 'plan_mode_disabled',
+        { entry: 'slash_command' },
+      );
+      return;
+    }
+    if (planCommand.matched && planCommand.message && isStreaming) {
+      showToast(i18nService.t('coworkSessionStillRunning'));
+      return;
+    }
     if (attachments.some(attachment => attachment.imageEdit) && !hasImageEditModel(queuedMediaSelection)) {
       showToast(i18nService.t('imageEditSelectModel'));
       return;
@@ -1858,6 +2022,9 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     }
 
     let submitValue = value;
+    if (planCommand.matched && planCommand.message) {
+      submitValue = planCommand.message;
+    }
     if (isVoiceRecording) {
       effectiveSubmitMethod = 'voice';
       const recognizedValue = await stopVoiceRecordingAndRecognize();
@@ -1919,14 +2086,20 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     setShowFolderRequiredWarning(false);
 
     const exitsPlanModeForImplementation = isPlanMode
+      && !planCommand.matched
       && isPlanImplementationApproval(trimmedValue);
     const awaitingPlanConfirmation = planConfirmation?.state === PlanConfirmationState.Awaiting
       ? planConfirmation
       : null;
-    const effectivePlanMode = isPlanMode && !goalInputActive && !exitsPlanModeForImplementation;
-    const effectiveCollaborationMode = effectivePlanMode
-      ? CoworkCollaborationMode.Plan
-      : CoworkCollaborationMode.Default;
+    const effectiveCollaborationMode = resolveEffectiveCoworkCollaborationMode({
+      requestedMode: planCommand.matched && planCommand.message
+        ? CoworkCollaborationMode.Plan
+        : draftCollaborationMode,
+      goalInputActive,
+      prompt: trimmedValue,
+    });
+    const effectivePlanMode = effectiveCollaborationMode === CoworkCollaborationMode.Plan;
+    const effectiveAskMode = effectiveCollaborationMode === CoworkCollaborationMode.Ask;
 
     const accessPrompt = resolveSubmitModelAccessPrompt();
     if (!effectiveModelIsAvailable && accessPrompt !== ModelAccessPromptKind.Login) {
@@ -1974,6 +2147,17 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       }
       setModelAccessPrompt(accessPrompt);
       return;
+    }
+
+    if (planCommand.matched && planCommand.message) {
+      dispatch(setDraftCollaborationMode({
+        draftKey,
+        mode: CoworkCollaborationMode.Plan,
+      }));
+      reportPromptControl('plan_mode_enabled', {
+        entry: 'slash_command',
+        mode: CoworkCollaborationMode.Plan,
+      });
     }
 
     if (goalInputActive && sessionId && onGoalCommand) {
@@ -2027,14 +2211,21 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     const pptOutline = shouldUsePptOutlinePrompt(allSkillIds, planningAgent?.skillIds ?? [], planningSession?.systemPrompt);
     const skillPrompt = effectivePlanMode
       ? (pptOutline ? buildPptOutlineSystemPrompt() : buildPlanModeSystemPrompt())
-      : [
-        kitPrompt,
-        buildSelectedSkillRoutingPrompt(activeSkills),
-      ].filter(Boolean).join('\n\n') || undefined;
+      : effectiveAskMode
+        ? buildAskModeSystemPrompt()
+        : [
+          kitPrompt,
+          buildSelectedSkillRoutingPrompt(activeSkills),
+        ].filter(Boolean).join('\n\n') || undefined;
     if (effectivePlanMode) {
       logPromptModelSelection(
         'debug',
         `submitting prompt in plan mode for draft ${draftKey}; selected skill routing suppressed`
+      );
+    } else if (effectiveAskMode) {
+      logPromptModelSelection(
+        'debug',
+        `submitting prompt in Ask mode for draft ${draftKey}; selected skill routing suppressed`,
       );
     } else if (exitsPlanModeForImplementation) {
       logPromptModelSelection(
@@ -2148,7 +2339,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       clearSubmittedDraft();
       resetGoalInput(false);
     }
-  }, [currentDraft, clearSubmittedDraft, onFollowUpBegin, steerInputActive, steerValue, isVoiceRecording, stopVoiceRecordingAndRecognize, goalInputActive, goalInputMode, resetGoalInput, isStreaming, canSteer, remoteManaged, disabled, submitDisabled, modelChangePending, onSubmit, onGoalCommand, onBtwCommand, currentSession, agents, currentAgentId, activeSkillIds, skills, activeKitIds, marketplaceKits, installedKits, showFolderSelector, workingDirectory, dispatch, draftKey, pendingSteers.length, resolveSubmitModelAccessPrompt, isLoggedIn, hasAccessibleUserModel, narrow, isPlanMode, planConfirmation, reportPromptControl, getPromptCapabilityAnalyticsParams, getPromptContextAnalyticsParams, getPromptInputSource, goal, sessionId, preparePromptPayload, modelSupportsImage, queuedMediaSelection, authOwnerAccountKey, authAccountGeneration, effectiveModelIsAvailable, modelSelectionRefreshPending, effectiveSelectedModel?.id, effectiveSelectedModel?.providerKey]);
+  }, [currentDraft, clearSubmittedDraft, onFollowUpBegin, steerInputActive, steerValue, isVoiceRecording, voiceInputLocksEditing, stopVoiceRecordingAndRecognize, goalInputActive, goalInputMode, resetGoalInput, isStreaming, canSteer, remoteManaged, disabled, submitDisabled, modelChangePending, onSubmit, onGoalCommand, onBtwCommand, currentSession, agents, currentAgentId, activeSkillIds, skills, activeKitIds, marketplaceKits, installedKits, showFolderSelector, workingDirectory, dispatch, draftKey, pendingSteers.length, resolveSubmitModelAccessPrompt, isLoggedIn, hasAccessibleUserModel, narrow, isPlanMode, draftCollaborationMode, planConfirmation, reportPromptControl, getPromptCapabilityAnalyticsParams, getPromptContextAnalyticsParams, getPromptInputSource, goal, sessionId, preparePromptPayload, modelSupportsImage, queuedMediaSelection, authOwnerAccountKey, authAccountGeneration, effectiveModelIsAvailable, modelSelectionRefreshPending, effectiveSelectedModel?.id, effectiveSelectedModel?.providerKey]);
   handleSubmitRef.current = handleSubmit;
   useImageEditSubmission({ sessionId, onSubmit, isStreaming, modelSupportsImage,
     blocked: disabled || submitDisabled || modelChangePending || remoteManaged || isVoiceRecording
@@ -2240,6 +2431,52 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
 
     if (inlineContextChips.handleKeyDown(event, isComposing)) return;
 
+    if (showAddMenu && !isComposing) {
+      const commandCount = promptCommandItems.length;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setShowAddMenu(false);
+        requestAnimationFrame(() => textareaRef.current?.focus());
+        return;
+      }
+      if (event.key === 'Tab' && event.shiftKey) {
+        event.preventDefault();
+        setShowAddMenu(false);
+        return;
+      }
+      if (
+        commandCount > 0
+        && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+        && !event.altKey && !event.metaKey && !event.ctrlKey
+      ) {
+        event.preventDefault();
+        setPromptCommandActiveIndex(current => (
+          event.key === 'ArrowDown'
+            ? (current + 1) % commandCount
+            : (current - 1 + commandCount) % commandCount
+        ));
+        return;
+      }
+      if (commandCount > 0 && (event.key === 'Enter' || event.key === 'Tab')) {
+        event.preventDefault();
+        const activeCommand = promptCommandItems[
+          Math.max(0, Math.min(promptCommandActiveIndex, commandCount - 1))
+        ];
+        if (activeCommand) {
+          void selectPromptCommand(activeCommand.definition.id);
+        }
+        return;
+      }
+      if (
+        addMenuTrigger === PromptCommandMenuTrigger.Slash
+        && (event.key === 'Enter' || event.key === 'Tab')
+      ) {
+        event.preventDefault();
+        return;
+      }
+    }
+
     if (event.key === 'Backspace' && !isComposing) {
       const textarea = event.currentTarget;
       const cursorPos = textarea.selectionStart;
@@ -2303,9 +2540,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     const followUpCanQueueWhileStreaming = !!sessionId && !remoteManaged;
     if (isSendCombo && isStreaming && !goalCommandCanRunWhileStreaming && !followUpCanQueueWhileStreaming) {
       event.preventDefault();
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkSessionStillRunning'),
-      }));
+      showToast(i18nService.t('coworkSessionStillRunning'));
     } else if (isSendCombo && !disabled) {
       event.preventDefault();
       if (!modelChangePending) void handleSubmit('keyboard');
@@ -2367,14 +2602,14 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
   ]);
 
   const containerClass = isCompact
-    ? 'relative rounded-2xl border border-border bg-surface shadow-subtle'
+    ? 'lobster-composer relative rounded-[14px] border border-border bg-surface shadow-subtle'
     : isLarge
     ? useHomeContextLayout
       ? narrow
-        ? 'relative rounded-2xl'
-        : 'relative rounded-[24px] border border-border/90 bg-surface-raised shadow-composer'
-      : 'relative rounded-3xl border border-border bg-surface shadow-composer'
-    : 'relative flex items-end gap-2 p-3 rounded-xl border border-border bg-surface';
+        ? 'lobster-composer relative rounded-[18px]'
+        : 'lobster-composer lobster-composer--split relative rounded-[18px] border border-border bg-surface-raised shadow-composer'
+      : 'lobster-composer relative rounded-[18px] border border-border bg-surface shadow-composer'
+    : 'lobster-composer relative flex items-end gap-2 rounded-[14px] border border-border bg-surface p-3';
 
   const textareaClass = isCompact
     ? `w-full resize-none bg-transparent px-4 pb-1.5 text-sm leading-[var(--lobster-leading-sm)] text-foreground placeholder:dark:text-foregroundSecondary/60 placeholder:text-secondary/80 focus:outline-none min-h-[${minHeight}px] max-h-[${maxHeight}px] pt-2`
@@ -2385,6 +2620,63 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         : 'pt-2.5 text-[length:var(--lobster-text-promptLarge)] leading-[var(--lobster-leading-promptLarge)]'
     }`
     : 'flex-1 resize-none bg-transparent text-foreground placeholder:placeholder:text-secondary focus:outline-none text-sm leading-relaxed min-h-[24px] max-h-[200px]';
+
+  const [workingDirectoryCheck, setWorkingDirectoryCheck] = useState<
+    Awaited<ReturnType<typeof coworkService.checkWorkingDirectory>>
+  >(null);
+
+  useEffect(() => {
+    const directory = workingDirectory.trim();
+    if (!directory) {
+      setWorkingDirectoryCheck(null);
+      return undefined;
+    }
+    let active = true;
+    void coworkService.checkWorkingDirectory(directory).then((result) => {
+      if (active) setWorkingDirectoryCheck(result);
+    }).catch((error) => {
+      console.error('Failed to check the selected working directory:', error);
+      if (active) setWorkingDirectoryCheck(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [workingDirectory]);
+
+  const workingDirectoryRisk = classifyWorkingDirectoryRisk(
+    workingDirectory,
+    window.electron.platform,
+  );
+  const workingDirectoryRiskKey = workingDirectoryRisk.level === WorkingDirectoryRiskLevel.Normal
+    ? null
+    : workingDirectoryRiskTitleKey(workingDirectoryRisk.code);
+  const workingDirectoryRiskTitle = workingDirectoryRiskKey
+    ? i18nService.t(workingDirectoryRiskKey)
+    : '';
+  const workingDirectoryAvailabilityMessage = workingDirectoryCheck && !workingDirectoryCheck.ok
+    ? i18nService.t(
+      workingDirectoryCheck.issue === 'not_directory'
+        ? 'workingDirectoryCheckNotDirectory'
+        : workingDirectoryCheck.issue === 'unreadable'
+          ? 'workingDirectoryCheckUnreadable'
+          : workingDirectoryCheck.issue === 'drive_root'
+            ? 'workingDirectoryRiskBlockedDetail'
+            : 'workingDirectoryCheckMissing',
+    )
+    : '';
+  const workingDirectoryStatusTitle = workingDirectoryAvailabilityMessage
+    ? `${i18nService.t('workingDirectoryUnavailableTitle')}: ${workingDirectoryAvailabilityMessage}`
+    : workingDirectoryRiskTitle;
+  const workingDirectoryRiskIconClass = (
+    workingDirectoryRisk.level === WorkingDirectoryRiskLevel.Blocked
+      ? 'text-danger'
+      : workingDirectoryRisk.level === WorkingDirectoryRiskLevel.Warning
+        ? 'text-warning'
+        : 'text-secondary'
+  );
+  const workingDirectoryIndicatorClass = workingDirectoryAvailabilityMessage
+    ? 'text-danger'
+    : workingDirectoryRiskIconClass;
 
   const truncatePath = (path: string, maxLength: number = ContextLabelMaxLength.DefaultFolder): string => {
     if (!path) return i18nService.t('noFolderSelected');
@@ -2580,7 +2872,17 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       activeKitCount: activeKitIds.length,
     });
     setShowSkillsPopover(false);
-    setShowAddMenu(prev => !prev);
+    setFoldedTool(null);
+    if (showAddMenu) {
+      setShowAddMenu(false);
+      return;
+    }
+    setAddMenuTrigger(PromptCommandMenuTrigger.Button);
+    setPromptSlashContext(null);
+    setPromptCommandQuery('');
+    setPromptCommandActiveIndex(0);
+    setShowAddMenu(true);
+    requestAnimationFrame(() => textareaRef.current?.focus());
   }, [activeKitIds.length, activeSkillIds.length, reportPromptControl, showAddMenu]);
 
   const handleOpenSkillsPopover = useCallback(() => {
@@ -2709,23 +3011,33 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     voiceInputLocksEditing,
   ]);
 
-  const handleTogglePlanMode = useCallback(() => {
-    const nextMode = isPlanMode ? CoworkCollaborationMode.Default : CoworkCollaborationMode.Plan;
+  const handleSelectCollaborationMode = useCallback((nextMode: CoworkCollaborationMode) => {
     handleCloseSkillsPopover();
     setShowAddMenu(false);
-    logPromptModelSelection('debug', `plan mode ${nextMode === CoworkCollaborationMode.Plan ? 'enabled' : 'disabled'} for draft ${draftKey}`);
-    reportPromptControl(nextMode === CoworkCollaborationMode.Plan ? 'plan_mode_enabled' : 'plan_mode_disabled', {
-      entry: LogReporterEntry.PromptToolsMenu,
-    });
-    if (nextMode === CoworkCollaborationMode.Plan && goalInputActive) {
-      logPromptModelSelection('debug', `goal input mode disabled because plan mode was enabled for draft ${draftKey}`);
+    if (nextMode === draftCollaborationMode) return;
+    logPromptModelSelection('debug', `work mode changed to ${nextMode} for draft ${draftKey}`);
+    reportPromptControl(
+      nextMode === CoworkCollaborationMode.Plan
+        ? 'plan_mode_enabled'
+        : nextMode === CoworkCollaborationMode.Ask
+          ? 'ask_mode_enabled'
+          : draftCollaborationMode === CoworkCollaborationMode.Plan
+            ? 'plan_mode_disabled'
+            : 'ask_mode_disabled',
+      {
+        entry: 'work_mode_selector',
+        mode: nextMode,
+      },
+    );
+    if (nextMode !== CoworkCollaborationMode.Default && goalInputActive) {
+      logPromptModelSelection('debug', `goal input mode disabled because ${nextMode} mode was enabled for draft ${draftKey}`);
       resetGoalInput(true);
     }
     dispatch(setDraftCollaborationMode({
       draftKey,
       mode: nextMode,
     }));
-    if (nextMode === CoworkCollaborationMode.Default && planConfirmation?.state === PlanConfirmationState.Awaiting) {
+    if (nextMode !== CoworkCollaborationMode.Plan && planConfirmation?.state === PlanConfirmationState.Awaiting) {
       dispatch(setPlanConfirmationHandled({
         sessionId: draftKey,
         messageId: planConfirmation.messageId,
@@ -2737,18 +3049,22 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         entry: LogReporterEntry.PromptToolsMenu,
       });
     }
-  }, [dispatch, draftKey, goalInputActive, handleCloseSkillsPopover, isPlanMode, planConfirmation?.messageId, planConfirmation?.state, reportPromptControl, resetGoalInput]);
+  }, [dispatch, draftCollaborationMode, draftKey, goalInputActive, handleCloseSkillsPopover, planConfirmation?.messageId, planConfirmation?.state, reportPromptControl, resetGoalInput]);
 
-  const handleEnableGoalInput = useCallback((mode: GoalInputMode = 'start', initialValue?: string) => {
+  const handleEnableGoalInput = useCallback((
+    mode: GoalInputMode = 'start',
+    initialValue?: string,
+    returnDraft?: string,
+  ) => {
     if (disabled || voiceInputLocksEditing || !onGoalCommand) return;
     handleCloseSkillsPopover();
     setShowAddMenu(false);
-    goalInputReturnDraftRef.current = value;
+    goalInputReturnDraftRef.current = returnDraft ?? value;
     goalInputBaselineRef.current = mode === 'set' && initialValue !== undefined
       ? initialValue.trim()
       : null;
-    if (isPlanMode) {
-      logPromptModelSelection('debug', `plan mode disabled because goal input mode was enabled for draft ${draftKey}`);
+    if (draftCollaborationMode !== CoworkCollaborationMode.Default) {
+      logPromptModelSelection('debug', `${draftCollaborationMode} mode disabled because goal input mode was enabled for draft ${draftKey}`);
       dispatch(setDraftCollaborationMode({
         draftKey,
         mode: CoworkCollaborationMode.Default,
@@ -2759,7 +3075,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
           messageId: planConfirmation.messageId,
         }));
       }
-      reportPromptControl('plan_mode_disabled', {
+      reportPromptControl(draftCollaborationMode === CoworkCollaborationMode.Plan ? 'plan_mode_disabled' : 'ask_mode_disabled', {
         entry: 'goal_mode',
       });
     }
@@ -2781,7 +3097,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     draftKey,
     goal,
     handleCloseSkillsPopover,
-    isPlanMode,
+    draftCollaborationMode,
     onGoalCommand,
     planConfirmation?.messageId,
     planConfirmation?.state,
@@ -3060,7 +3376,10 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         await coworkService.selectSessionModelPreset(targetSessionId, selectedModel.presetId, nextThinkingLevel || undefined);
         void coworkService.refreshContextUsage(targetSessionId, { notifyCompaction: false });
       } catch (error) {
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: error instanceof Error ? error.message : i18nService.t('coworkModelSwitchFailed') }));
+        showToast(
+          error instanceof Error ? error.message : i18nService.t('coworkModelSwitchFailed'),
+          ToastTone.Error,
+        );
       } finally {
         setIsPatchingSessionModel(false);
       }
@@ -3102,9 +3421,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
           thinkingLevel: previousThinkingLevel,
         }));
         logPromptModelSelection('warn', `model switch for session ${targetSessionId} returned no session`);
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('coworkModelSwitchFailed'),
-        }));
+        showToast(i18nService.t('coworkModelSwitchFailed'), ToastTone.Error);
         return;
       }
 
@@ -3120,9 +3437,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         }));
         console.warn(`[CoworkPromptInput] model switch for session ${targetSessionId} failed:`, error);
         window.electron?.log?.fromRenderer?.('warn', 'CoworkPromptInput', `model switch for session ${targetSessionId} failed`);
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('coworkModelSwitchFailed'),
-        }));
+        showToast(i18nService.t('coworkModelSwitchFailed'), ToastTone.Error);
       }
     } finally {
       if (requestId === modelPatchRequestIdRef.current) {
@@ -3151,6 +3466,252 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       setPendingModelSwitch(null);
     }
   };
+
+  const isContextCompacting = Boolean(
+    sessionId && compactingSessionIds.includes(sessionId),
+  );
+  const promptCommandItems = useMemo(() => {
+    const localDisabled = disabled || voiceInputLocksEditing;
+    return PROMPT_COMMAND_DEFINITIONS.flatMap((definition) => {
+      let visible = !remoteManaged;
+      let itemDisabled = localDisabled;
+      let queryScore = 0;
+      switch (definition.id) {
+        case PromptCommandId.File:
+          itemDisabled = localDisabled || isAddingFile;
+          break;
+        case PromptCommandId.Goal:
+          itemDisabled = localDisabled || !onGoalCommand;
+          break;
+        case PromptCommandId.Plan:
+          itemDisabled = localDisabled;
+          break;
+        case PromptCommandId.Skill:
+        case PromptCommandId.Kit:
+        case PromptCommandId.Media:
+          itemDisabled = localDisabled;
+          break;
+        case PromptCommandId.AgentPreset:
+          visible = visible && !sessionId && dshAgentPresetSettings.enabled;
+          itemDisabled = localDisabled;
+          break;
+        case PromptCommandId.Compact:
+          visible = visible && Boolean(sessionId);
+          itemDisabled = localDisabled || isStreaming || isContextCompacting;
+          break;
+        case PromptCommandId.Permission:
+          itemDisabled = permissionDisabled
+            ?? ((disabled && !remoteManaged) || voiceInputLocksEditing);
+          break;
+        case PromptCommandId.Model:
+          visible = visible && showModelSelector;
+          itemDisabled = localDisabled || modelSelectorDisabled;
+          break;
+        case PromptCommandId.Export:
+          visible = visible && Boolean(sessionId);
+          break;
+        case PromptCommandId.Feedback:
+        default:
+          break;
+      }
+      if (
+        visible
+        && showAddMenu
+        && addMenuTrigger === PromptCommandMenuTrigger.Slash
+      ) {
+        queryScore = scorePromptCommandQuery(
+          definition,
+          promptCommandQuery,
+          i18nService.t(definition.labelKey),
+        );
+        visible = queryScore >= 0;
+      }
+      return visible ? [{ definition, disabled: itemDisabled, queryScore }] : [];
+    }).sort((left, right) => left.queryScore - right.queryScore);
+  }, [
+    addMenuTrigger,
+    dshAgentPresetSettings.enabled,
+    disabled,
+    isAddingFile,
+    isContextCompacting,
+    isStreaming,
+    modelSelectorDisabled,
+    onGoalCommand,
+    permissionDisabled,
+    promptCommandQuery,
+    remoteManaged,
+    sessionId,
+    showAddMenu,
+    showModelSelector,
+    voiceInputLocksEditing,
+  ]);
+
+  const closePromptCommandMenu = useCallback(() => {
+    setShowAddMenu(false);
+    setShowSkillsPopover(false);
+    setFoldedTool(null);
+    setPromptCommandQuery('');
+    setPromptSlashContext(null);
+    setPromptCommandActiveIndex(0);
+  }, []);
+
+  const removeActivePromptSlashToken = useCallback((): string | null => {
+    if (addMenuTrigger !== PromptCommandMenuTrigger.Slash || !promptSlashContext) {
+      return null;
+    }
+    const nextValue = value.slice(0, promptSlashContext.start) + value.slice(promptSlashContext.end);
+    setValue(nextValue);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(promptSlashContext.start, promptSlashContext.start);
+    });
+    return nextValue;
+  }, [addMenuTrigger, promptSlashContext, value]);
+
+  const preparePromptSubmenu = useCallback(() => {
+    setAddMenuTrigger(PromptCommandMenuTrigger.Button);
+    setPromptCommandQuery('');
+    setPromptSlashContext(null);
+    setPromptCommandActiveIndex(0);
+    setShowAddMenu(true);
+  }, []);
+
+  const openExistingToolbarControl = useCallback((selector: string) => {
+    closePromptCommandMenu();
+    requestAnimationFrame(() => {
+      const trigger = promptRootRef.current?.querySelector<HTMLButtonElement>(selector);
+      if (!trigger || trigger.disabled) return;
+      trigger.focus();
+      trigger.click();
+    });
+  }, [closePromptCommandMenu]);
+
+  const selectPromptCommand = useCallback(async (commandId: PromptCommandId) => {
+    const nextValue = removeActivePromptSlashToken();
+    switch (commandId) {
+      case PromptCommandId.File:
+        closePromptCommandMenu();
+        void handleAddFile();
+        return;
+      case PromptCommandId.Goal:
+        closePromptCommandMenu();
+        if (goal?.objective) {
+          handleOpenGoalEditModal(goal.objective);
+        } else {
+          handleEnableGoalInput('start', undefined, nextValue ?? value);
+        }
+        return;
+      case PromptCommandId.Plan:
+        closePromptCommandMenu();
+        handleSelectCollaborationMode(
+          addMenuTrigger === PromptCommandMenuTrigger.Slash
+            ? CoworkCollaborationMode.Plan
+            : isPlanMode
+              ? CoworkCollaborationMode.Default
+              : CoworkCollaborationMode.Plan,
+        );
+        return;
+      case PromptCommandId.Feedback:
+        closePromptCommandMenu();
+        setFeedbackDialogOpen(true);
+        return;
+      case PromptCommandId.Skill:
+        preparePromptSubmenu();
+        requestAnimationFrame(() => handleOpenSkillsPopover());
+        return;
+      case PromptCommandId.Kit:
+        preparePromptSubmenu();
+        requestAnimationFrame(() => handleFoldedToolChange(PromptFoldedTool.Kits, true));
+        return;
+      case PromptCommandId.AgentPreset:
+        preparePromptSubmenu();
+        requestAnimationFrame(() => handleFoldedToolChange(PromptFoldedTool.AgentPreset, true));
+        return;
+      case PromptCommandId.Media:
+        preparePromptSubmenu();
+        requestAnimationFrame(() => handleFoldedToolChange(PromptFoldedTool.Media, true));
+        return;
+      case PromptCommandId.Compact:
+        closePromptCommandMenu();
+        if (sessionId && !isStreaming && !isContextCompacting) {
+          await coworkService.compactContext(sessionId);
+        }
+        return;
+      case PromptCommandId.Permission:
+        openExistingToolbarControl('[data-cowork-permission-trigger="true"]');
+        return;
+      case PromptCommandId.Model:
+        openExistingToolbarControl('[data-cowork-model-trigger="true"]');
+        return;
+      case PromptCommandId.Export:
+        closePromptCommandMenu();
+        if (!sessionId) return;
+        try {
+          const result = await coworkService.exportSessionDiagnostics({ sessionId });
+          if (result.canceled) return;
+          if (result.success) {
+            showToast(i18nService.t('coworkExportDiagnosticsSuccess'), ToastTone.Success);
+          } else {
+            showToast(
+              result.error || i18nService.t('coworkExportDiagnosticsFailed'),
+              ToastTone.Error,
+            );
+          }
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : i18nService.t('coworkExportDiagnosticsFailed'),
+            ToastTone.Error,
+          );
+        }
+    }
+  }, [
+    addMenuTrigger,
+    closePromptCommandMenu,
+    goal?.objective,
+    handleAddFile,
+    handleEnableGoalInput,
+    handleFoldedToolChange,
+    handleOpenGoalEditModal,
+    handleOpenSkillsPopover,
+    handleSelectCollaborationMode,
+    isPlanMode,
+    isContextCompacting,
+    isStreaming,
+    openExistingToolbarControl,
+    preparePromptSubmenu,
+    removeActivePromptSlashToken,
+    sessionId,
+    value,
+  ]);
+
+  const promptCommandSections = useMemo(() => {
+    if (
+      addMenuTrigger === PromptCommandMenuTrigger.Slash
+      && promptCommandQuery.trim()
+    ) {
+      return promptCommandItems.length > 0
+        ? [{ id: 'matches', label: '', items: promptCommandItems }]
+        : [];
+    }
+    return [
+      {
+        id: PromptCommandSection.Add,
+        label: i18nService.t('promptCommandSectionAdd'),
+        items: promptCommandItems.filter(
+          item => item.definition.section === PromptCommandSection.Add,
+        ),
+      },
+      {
+        id: PromptCommandSection.Commands,
+        label: i18nService.t('promptCommandSectionCommands'),
+        items: promptCommandItems.filter(
+          item => item.definition.section === PromptCommandSection.Commands,
+        ),
+      },
+    ].filter(section => section.items.length > 0);
+  }, [addMenuTrigger, promptCommandItems, promptCommandQuery]);
 
   const largeModelSelector = showModelSelector ? (
     <div
@@ -3250,121 +3811,198 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       <button
         ref={addMenuButtonRef}
         type="button"
+        onMouseDown={(event) => event.preventDefault()}
         onClick={handleOpenAddMenu}
-        className={`flex h-[34px] w-[34px] items-center justify-center rounded-lg transition-colors ${
-          showAddMenu ? 'bg-surface-raised text-foreground' : 'text-secondary hover:bg-surface-raised hover:text-foreground'
+        className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+          showAddMenu ? 'bg-surface-overlay text-foreground' : 'bg-surface-raised text-foreground hover:bg-surface-overlay'
         }`}
-        title={i18nService.t('add')}
-        aria-label={i18nService.t('add')}
-        aria-haspopup="menu"
-        aria-expanded={showAddMenu || showSkillsPopover}
+        title={i18nService.t('promptCommandMenuLabel')}
+        aria-label={i18nService.t('promptCommandMenuLabel')}
+        aria-haspopup="listbox"
+        aria-expanded={showAddMenu}
       >
-        <PromptAddIcon className="h-5 w-5" />
+        <PlusIcon className="h-4 w-4" strokeWidth={1.8} />
       </button>
 
-      {/* A narrow prompt keeps the menu mounted: its media picker restores the saved models. */}
-      {(showAddMenu || narrow) && (
+      {showAddMenu && promptCommandMenuPosition && typeof document !== 'undefined' && createPortal(
         <div
           ref={addMenuRef}
-          hidden={!showAddMenu}
-          className="absolute bottom-full left-0 z-50 mb-2 w-48 origin-bottom-left animate-scale-in rounded-xl border border-border bg-surface py-1 shadow-popover"
-          role="menu"
+          data-prompt-command-menu="true"
+          className="fixed z-[90] rounded-2xl border border-border bg-surface p-1 shadow-popover animate-scale-in"
+          style={{
+            left: promptCommandMenuPosition.left,
+            bottom: promptCommandMenuPosition.bottom,
+            width: promptCommandMenuPosition.width,
+            transformOrigin: 'left bottom',
+          }}
           onMouseEnter={cancelCloseSkillsPopover}
           onMouseLeave={scheduleCloseSkillsPopover}
         >
-          <button
-            type="button"
-            onClick={handleAddFile}
-            onMouseEnter={handleCloseSkillsPopover}
-            onFocus={handleCloseSkillsPopover}
-            disabled={disabled || isAddingFile || voiceInputLocksEditing}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
-            role="menuitem"
+          <div
+            ref={promptCommandViewportRef}
+            className="max-h-[min(440px,calc(100vh-120px))] overflow-y-auto"
+            role="listbox"
+            aria-label={i18nService.t('promptCommandMenuLabel')}
           >
-            <PaperClipIcon className="h-5 w-5 shrink-0 text-secondary" />
-            <span className="min-w-0 truncate">{i18nService.t('coworkAddFile')}</span>
-          </button>
-          <div className="mx-3 my-1 h-px bg-border" role="separator" />
-          <KitsButton
-            onSelectKit={handleSelectKit}
-            onManageKits={handleManageKits}
-            menuItem={{ open: foldedTool === PromptFoldedTool.Kits, side: submenuSide, onOpenChange: handleKitsMenuItemChange }}
-          />
-          <button
-            ref={skillMenuItemRef}
-            type="button"
-            onClick={handleOpenSkillsPopover}
-            onMouseEnter={handleOpenSkillsPopover}
-            onFocus={handleOpenSkillsPopover}
-            className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground transition-colors ${
-              showSkillsPopover ? 'bg-surface-raised' : 'hover:bg-surface-raised'
-            }`}
-            role="menuitem"
-            aria-haspopup="menu"
-            aria-expanded={showSkillsPopover}
-          >
-            <SkillIcon className="h-5 w-5 shrink-0 text-secondary" />
-            <span className="min-w-0 flex-1 truncate">{i18nService.t('useSkill')}</span>
-            <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
-          </button>
-          <MediaModelPicker
-            draftKey={draftKey}
-            disabled={disabled || voiceInputLocksEditing}
-            menuItem={{ open: foldedTool === PromptFoldedTool.Media, side: submenuSide, onOpenChange: handleMediaMenuItemChange }}
-          />
-          {!sessionId && dshAgentPresetSettings.enabled && (
-            <DshAgentPresetMenuItem
-              value={dshAgentPreset}
-              presets={dshAgentPresets}
-              onSelect={handleSelectDshAgentPreset}
-              disabled={disabled || voiceInputLocksEditing}
-              menuItem={{
-                open: foldedTool === PromptFoldedTool.AgentPreset,
-                side: submenuSide,
-                onOpenChange: handleAgentPresetMenuItemChange,
-              }}
-            />
-          )}
-          <div className="mx-3 my-1 h-px bg-border" role="separator" />
-          <button
-            type="button"
-            onClick={() => {
-              if (goal?.objective) {
-                handleOpenGoalEditModal(goal.objective);
-              } else {
-                handleEnableGoalInput('start');
-              }
-            }}
-            onMouseEnter={handleCloseSkillsPopover}
-            onFocus={handleCloseSkillsPopover}
-            disabled={disabled || voiceInputLocksEditing || !onGoalCommand}
-            className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              goalInputActive ? 'bg-surface-raised text-foreground' : 'text-foreground hover:bg-surface-raised'
-            }`}
-            role="menuitem"
-          >
-            <GoalIcon className="h-5 w-5 shrink-0 text-secondary" />
-            <span className="shrink-0 text-foreground">{i18nService.t('coworkGoal')}</span>
-            {goal?.objective && (
-              <span className="min-w-0 flex-1 truncate text-secondary">
-                {goal.objective}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleTogglePlanMode}
-            onMouseEnter={handleCloseSkillsPopover}
-            onFocus={handleCloseSkillsPopover}
-            disabled={disabled || isStreaming || voiceInputLocksEditing}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
-            role="menuitemcheckbox"
-            aria-checked={isPlanMode}
-          >
-            <PlanModeIcon className="h-5 w-5 shrink-0 text-secondary" />
-            <span className="min-w-0 flex-1 truncate">{i18nService.t('coworkPlanMode')}</span>
-          </button>
+            {promptCommandItems.length === 0 ? (
+              <div className="px-2 py-3 text-center text-xs text-secondary" role="status">
+                {i18nService.t('promptCommandSearchEmpty')}
+              </div>
+            ) : promptCommandSections.map((section, sectionIndex) => (
+              <React.Fragment key={section.id}>
+                {section.label && (
+                  <div
+                    className={`px-2 pb-0.5 pt-1.5 text-[11px] font-medium leading-4 text-secondary ${
+                      sectionIndex > 0 ? 'mt-0.5' : ''
+                    }`}
+                    role="presentation"
+                  >
+                    {section.label}
+                  </div>
+                )}
+                {section.items.map(({ definition, disabled: itemDisabled }) => {
+                  const rowIndex = promptCommandItems.findIndex(
+                    item => item.definition.id === definition.id,
+                  );
+                  const active = rowIndex === promptCommandActiveIndex;
+                  const label = i18nService.t(definition.labelKey);
+                  const description = definition.descriptionKey
+                    ? i18nService.t(definition.descriptionKey)
+                    : undefined;
+                  const showAlias = label.toLowerCase() !== definition.name.toLowerCase();
+                  const RowIcon = PROMPT_COMMAND_ICONS[definition.id];
+                  const rowInteractionProps = {
+                    onMouseMove: () => {
+                      if (rowIndex >= 0) setPromptCommandActiveIndex(rowIndex);
+                    },
+                  };
 
+                  if (definition.id === PromptCommandId.Kit) {
+                    return (
+                      <KitsButton
+                        key={definition.id}
+                        label={label}
+                        alias={definition.name}
+                        description={description}
+                        active={active}
+                        onSelectKit={handleSelectKit}
+                        onManageKits={handleManageKits}
+                        menuItem={{
+                          open: foldedTool === PromptFoldedTool.Kits,
+                          side: submenuSide,
+                          onOpenChange: handleKitsMenuItemChange,
+                        }}
+                      />
+                    );
+                  }
+                  if (definition.id === PromptCommandId.Media) {
+                    return (
+                      <MediaModelPicker
+                        key={definition.id}
+                        draftKey={draftKey}
+                        disabled={itemDisabled}
+                        menuAlias={definition.name}
+                        menuDescription={description}
+                        menuActive={active}
+                        menuItem={{
+                          open: foldedTool === PromptFoldedTool.Media,
+                          side: submenuSide,
+                          onOpenChange: handleMediaMenuItemChange,
+                        }}
+                      />
+                    );
+                  }
+                  if (definition.id === PromptCommandId.AgentPreset) {
+                    return (
+                      <DshAgentPresetMenuItem
+                        key={definition.id}
+                        value={dshAgentPreset}
+                        presets={dshAgentPresets}
+                        alias={definition.name}
+                        description={description}
+                        active={active}
+                        onSelect={handleSelectDshAgentPreset}
+                        disabled={itemDisabled}
+                        menuItem={{
+                          open: foldedTool === PromptFoldedTool.AgentPreset,
+                          side: submenuSide,
+                          onOpenChange: handleAgentPresetMenuItemChange,
+                        }}
+                      />
+                    );
+                  }
+                  if (definition.id === PromptCommandId.Skill) {
+                    return (
+                      <button
+                        key={definition.id}
+                        ref={skillMenuItemRef}
+                        type="button"
+                        role="option"
+                        aria-selected={showSkillsPopover || active}
+                        data-prompt-command-option="true"
+                        data-active={active ? 'true' : undefined}
+                        onClick={handleOpenSkillsPopover}
+                        onMouseEnter={handleOpenSkillsPopover}
+                        onFocus={handleOpenSkillsPopover}
+                        onMouseMove={rowInteractionProps.onMouseMove}
+                        className={`flex min-h-[34px] w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] leading-5 text-foreground transition-colors ${
+                          showSkillsPopover || active ? 'bg-surface-raised' : 'hover:bg-surface-raised'
+                        }`}
+                        aria-haspopup="menu"
+                        aria-expanded={showSkillsPopover}
+                      >
+                        <RowIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                        <span className="min-w-0 max-w-[40%] shrink-0 truncate">{label}</span>
+                        {showAlias && (
+                          <span className="shrink-0 text-xs leading-[18px] text-secondary">
+                            {definition.name}
+                          </span>
+                        )}
+                        {description && (
+                          <span className="ml-auto min-w-0 max-w-[58%] flex-1 truncate text-right text-xs leading-[18px] text-secondary">
+                            {description}
+                          </span>
+                        )}
+                        <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={definition.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      data-prompt-command-option="true"
+                      data-active={active ? 'true' : undefined}
+                      disabled={itemDisabled}
+                      onMouseMove={rowInteractionProps.onMouseMove}
+                      onMouseEnter={handleCloseSkillsPopover}
+                      onFocus={handleCloseSkillsPopover}
+                      onClick={() => void selectPromptCommand(definition.id)}
+                      className={`flex min-h-[34px] w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] leading-5 text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                        active ? 'bg-surface-raised' : 'hover:bg-surface-raised'
+                      }`}
+                    >
+                      <RowIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                      <span className="min-w-0 max-w-[40%] shrink-0 truncate">{label}</span>
+                      {showAlias && (
+                        <span className="shrink-0 text-xs leading-[18px] text-secondary">
+                          {definition.name}
+                        </span>
+                      )}
+                      {description && (
+                        <span className="ml-auto min-w-0 max-w-[58%] flex-1 truncate text-right text-xs leading-[18px] text-secondary">
+                          {description}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+          </div>
           <SkillsPopover
             isOpen={showSkillsPopover}
             onClose={() => setShowSkillsPopover(false)}
@@ -3377,7 +4015,8 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
             onMouseEnter={cancelCloseSkillsPopover}
             onMouseLeave={scheduleCloseSkillsPopover}
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   ) : null;
@@ -3804,6 +4443,16 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       onRemove: () => handleDisablePlanMode(),
     });
   }
+  if (isAskMode) {
+    inlineContextChipItems.push({
+      id: 'mode:ask',
+      label: i18nService.t('coworkAskMode'),
+      icon: ChatBubbleLeftRightIcon,
+      removeLabel: i18nService.t('coworkClearAskMode'),
+      tone: ContextChipTone.Mode,
+      onRemove: () => handleSelectCollaborationMode(CoworkCollaborationMode.Default),
+    });
+  }
   activeSkillIds.forEach((skillId) => {
     if (skillId === exampleConnectorId) return;
     const skill = skills.find(item => item.id === skillId);
@@ -3909,6 +4558,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
         onScroll={handleTextareaScroll}
+        aria-label={i18nService.t('coworkPlaceholder')}
         placeholder={voiceRecordingUiState.shouldHideInputPlaceholder ? '' : textareaPlaceholderText}
         disabled={disabled || voiceInputLocksEditing}
         rows={rows}
@@ -3938,51 +4588,8 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       data-prompt-context-tray
       className={narrow
         ? 'flex min-w-0 items-center gap-0.5'
-        : 'flex h-[40px] items-center gap-1 px-3'}
+        : 'flex h-[44px] items-center gap-1 rounded-b-[17px] border-t border-border/70 px-3'}
     >
-      {showFolderSelector && !narrow && (
-        <div className="relative min-w-0 shrink">
-          <button
-            ref={folderButtonRef as React.RefObject<HTMLButtonElement>}
-            type="button"
-            onClick={() => {
-              reportPromptControl(showFolderMenu ? 'working_directory_selector_close' : 'working_directory_selector_open', {
-                source: 'home_context',
-              });
-              setShowFolderMenu(!showFolderMenu);
-            }}
-            className={`flex h-7 max-w-[260px] items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors ${
-              showFolderRequiredWarning
-                ? 'ring-1 ring-warning text-warning animate-shake'
-                : `text-secondary hover:bg-black/[0.05] hover:text-foreground dark:hover:bg-white/[0.08] ${
-                  showFolderMenu ? 'bg-black/[0.05] text-foreground dark:bg-white/[0.08]' : ''
-                }`
-            }`}
-            aria-label={`${i18nService.t('coworkWorkingDirectory')}: ${truncatePath(workingDirectory)}`}
-            aria-expanded={showFolderMenu}
-            title={workingDirectory || i18nService.t('noFolderSelected')}
-          >
-            <WorkingDirectoryIcon className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">
-              {truncatePath(workingDirectory, ContextLabelMaxLength.Folder)}
-            </span>
-            <ChevronDownIcon className="h-3.5 w-3.5 shrink-0" />
-          </button>
-          <FolderSelectorPopover
-            isOpen={showFolderMenu}
-            onClose={() => setShowFolderMenu(false)}
-            onSelectFolder={handleFolderSelect}
-            anchorRef={folderButtonRef as React.RefObject<HTMLElement>}
-            portal
-            placement="top"
-          />
-          {showFolderRequiredWarning && (
-            <div className="absolute bottom-full left-0 z-20 mb-1.5 whitespace-nowrap rounded-md bg-surface-raised px-2 py-1 text-xs text-warning shadow-subtle animate-fade-in-up">
-              {i18nService.t('coworkSelectFolderFirst')}
-            </div>
-          )}
-        </div>
-      )}
       <div className="relative min-w-0 shrink">
         <Tooltip
           content={`${i18nService.t('coworkCurrentAgent')}: ${currentAgentName}`}
@@ -4032,25 +4639,71 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
           onClose={() => setShowAgentMenu(false)}
         />
       </div>
+      {showFolderSelector && !narrow && (
+        <div className="relative min-w-0 shrink">
+          <button
+            ref={folderButtonRef as React.RefObject<HTMLButtonElement>}
+            type="button"
+            onClick={() => {
+              reportPromptControl(showFolderMenu ? 'working_directory_selector_close' : 'working_directory_selector_open', {
+                source: 'home_context',
+              });
+              setShowFolderMenu(!showFolderMenu);
+            }}
+            className={`flex h-7 max-w-[260px] items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors ${
+              workingDirectoryAvailabilityMessage
+                ? 'text-danger'
+                : showFolderRequiredWarning
+                ? 'ring-1 ring-warning text-warning animate-shake'
+                : `text-secondary hover:bg-black/[0.05] hover:text-foreground dark:hover:bg-white/[0.08] ${
+                  showFolderMenu ? 'bg-black/[0.05] text-foreground dark:bg-white/[0.08]' : ''
+                }`
+            }`}
+            aria-label={`${i18nService.t(workingDirectoryLabel ? 'sidebarGroups' : 'coworkWorkingDirectory')}: ${workingDirectoryLabel || truncatePath(workingDirectory)}${workingDirectoryStatusTitle ? ` · ${workingDirectoryStatusTitle}` : ''}`}
+            aria-expanded={showFolderMenu}
+            title={workingDirectory
+              ? `${workingDirectory}${workingDirectoryStatusTitle ? ` · ${workingDirectoryStatusTitle}` : ''}`
+              : i18nService.t('noFolderSelected')}
+          >
+            <WorkingDirectoryIcon className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 truncate">
+              {workingDirectoryLabel || truncatePath(workingDirectory, ContextLabelMaxLength.Folder)}
+            </span>
+            {(workingDirectoryRiskKey || workingDirectoryAvailabilityMessage) && (
+              <ExclamationTriangleIcon
+                className={`h-3.5 w-3.5 shrink-0 ${workingDirectoryIndicatorClass}`}
+                aria-hidden="true"
+              />
+            )}
+            <ChevronDownIcon className="h-3.5 w-3.5 shrink-0" />
+          </button>
+          <FolderSelectorPopover
+            isOpen={showFolderMenu}
+            onClose={() => setShowFolderMenu(false)}
+            onSelectFolder={handleFolderSelect}
+            anchorRef={folderButtonRef as React.RefObject<HTMLElement>}
+            portal
+            placement="top"
+            currentDirectory={workingDirectory}
+            defaultDirectory={configDefaultWorkingDirectory}
+            allowSetAsDefault={!showReadOnlyContext}
+          />
+          {showFolderRequiredWarning && (
+            <div className="absolute bottom-full left-0 z-20 mb-1.5 whitespace-nowrap rounded-md bg-surface-raised px-2 py-1 text-xs text-warning shadow-subtle animate-fade-in-up">
+              {i18nService.t('coworkSelectFolderFirst')}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   ) : null;
 
   const voiceQuotaLimitSeconds = asrQuota.limitSecondsToday
     ?? (isAsrSubscribed ? DEFAULT_SUBSCRIBED_ASR_LIMIT_SECONDS : DEFAULT_FREE_ASR_LIMIT_SECONDS);
   const voiceQuotaLimitText = formatVoiceInputQuotaLimit(voiceQuotaLimitSeconds);
-  const voiceSubscribedQuotaLimitText = formatVoiceInputQuotaLimit(DEFAULT_SUBSCRIBED_ASR_LIMIT_SECONDS);
   const voiceQuotaDescription = i18nService
-    .t(isAsrSubscribed ? 'voiceInputQuotaExhaustedSubscribedDesc' : 'voiceInputQuotaExhaustedFreeDesc')
-    .replace('{limit}', voiceQuotaLimitText)
-    .replace('{subscriptionLimit}', voiceSubscribedQuotaLimitText);
-  const handleVoiceQuotaPrimary = async () => {
-    if (isAsrSubscribed) {
-      setShowVoiceQuotaPrompt(false);
-      return;
-    }
-    setShowVoiceQuotaPrompt(false);
-    await window.electron.shell.openExternal(getPortalPricingUrl());
-  };
+    .t('voiceInputQuotaExhaustedSubscribedDesc')
+    .replace('{limit}', voiceQuotaLimitText);
   const normalizedGoalEditDraft = goalEditDraft.trim();
   const canSaveGoalEdit = Boolean(
     goal
@@ -4065,18 +4718,14 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       {goalEditModalOpen && (
         <Modal
           onClose={handleCloseGoalEditModal}
-          overlayClassName="fixed inset-0 z-[10050] flex items-center justify-center modal-backdrop px-4"
-          className="w-full max-w-xl rounded-2xl border border-border bg-surface p-6 shadow-modal"
+          onEscape={handleCloseGoalEditModal}
+          escapeDisabled={goalEditSaving}
+          ariaLabelledby="cowork-goal-edit-title"
+          overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+          className={`modal-content w-full max-w-xl p-6 ${MODAL_SURFACE_CLASS}`}
         >
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cowork-goal-edit-title"
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                handleCloseGoalEditModal();
-              }
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
                 void handleSubmitGoalEditModal();
@@ -4108,6 +4757,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
               value={goalEditDraft}
               onChange={(event) => setGoalEditDraft(event.target.value)}
               disabled={goalEditSaving}
+              aria-label={i18nService.t('coworkGoalEdit')}
               placeholder={i18nService.t('coworkGoalInputPlaceholder')}
               className="min-h-[220px] w-full resize-none rounded-xl border border-border bg-background px-4 py-3 text-sm leading-6 text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-70"
             />
@@ -4178,12 +4828,11 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         {isLarge ? (
           useHomeContextLayout ? (
             <>
-              {!narrow && homeContextSelectors}
               <div
                 data-onboarding-target="home-prompt"
                 className={narrow
-                  ? 'relative z-10 rounded-t-2xl'
-                  : 'relative z-10 -mx-px -mb-px rounded-[23px] border border-border bg-surface'}
+                  ? 'relative z-10 rounded-t-[17px]'
+                  : 'lobster-composer__input-card relative z-10 -mx-px -mt-px rounded-[17px] border border-border bg-surface'}
               >
               {largeAttachmentPreview}
               {selectedTextSnippetPreview}
@@ -4221,6 +4870,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                       sessionId={sessionId}
                       compact={narrow || isLargeToolbarCompact}
                       disabled={(permissionDisabled ?? (disabled && !remoteManaged)) || voiceInputLocksEditing}
+                      temporaryReadOnly={isAskMode}
                     />
                   )}
                   {voiceRecordingUiState.showLargeInputControls && (
@@ -4248,7 +4898,8 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                   {largeSendButton}
                 </div>
               </div>
-            </div>
+              </div>
+              {!narrow && homeContextSelectors}
             </>
           ) : (
             <>
@@ -4288,8 +4939,14 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                           ref={folderButtonRef as React.RefObject<HTMLButtonElement>}
                           type="button"
                           onClick={() => setShowFolderMenu(!showFolderMenu)}
+                          aria-label={`${i18nService.t('coworkWorkingDirectory')}: ${truncatePath(workingDirectory)}${workingDirectoryStatusTitle ? ` · ${workingDirectoryStatusTitle}` : ''}`}
+                          title={workingDirectory
+                            ? `${workingDirectory}${workingDirectoryStatusTitle ? ` · ${workingDirectoryStatusTitle}` : ''}`
+                            : i18nService.t('noFolderSelected')}
                           className={`flex min-w-0 items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-lg text-sm transition-colors ${
-                            showFolderRequiredWarning
+                            workingDirectoryAvailabilityMessage
+                              ? 'text-danger'
+                              : showFolderRequiredWarning
                               ? 'ring-1 ring-warning text-warning animate-shake'
                               : 'text-secondary hover:bg-surface-raised hover:text-foreground'
                           }`}
@@ -4298,6 +4955,12 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                           <span className="max-w-[150px] truncate text-xs">
                             {truncatePath(workingDirectory)}
                           </span>
+                          {(workingDirectoryRiskKey || workingDirectoryAvailabilityMessage) && (
+                            <ExclamationTriangleIcon
+                              className={`h-3.5 w-3.5 shrink-0 ${workingDirectoryIndicatorClass}`}
+                              aria-hidden="true"
+                            />
+                          )}
                           {workingDirectory && (
                             <span
                               role="button"
@@ -4318,6 +4981,9 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                         onClose={() => setShowFolderMenu(false)}
                         onSelectFolder={handleFolderSelect}
                         anchorRef={folderButtonRef as React.RefObject<HTMLElement>}
+                        currentDirectory={workingDirectory}
+                        defaultDirectory={configDefaultWorkingDirectory}
+                        allowSetAsDefault={!showReadOnlyContext}
                       />
                       {showFolderRequiredWarning && (
                         <div className="absolute left-0 top-full mt-1 px-2 py-1 rounded-md bg-surface-raised text-warning text-xs whitespace-nowrap animate-fade-in-up shadow-subtle z-10">
@@ -4332,6 +4998,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                       sessionId={sessionId}
                       compact={isCompact || isLargeToolbarCompact}
                       disabled={(permissionDisabled ?? (disabled && !remoteManaged)) || voiceInputLocksEditing}
+                      temporaryReadOnly={isAskMode}
                     />
                   )}
                   {voiceRecordingUiState.showLargeInputControls && (
@@ -4433,6 +5100,9 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         )}
       </div>
       {readOnlyContextRow}
+      {feedbackDialogOpen && (
+        <FeedbackDialog onClose={() => setFeedbackDialogOpen(false)} />
+      )}
       {showChatLoginExperiencePrompt && (
         <ChatLoginExperienceModal
           loginPending={chatLoginExperiencePending}
@@ -4462,15 +5132,15 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
           promptKind={ModelAccessPromptKind.Login}
           titleKey="voiceInputLoginTitle"
           descriptionKey="voiceInputLoginDesc"
-          showLearnMore={false}
           onClose={() => setShowVoiceLoginPrompt(false)}
         />
       )}
       {showVoiceQuotaPrompt && (
         <Modal
           onClose={() => setShowVoiceQuotaPrompt(false)}
-          overlayClassName="fixed inset-0 z-[10050] flex items-center justify-center modal-backdrop px-4"
-          className="modal-content w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-modal"
+          ariaLabel={i18nService.t('voiceInputQuotaExhaustedTitle')}
+          overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+          className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
         >
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -4492,10 +5162,10 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
           </div>
           <button
             type="button"
-            onClick={() => { void handleVoiceQuotaPrimary(); }}
+            onClick={() => setShowVoiceQuotaPrompt(false)}
             className="mt-5 w-full rounded-lg bg-action px-3 py-2.5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
           >
-            {i18nService.t(isAsrSubscribed ? 'voiceInputQuotaAcknowledge' : 'voiceInputUpgradeSubscription')}
+            {i18nService.t('voiceInputQuotaAcknowledge')}
           </button>
         </Modal>
       )}

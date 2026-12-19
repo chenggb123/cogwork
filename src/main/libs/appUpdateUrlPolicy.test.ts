@@ -12,12 +12,16 @@ describe('Windows installer URL policy', () => {
   test.each([
     'https://downloads.example.com/releases/LobsterAI.EXE?channel=prod',
     'https://replacement-cdn.example.net/releases/LobsterAI.exe',
-  ])('accepts a transport-safe HTTPS exe URL without pinning its origin: %s', url => {
+    'http://127.0.0.1:7801/downloads/desktop/Cogwork-Setup.exe',
+    'http://localhost:7801/downloads/desktop/Cogwork-Setup.exe',
+    'http://[::1]:7801/downloads/desktop/Cogwork-Setup.exe',
+  ])('accepts a transport-safe public HTTPS or loopback HTTP exe URL: %s', url => {
     expect(validateWindowsInstallerUrl(url)).toMatchObject({ trusted: true });
   });
 
   test.each([
     ['http://downloads.example.com/setup.exe', WindowsInstallerUrlPolicyFailure.InsecureProtocol],
+    ['http://192.168.1.20:7801/setup.exe', WindowsInstallerUrlPolicyFailure.InsecureProtocol],
     [
       'https://user:secret@downloads.example.com/setup.exe',
       WindowsInstallerUrlPolicyFailure.CredentialsPresent,
@@ -44,7 +48,11 @@ describe('Windows installer URL policy', () => {
   test('validates dynamic receipt origins without treating them as an allowlist', () => {
     expect(isSecureWindowsInstallerOrigin('https://downloads.example.com')).toBe(true);
     expect(isSecureWindowsInstallerOrigin('https://replacement-cdn.example.net')).toBe(true);
+    expect(isSecureWindowsInstallerOrigin('http://127.0.0.1:7801')).toBe(true);
+    expect(isSecureWindowsInstallerOrigin('http://localhost:7801')).toBe(true);
+    expect(isSecureWindowsInstallerOrigin('http://[::1]:7801')).toBe(true);
     expect(isSecureWindowsInstallerOrigin('http://downloads.example.com')).toBe(false);
+    expect(isSecureWindowsInstallerOrigin('http://192.168.1.20:7801')).toBe(false);
     expect(isSecureWindowsInstallerOrigin('https://downloads.example.com:8443')).toBe(false);
   });
 

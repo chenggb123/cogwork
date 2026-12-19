@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · DSH Workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+  <div class="window-shell">
+    <div class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+        </div>
+      </div>
+      <div class="titlebar-main">
+        <div class="window-buttons" aria-hidden="true">
+          <span class="window-button" data-icon="minimize"></span>
+          <span class="window-button" data-icon="maximize"></span>
+          <span class="window-button close" data-icon="close"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav class="primary-nav">
+          <div class="nav-item active">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+            <span>新会话</span>
+            <span class="nav-note">Ctrl K</span>
+          </div>
+
+          <div class="sidebar-section-head" style="margin-top: 13px;">
+            <span>最近会话</span>
+            <span data-icon="filter" class="icon-xs"></span>
+          </div>
+          <div class="session-list">
+            <div class="session-row active">
+              <span class="session-title">企业知识库接入方案</span>
+              <span class="session-time">2分钟</span>
+            </div>
+            <div class="session-row">
+              <span class="session-title">检查本周模型用量</span>
+              <span class="session-time">1小时</span>
+            </div>
+            <div class="session-row">
+              <span class="session-title">整理项目进展</span>
+              <span class="session-time">3小时</span>
+            </div>
+            <div class="session-row">
+              <span class="session-title">季度运维复盘</span>
+              <span class="session-time">昨天</span>
+            </div>
+            <div class="session-row">
+              <span class="session-title">准备客户交付清单</span>
+              <span class="session-time">昨天</span>
+            </div>
+          </div>
+
+          <div class="sidebar-divider"></div>
+
+          <div class="nav-item">
+            <span data-icon="clock"></span>
+            <span>自动化</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="layers"></span>
+            <span>技能与连接器</span>
+            <span class="nav-note">4</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="sparkle"></span>
+            <span>智能体</span>
+            <span class="nav-note">2</span>
+          </div>
+        </nav>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="sidebar-footer">
+          <div class="utility-row">
+            <span class="utility-label">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span>工作区 · cogwork/default</span>
+            </span>
+            <span class="utility-actions">
+              <span class="icon-button" data-icon="settings"></span>
+            </span>
+          </div>
+          <div class="profile-card">
+            <span class="avatar">超</span>
+            <span class="profile-copy">
+              <span class="profile-name">超级管理员</span>
+              <span class="profile-dept">研发中心</span>
+            </span>
+            <span data-icon="chevronDown" class="icon-xs" style="color:#8a9199;"></span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <div class="dsh-header">
+          <div class="breadcrumbs">
+            <span>主 Agent</span>
+            <span data-icon="chevronRight" class="icon-xs"></span>
+            <strong>企业知识库接入方案</strong>
+          </div>
+          <div class="header-actions">
+            <span class="icon-button" data-icon="share"></span>
+            <span class="icon-button" data-icon="more"></span>
+            <span class="header-divider"></span>
+            <span class="icon-button" data-icon="panel"></span>
+          </div>
+        </div>
+
+        <div class="conversation-layout">
+          <section class="conversation-column">
+            <div class="conversation-scroll">
+              <div class="conversation-inner">
+                <div class="conversation-date">今天 16:42</div>
+
+                <div class="user-row">
+                  <div class="user-bubble">帮我把企业的知识库接入桌面端，并同步给团队使用。</div>
+                </div>
+
+                <div class="assistant-row">
+                  <span class="assistant-mark" aria-hidden="true"></span>
+                  <div class="assistant-content">
+                    <p>已完成企业知识库的接入配置，并验证了桌面端、管理后台与连接器的同步链路。</p>
+
+                    <ul class="result-list">
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>同步 <strong>12 个连接器</strong>、<strong>4 个技能</strong>与 <strong>2 个智能体</strong></span>
+                      </li>
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>企业模型、工作区权限与可见范围已生效</span>
+                      </li>
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>团队登录后只显示已授权且个人确认启用的资源</span>
+                      </li>
+                    </ul>
+
+                    <p>
+                      本次任务已应用
+                      <span class="skill-chip"><span class="skill-dot"></span>知识库同步 · 技能包</span>
+                      ，后续新增资料会自动进入索引队列。
+                    </p>
+
+                    <div class="change-card">
+                      <div class="change-head">
+                        <span class="change-icon" data-icon="fileText"></span>
+                        <span>已更新 2 个工作区配置</span>
+                        <span class="change-count">+24</span>
+                        <span class="change-actions">
+                          <span>撤销</span>
+                          <span class="change-button">查看变更</span>
+                        </span>
+                      </div>
+                      <div class="change-body">
+                        <div class="change-line"><span class="diff-add">+</span><span>knowledge.connector = "enterprise-kb"</span></div>
+                        <div class="change-line"><span class="diff-add">+</span><span>sync.scope = "organization"</span></div>
+                        <div class="change-line"><span class="diff-remove">−</span><span>knowledge.connector = "local-demo"</span></div>
+                      </div>
+                    </div>
+
+                    <p class="assistant-followup">需要我继续把知识库权限同步到“研发中心”吗？</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-wrap">
+              <div class="composer">
+                <div class="composer-context">
+                  <span class="context-tool">
+                    <span data-icon="folder" class="icon-sm"></span>
+                    <span>cogwork/default</span>
+                    <span data-icon="chevronDown" class="icon-xs"></span>
+                  </span>
+                  <span class="context-tool">
+                    <span data-icon="message" class="icon-sm"></span>
+                    <span>主 Agent</span>
+                    <span data-icon="chevronDown" class="icon-xs"></span>
+                  </span>
+                </div>
+                <div class="composer-placeholder">继续输入，或描述下一步任务…</div>
+                <div class="composer-toolbar">
+                  <span class="composer-tool"><span data-icon="plus" class="icon-sm"></span></span>
+                  <span class="composer-tool"><span data-icon="shield" class="icon-sm"></span><span>工作区内修改</span><span data-icon="chevronDown" class="icon-xs"></span></span>
+                  <span class="composer-tool skill-tool"><span class="skill-dot"></span><span>知识库同步</span></span>
+                  <span class="composer-spacer"></span>
+                  <span class="composer-tool"><span data-icon="sparkle" class="icon-sm" style="color:#176cae;"></span><span>DeepSeek V4.1 Flash</span><span class="pill" style="height:18px;padding:0 5px;font-size:8.5px;">高</span><span data-icon="chevronDown" class="icon-xs"></span></span>
+                  <span class="composer-tool"><span data-icon="mic" class="icon-sm"></span></span>
+                  <span class="send-button"><span data-icon="arrowUp"></span></span>
+                </div>
+              </div>
+              <div class="composer-hint">内容由 AI 生成，请核实重要信息</div>
+            </div>
+          </section>
+
+          <aside class="dsh-rightbar">
+            <div class="rightbar-head">
+              <span>后台任务与子智能体</span>
+              <span class="icon-button" data-icon="plus"></span>
+            </div>
+
+            <div class="rightbar-section">
+              <div class="rightbar-label"><span>后台任务</span><span>2 运行中</span></div>
+
+              <div class="task-card">
+                <div class="task-card-head">
+                  <div class="task-card-title">同步飞书知识库</div>
+                  <span class="pill pill-accent">运行中</span>
+                </div>
+                <div class="task-card-desc">正在拉取最近 30 天更新的知识文档。</div>
+                <div class="task-progress"><span></span></div>
+                <div class="task-card-meta"><span class="dot" style="color:var(--accent);"></span><span>已同步 64% · 刚刚</span></div>
+              </div>
+
+              <div class="task-card">
+                <div class="task-card-head">
+                  <div class="task-card-title">索引企业文档</div>
+                  <span class="pill pill-success">进行中</span>
+                </div>
+                <div class="task-card-desc">解析并建立向量索引，完成后自动通知。</div>
+                <div class="task-progress"><span style="width:42%;background:#1f7a4f;"></span></div>
+                <div class="task-card-meta"><span>128 / 204 个文件 · 2 分钟前</span></div>
+              </div>
+            </div>
+
+            <div class="rightbar-section">
+              <div class="rightbar-label"><span>子智能体</span><span>1 活跃</span></div>
+              <div class="subagent-card">
+                <span class="subagent-avatar" data-icon="sparkle"></span>
+                <div class="subagent-copy">
+                  <div class="subagent-name">法规检索助手</div>
+                  <div class="subagent-role">正在检索企业知识库中的合规条款并整理引用。</div>
+                  <div style="margin-top:8px;display:flex;align-items:center;gap:6px;">
+                    <span class="pill pill-success">运行中</span>
+                    <span class="hint">点击查看详情</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

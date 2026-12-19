@@ -5,6 +5,8 @@ import React, { useMemo, useState } from 'react';
 import { type DiscoveredModel, ModelDiscoveryModality } from '../../../shared/providers';
 import { i18nService } from '../../services/i18n';
 import { computeDefaultSelectedModelIds } from '../../services/providerModelDiscovery';
+import Modal from '../common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { formatCompactTokenCount, type Model } from './modelProviderUtils';
 import { SETTINGS_META_TEXT } from './settingsTypography';
 
@@ -80,27 +82,14 @@ const ModelDiscoveryDialog: React.FC<ModelDiscoveryDialogProps> = ({
     });
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }
-  };
-
   return (
-    <div
-      className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-background/90 px-4 py-4 backdrop-blur-[2px]"
-      onClick={onClose}
+    <Modal
+      onClose={onClose}
+      onEscape={onClose}
+      ariaLabelledby="model-discovery-dialog-title"
+      overlayClassName={`${MODAL_OVERLAY_NESTED_CLASS} backdrop-blur-sm`}
+      className={`modal-content flex max-h-[86vh] w-full max-w-md flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="model-discovery-dialog-title"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
-        className="flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-modal"
-      >
         <div className="flex shrink-0 items-center justify-between px-4 pt-4 pb-2">
           <h4 id="model-discovery-dialog-title" className="text-sm font-semibold text-foreground">
             {i18nService.t('fetchModelsDialogTitle')}
@@ -247,7 +236,7 @@ const ModelDiscoveryDialog: React.FC<ModelDiscoveryDialogProps> = ({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-background px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface-raised/30 px-4 py-3">
           <span className={`${SETTINGS_META_TEXT} text-secondary tabular-nums`}>
             {i18nService.t('fetchModelsSelectedCount')
               .replace('{selected}', String(selectedIds.size))
@@ -265,14 +254,13 @@ const ModelDiscoveryDialog: React.FC<ModelDiscoveryDialogProps> = ({
               type="button"
               disabled={currentModels.length === 0 && selectedIds.size === 0}
               onClick={() => onConfirm(selectedIds)}
-              className="rounded-xl bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98] transition-colors"
+              className="rounded-xl bg-action px-3 py-1.5 text-xs font-medium text-action-foreground hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98] transition-colors"
             >
               {i18nService.t('fetchModelsUpdateList')}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

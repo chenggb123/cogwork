@@ -1,10 +1,13 @@
 import { ArrowPathIcon, ChatBubbleLeftIcon } from '@heroicons/react/24/outline';
 import React, { useState } from 'react';
 
+import type { LocalResourceInstance } from '../../../shared/resources/localInstances';
 import { i18nService } from '../../services/i18n';
+import LocalResourceBadges from '../common/LocalResourceBadges';
 import { MANAGEMENT_BODY_TEXT, MANAGEMENT_META_TEXT, MANAGEMENT_TITLE_TEXT } from '../common/managementTypography';
 import ConnectorIcon from '../icons/ConnectorIcon';
 import Tooltip, { TOOLTIP_DARK_BUBBLE_CLASS_NAME, TooltipPosition } from '../ui/Tooltip';
+import { canRenderMcpIconAsset, normalizeMcpIconSource } from './mcpCardIcon';
 
 interface McpIconTileProps {
   /** Icon URL from marketplace data. Falls back to the default connector glyph. */
@@ -31,9 +34,10 @@ export const McpIconTile: React.FC<McpIconTileProps> = ({
 }) => {
   const [imageFailed, setImageFailed] = useState(false);
   const normalizedIcon = icon?.trim();
+  const normalizedLocalIcon = normalizedIcon ? normalizeMcpIconSource(normalizedIcon) : undefined;
 
-  if (normalizedIcon && !imageFailed) {
-    const imageStyle = brandIconStyles.get(normalizedIcon) ?? 'bg-surface-raised object-cover';
+  if (normalizedIcon && !imageFailed && canRenderMcpIconAsset(normalizedIcon)) {
+    const imageStyle = brandIconStyles.get(normalizedLocalIcon ?? normalizedIcon) ?? 'bg-surface-raised object-contain p-2';
     return (
       <img
         alt=""
@@ -48,7 +52,7 @@ export const McpIconTile: React.FC<McpIconTileProps> = ({
   return (
     <span
       aria-hidden="true"
-      className={`${className} inline-flex shrink-0 items-center justify-center bg-primary-muted text-primary`}
+      className={`${className} inline-flex shrink-0 items-center justify-center border border-border/70 bg-surface-raised text-secondary`}
     >
       <ConnectorIcon className={iconClassName} />
     </span>
@@ -69,6 +73,7 @@ interface McpCardProps {
   checking?: boolean;
   onReauthorize?: () => void;
   onRetryCheck?: () => void;
+  localInstance?: LocalResourceInstance | null;
 }
 
 /**
@@ -85,6 +90,7 @@ const McpCard: React.FC<McpCardProps> = ({
   checking,
   onReauthorize,
   onRetryCheck,
+  localInstance,
 }) => (
   <div
     role={onOpenDetail && !onTry ? 'button' : undefined}
@@ -97,20 +103,20 @@ const McpCard: React.FC<McpCardProps> = ({
         onOpenDetail();
       }
     }) : undefined}
-    className={`group relative flex h-[92px] min-w-0 flex-col justify-center rounded-2xl border border-border bg-surface px-5 transition-colors hover:bg-surface-raised/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+    className={`group relative flex min-h-[188px] min-w-0 flex-col rounded-[16px] border border-border bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-primary/25 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
       onOpenDetail ? 'cursor-pointer' : ''
     }`}
   >
     {onTry && onOpenDetail && (
-      <button type="button" aria-label={title} onClick={onOpenDetail} className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+      <button type="button" aria-label={title} onClick={onOpenDetail} className="absolute inset-0 rounded-[14px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30" />
     )}
-    <div className="flex items-center gap-3">
-      <McpIconTile icon={icon} />
+    <div className="flex items-start gap-3">
+      <McpIconTile icon={icon} className="h-11 w-11 rounded-[12px]" iconClassName="h-[19px] w-[19px]" />
       <div className="min-w-0 flex-1">
-        <div className="flex min-h-6 items-center gap-2">
-          <div className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold leading-6 text-foreground`}>{title}</div>
+        <div className="flex min-h-7 items-start gap-2">
+          <div className={`min-w-0 flex-1 truncate pt-0.5 ${MANAGEMENT_TITLE_TEXT} font-semibold leading-[1.4] text-foreground`}>{title}</div>
           {(onTry || checking || onReauthorize || onRetryCheck || actions) && (
-            <div className="relative flex shrink-0 items-center gap-1">
+            <div className="relative flex shrink-0 flex-wrap items-center justify-end gap-1">
               {onReauthorize && (
                 <button type="button" className="text-xs font-medium text-amber-700 hover:underline dark:text-amber-400"
                   onClick={event => { event.stopPropagation(); onReauthorize(); }}>
@@ -149,12 +155,13 @@ const McpCard: React.FC<McpCardProps> = ({
             </div>
           )}
         </div>
-        <p title={description} className={`mt-1 truncate ${MANAGEMENT_BODY_TEXT} leading-[22px] text-secondary`}>{description}</p>
       </div>
     </div>
+    <p title={description} className={`mt-3 line-clamp-2 min-h-[2.7em] ${MANAGEMENT_BODY_TEXT} leading-[1.65] text-secondary`}>{description}</p>
 
-    {meta && (
-      <div className={`relative mt-1 flex min-w-0 items-center gap-1.5 empty:hidden ${MANAGEMENT_META_TEXT} text-muted`}>
+    {(meta || onTry || checking || localInstance) && (
+      <div className={`relative mt-auto flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5 empty:hidden ${MANAGEMENT_META_TEXT} text-muted`}>
+        {localInstance && <LocalResourceBadges instance={localInstance} hideOrigin />}
         {meta}
       </div>
     )}

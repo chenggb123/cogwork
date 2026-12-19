@@ -474,6 +474,70 @@ describe('DshHostManager', () => {
     expect(callOps).toHaveBeenCalledWith(DshOpsAction.SetPermissionPreset, { preset: DshPermissionPreset.WorkspaceWrite });
   });
 
+  test('clamps full access across host updates, bindings, replay, and live enforcement', async () => {
+    const temp = createTempDir();
+    let fullAccessAllowed = false;
+    const manager = new DshHostManager({
+      userDataDir: temp,
+      runtimeDir: path.join(temp, 'runtime'),
+      hostBundleDir: path.join(temp, 'host-bundle'),
+      skillsDir: path.join(temp, 'skills'),
+      executablePath: process.execPath,
+      skipElectronRunAsNode: true,
+      isFullAccessAllowed: () => fullAccessAllowed,
+    });
+    const callOps = vi.fn(async () => ({ ok: true }));
+    manager['phase'] = DshHostPhase.Ready;
+    manager['client'] = {
+      isConnected: () => true,
+      callOps,
+    } as never;
+
+    await manager.setPermissionPreset(DshPermissionPreset.FullAccess, 'dsh-denied');
+    expect(callOps).toHaveBeenCalledWith(
+      DshOpsAction.SetPermissionPreset,
+      { preset: DshPermissionPreset.WorkspaceWrite, sessionId: 'dsh-denied' },
+      expect.any(AbortSignal),
+      undefined,
+    );
+    await manager.bindSessionContext({
+      sessionId: 'dsh-bound',
+      permissionPreset: DshPermissionPreset.FullAccess,
+      permissionPresetExplicit: true,
+    });
+    expect(callOps).toHaveBeenCalledWith(
+      DshOpsAction.BindSessionContext,
+      expect.objectContaining({
+        sessionId: 'dsh-bound',
+        permissionPreset: DshPermissionPreset.WorkspaceWrite,
+        permissionPresetExplicit: true,
+      }),
+    );
+
+    fullAccessAllowed = true;
+    await manager.setPermissionPreset(DshPermissionPreset.FullAccess, 'dsh-live');
+    fullAccessAllowed = false;
+    callOps.mockClear();
+    await manager.enforceFullAccessPolicy();
+    expect(callOps).toHaveBeenCalledWith(
+      DshOpsAction.SetPermissionPreset,
+      { preset: DshPermissionPreset.WorkspaceWrite },
+      expect.any(AbortSignal),
+    );
+    expect(callOps).toHaveBeenCalledWith(
+      DshOpsAction.SetPermissionPreset,
+      { preset: DshPermissionPreset.WorkspaceWrite, sessionId: 'dsh-live' },
+      expect.any(AbortSignal),
+    );
+
+    callOps.mockClear();
+    await manager['replayCachedSyncs']();
+    const replayPresets = callOps.mock.calls
+      .filter(([action]) => action === DshOpsAction.SetPermissionPreset)
+      .map(([, payload]) => payload);
+    expect(replayPresets).not.toContainEqual({ preset: DshPermissionPreset.FullAccess });
+  });
+
   test('buildIsolatedDshChildEnv injects skill runtime vars, preserves TZ, and merges runtime PATH dirs without leaking DSH_*', () => {
     const temp = createTempDir();
     const dshHomeDir = path.join(temp, 'userData', 'dsh-profile');

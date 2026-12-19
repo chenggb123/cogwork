@@ -1,4 +1,5 @@
 import {
+  ArrowsRightLeftIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -6,6 +7,8 @@ import {
   GiftIcon,
   LockClosedIcon,
   PuzzlePieceIcon,
+  ShieldCheckIcon,
+  StarIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import {
@@ -24,7 +27,6 @@ import { ModelPresetId } from '../../shared/modelPresets/constants';
 import { getProviderIcon, ProviderIconId } from '../providers/uiRegistry';
 import { authService } from '../services/auth';
 import { dshHostService, mapDshPluginModelsToStoreModels } from '../services/dshHost';
-import { getPortalPricingUrl } from '../services/endpoints';
 import { i18nService, type LanguageType } from '../services/i18n';
 import { modelPresetName } from '../services/modelPresets';
 import {
@@ -34,6 +36,7 @@ import {
 import { RootState } from '../store';
 import type { Model, ModelCustomTag } from '../store/slices/modelSlice';
 import { getModelIdentityKey, isSameModelIdentity, ServerModelLoadStatus, setDshPluginModels, setSelectedModel } from '../store/slices/modelSlice';
+import { emitErrorToast } from '../utils/toast';
 import { AccountConnectionNotice } from './AccountConnectionNotice';
 import { getAccountConnectionState, getModelConnectionState } from './accountConnectionState';
 import Modal from './common/Modal';
@@ -48,8 +51,7 @@ import ModelContextWindowControl from './modelSelector/ModelContextWindowControl
 import ModelThinkingMenu, {
   getModelThinkingLevelLabel,
 } from './modelSelector/ModelThinkingMenu';
-import { useModelPurchaseOffer } from './modelSelector/useModelPurchaseOffer';
-import PurchaseOfferCountdown from './PurchaseOfferCountdown';
+import { MODAL_OVERLAY_CRITICAL_CLASS, MODAL_SURFACE_CLASS } from './ui/overlayStyles';
 import Tooltip, { TooltipPosition } from './ui/Tooltip';
 
 interface ModelSelectorProps {
@@ -111,6 +113,56 @@ const CONTEXT_WINDOW_MENU_WIDTH = HOVER_CARD_WIDTH;
 // look disconnected, and no overlap that makes the panels look stacked.
 const CASCADE_OVERLAP = 0;
 const MODEL_ICON_CLASS_NAME = 'h-[18px] w-[18px]';
+
+type ModelSelectionFactKind = 'policy' | 'default' | 'routing';
+interface ModelSelectionFact {
+  kind: ModelSelectionFactKind;
+  text: string;
+}
+
+const modelSelectionFacts = (model: Model): ModelSelectionFact[] => {
+  if (!model.isServerModel) return [];
+  const facts: ModelSelectionFact[] = [];
+  const explanation = model.selectionExplanation;
+  if (explanation) {
+    const strategy = explanation.access.strategy;
+    facts.push({
+      kind: 'policy',
+      text: strategy === 'allow-policy'
+        ? i18nService.t('modelSelectionAccessAllowPolicy')
+        : strategy === 'visibility-scope'
+          ? i18nService.t('modelSelectionAccessVisibilityScope')
+          : i18nService.t('modelSelectionAccessDefaultAllow'),
+    });
+    if (model.defaultSource === 'rule') {
+      facts.push({
+        kind: 'default',
+        text: model.defaultRuleName
+          ? i18nService.t('modelSelectionDefaultRule').replace('{name}', model.defaultRuleName)
+          : i18nService.t('modelSelectionDefaultRuleGeneric'),
+      });
+    } else if (model.defaultSource === 'global') {
+      facts.push({
+        kind: 'default',
+        text: i18nService.t('modelSelectionDefaultGlobal'),
+      });
+    }
+    const routing = explanation.routing;
+    facts.push({
+      kind: 'routing',
+      text: routing.routeCount === 0
+        ? i18nService.t('modelSelectionRoutingNone')
+        : routing.routeCount === 1
+          ? i18nService.t('modelSelectionRoutingSingle')
+          : i18nService.t(
+              routing.weighted
+                ? 'modelSelectionRoutingWeightedFallback'
+                : 'modelSelectionRoutingFallback',
+            ).replace('{count}', String(routing.routeCount)),
+    });
+  }
+  return facts;
+};
 export const CascadeSide = {
   Left: 'left',
   Right: 'right',
@@ -132,8 +184,8 @@ export interface ModelSelectorSections {
 }
 
 export const partitionModelSelectorModels = (models: Model[]): ModelSelectorSections => ({
-  primaryModels: models.filter(model => model.moreModel !== true),
-  moreModels: models.filter(model => model.moreModel === true),
+  primaryModels: models.filter(model => model.moreModel !== true || model.recommended === true),
+  moreModels: models.filter(model => model.moreModel === true && model.recommended !== true),
 });
 
 export const countVisibleModelSelectorRows = (
@@ -187,7 +239,6 @@ interface ModelAccessPromptModalProps {
   titleKey?: string;
   descriptionKey?: string;
   primaryButtonKey?: string;
-  showLearnMore?: boolean;
   anchorRef?: React.RefObject<HTMLElement>;
   onChooseModel?: () => void;
 }
@@ -198,14 +249,12 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   titleKey,
   descriptionKey,
   primaryButtonKey,
-  showLearnMore = true,
   anchorRef,
   onChooseModel,
 }) => {
   const busyPrompt = promptKind === ModelAccessPromptKind.Busy;
   const agenticNotReadyPrompt = promptKind === ModelAccessPromptKind.AgenticNotReady;
   const loginPrompt = promptKind === ModelAccessPromptKind.Login;
-  const purchaseOffer = useModelPurchaseOffer(promptKind === ModelAccessPromptKind.Subscribe, onClose);
   const resolvedTitleKey = titleKey ?? (
     busyPrompt ? 'modelBusyBadge' : agenticNotReadyPrompt
       ? 'modelSelectorAgenticNotReadyTitle'
@@ -220,16 +269,8 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   const resolvedPrimaryButtonKey = primaryButtonKey ?? (
     busyPrompt ? 'close' : agenticNotReadyPrompt
       ? 'modelSelectorAgenticNotReadyBtn'
-      : loginPrompt ? 'modelSelectorLoginBtn' : 'modelSelectorSubscribeBtn'
+      : loginPrompt ? 'modelSelectorLoginBtn' : 'modelSelectorAgenticNotReadyBtn'
   );
-
-  const openSubscriptionPage = async () => {
-    const pricingUrl = promptKind === ModelAccessPromptKind.SubscriptionPriority
-      ? getPortalPricingUrl(undefined, { tab: 'subscription' }) : purchaseOffer.getPricingUrl();
-    if (!pricingUrl) return;
-    onClose();
-    await window.electron.shell.openExternal(pricingUrl);
-  };
 
   const handlePrimary = async () => {
     if (promptKind === ModelAccessPromptKind.Login) {
@@ -237,40 +278,30 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
       await authService.login();
       return;
     }
-    if (busyPrompt || promptKind === ModelAccessPromptKind.AgenticNotReady) {
-      onClose();
-      return;
-    }
-    await openSubscriptionPage();
+    onClose();
   };
 
   if (anchorRef) {
     const subscriptionPriority = promptKind === ModelAccessPromptKind.SubscriptionPriority;
-    const purchase = subscriptionPriority || promptKind === ModelAccessPromptKind.Subscribe;
     return (
       <ModelAccessPromptPopover
         anchorRef={anchorRef}
         title={i18nService.t(subscriptionPriority ? 'modelSelectorSubscriptionRequiredTitle' : resolvedTitleKey)}
-        description={purchaseOffer.description ?? i18nService.t(subscriptionPriority ? 'modelSelectorSubscriptionRequiredDesc' : resolvedDescriptionKey)}
-        primaryLabel={i18nService.t(subscriptionPriority ? 'modelSelectorViewSubscription' : resolvedPrimaryButtonKey)}
-        purchase={purchase}
-        pending={purchaseOffer.isRefreshing}
+        description={i18nService.t(subscriptionPriority ? 'modelSelectorSubscriptionRequiredDesc' : resolvedDescriptionKey)}
+        primaryLabel={i18nService.t(resolvedPrimaryButtonKey)}
         onPrimary={() => { void handlePrimary(); }}
         onClose={onClose}
         onChooseModel={onChooseModel}
-      >
-        {purchaseOffer.offer?.expiresAtEpochMs != null && (
-          <div className="mt-3"><PurchaseOfferCountdown offer={purchaseOffer.offer} /></div>
-        )}
-      </ModelAccessPromptPopover>
+      />
     );
   }
 
   return (
     <Modal
       onClose={onClose}
-      overlayClassName="fixed inset-0 z-[10050] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-modal"
+      ariaLabel={i18nService.t(resolvedTitleKey)}
+      overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+      className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -278,13 +309,8 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
             {i18nService.t(resolvedTitleKey)}
           </div>
           <div className="mt-1.5 text-sm leading-5 text-secondary">
-            {purchaseOffer.description ?? i18nService.t(resolvedDescriptionKey)}
+            {i18nService.t(resolvedDescriptionKey)}
           </div>
-          {purchaseOffer.offer?.expiresAtEpochMs != null && (
-            <div className="mt-3">
-              <PurchaseOfferCountdown offer={purchaseOffer.offer} />
-            </div>
-          )}
         </div>
         <button
           type="button"
@@ -298,20 +324,10 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
       <button
         type="button"
         onClick={() => { void handlePrimary(); }}
-        disabled={purchaseOffer.isRefreshing}
-        className="mt-5 w-full rounded-lg bg-action px-3 py-2.5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-wait disabled:opacity-50"
+        className="mt-5 w-full rounded-lg bg-action px-3 py-2.5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
       >
         {i18nService.t(resolvedPrimaryButtonKey)}
       </button>
-      {loginPrompt && showLearnMore && (
-        <button
-          type="button"
-          onClick={() => { void openSubscriptionPage(); }}
-          className="mt-3 w-full text-center text-sm text-secondary transition-colors hover:text-foreground"
-        >
-          {i18nService.t('modelSelectorLearnMore')}
-        </button>
-      )}
     </Modal>
   );
 };
@@ -539,6 +555,7 @@ export function hasModelHoverDetails(
     | 'subscriptionPriority'
     | 'customTag'
     | 'busy'
+    | 'selectionExplanation'
   >,
 ): boolean {
   return !!model.busy
@@ -550,6 +567,7 @@ export function hasModelHoverDetails(
     || !!model.supportsImage
     || !!model.supportsThinking
     || !!model.thinkingConfig
+    || !!model.selectionExplanation
     || isModelAgenticBlocked(model);
 }
 
@@ -648,7 +666,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     ? availableModels.find(model => isSameModelIdentity(model, selectedValue)) : undefined;
   const selectedModel = React.useMemo(() => selectedValue && currentModelMetadata
     ? { ...selectedValue, busy: currentModelMetadata.busy, accessible: currentModelMetadata.accessible,
-      contextWindow: currentModelMetadata.contextWindow, contextWindowOptions: currentModelMetadata.contextWindowOptions }
+      contextWindow: currentModelMetadata.contextWindow, contextWindowOptions: currentModelMetadata.contextWindowOptions,
+      recommended: currentModelMetadata.recommended === true }
     : selectedValue, [selectedValue, currentModelMetadata]);
   const isPluginModelSelected = selectedModel?.isDshPluginModel === true;
   const isCustomModelSelected = Boolean(selectedModel?.providerKey
@@ -676,7 +695,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       ? [{ key: ModelSelectorGroup.DshPlugin, label: i18nService.t('modelGroupDshPlugin') }]
       : []),
   ];
-  const shouldShowGroupTabs = serverModels.length > 0 || modelGroups.length > 1;
+  const shouldShowGroupTabs = modelGroups.length > 1;
   const isGroupAvailable = (group: ModelSelectorGroup): boolean => {
     if (group === ModelSelectorGroup.Server) return serverModels.length > 0;
     if (group === ModelSelectorGroup.DshPlugin) return dshPluginModels.length > 0;
@@ -1037,7 +1056,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     const level = resolveThinkingLevel(model) ?? model.thinkingConfig?.defaultLevel;
     return level ? getModelThinkingLevelLabel(level) : null;
   };
-
   const handleLoginRequired = () => {
     if (onLoginRequired) {
       onLoginRequired();
@@ -1064,7 +1082,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       return;
     }
     if (model?.presetId && model.accessible === false) {
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: model.restrictionHint || i18nService.t('agentModelInvalidHint') }));
+      emitErrorToast(model.restrictionHint || i18nService.t('agentModelInvalidHint'));
       return;
     }
     if (model && model.accessible === false) {
@@ -1234,7 +1252,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
                 {renderProviderIcon(selectedModel)}
               </span>
               <span className={iconOnly ? 'sr-only' : `${triggerTextClassName} min-w-0 truncate`}>{triggerLabel}</span>
-              {!iconOnly && <ChevronDownIcon className={`${triggerIconClassName} shrink-0 dark:text-claude-darkTextSecondary text-claude-textSecondary`} />}
+              {!iconOnly && <ChevronDownIcon className={`${triggerIconClassName} shrink-0 text-secondary`} />}
             </button>
           </Tooltip>
         </div>
@@ -1427,6 +1445,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     const accountUnavailable = model.isServerModel === true && accountConnectionState !== null;
     const blocked = restricted || agenticBlocked || busy || accountUnavailable;
     const hasThinkingProtocol = supportsConfigurableModelThinkingProtocol(model);
+    const selectionFacts = modelSelectionFacts(model);
 
     // English badge labels are about twice as wide; keep their icons (with
     // tooltips) so the custom tag and the model name keep their room.
@@ -1477,6 +1496,15 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           {model.presetId ? modelPresetName(model.presetId) : model.name}
         </span>
         <span className="flex min-w-0 max-w-[168px] items-center gap-1 overflow-hidden">
+          {model.recommended && (
+            <span
+              className="inline-flex shrink-0 items-center gap-[3px] whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary"
+              title={i18nService.t('modelRecommendedBadge')}
+            >
+              <StarIcon className="h-3 w-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+              <span>{i18nService.t('modelRecommendedBadge')}</span>
+            </span>
+          )}
           {model.presetId && restricted && model.restrictionHint && (
             <span className="max-w-full truncate text-[10px] text-secondary" title={model.restrictionHint}>{model.restrictionHint}</span>
           )}
@@ -1530,6 +1558,11 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             <CheckIcon className="h-4 w-4 text-primary" strokeWidth={2.5} />
           )}
         </span>
+        {selectionFacts.length > 0 && (
+          <span className="sr-only">
+            {selectionFacts.map(fact => fact.text).join('；')}
+          </span>
+        )}
       </button>
     );
   };
@@ -1598,6 +1631,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     const hasThinkingProtocol = supportsConfigurableModelThinkingProtocol(hoveredModel);
     const thinkingConfigurable = thinkingSelectionEnabled && canConfigureModelThinking(hoveredModel);
     const showThinkingBadge = !!hoveredModel.presetId || hoveredModel.supportsThinking;
+    const selectionFacts = modelSelectionFacts(hoveredModel);
     const card = (
       <div
         ref={hoverCardRef}
@@ -1630,6 +1664,25 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         )}
         {hoveredModel.description && (
           <div className="mt-1 text-[11px] text-secondary leading-4">{hoveredModel.description}</div>
+        )}
+        {selectionFacts.length > 0 && (
+          <div className="mt-2 grid gap-1.5 border-t border-border pt-2">
+            {selectionFacts.map(fact => (
+              <div
+                key={fact.kind}
+                className="flex items-start gap-1.5 text-[11px] leading-4 text-secondary"
+              >
+                {fact.kind === 'policy' ? (
+                  <ShieldCheckIcon aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                ) : fact.kind === 'routing' ? (
+                  <ArrowsRightLeftIcon aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                ) : (
+                  <CheckIcon aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2} />
+                )}
+                <span>{fact.text}</span>
+              </div>
+            ))}
+          </div>
         )}
         {isModelAgenticBlocked(hoveredModel) && (
           <div className="mt-2 rounded-lg bg-amber-500/10 px-2 py-1.5 text-[11px] leading-4 text-amber-700 dark:text-amber-300">
@@ -1847,6 +1900,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       >
         <button
           type="button"
+          data-cowork-model-trigger="true"
           disabled={disabled}
           onClick={toggleOpen}
           aria-label={iconOnly ? `${i18nService.t('model')}: ${triggerLabel}` : undefined}
@@ -1857,6 +1911,14 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-secondary">
               {selectedModel ? renderProviderIcon(selectedModel) : <CustomProviderIcon className={MODEL_ICON_CLASS_NAME} />}
             </span>
+          )}
+          {!iconOnly && selectedModel?.recommended && (
+            <StarIcon
+              className="h-3.5 w-3.5 shrink-0 text-primary"
+              strokeWidth={2}
+              title={i18nService.t('modelRecommendedBadge')}
+              aria-label={i18nService.t('modelRecommendedBadge')}
+            />
           )}
           {!iconOnly && isPluginModelSelected && (
             <span
@@ -1903,7 +1965,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               aria-label={i18nService.t('serverModelAgenticNotReady')}
             />
           )}
-          {!iconOnly && <ChevronDownIcon className={`${triggerIconClassName} shrink-0 dark:text-claude-darkTextSecondary text-claude-textSecondary`} />}
+          {!iconOnly && <ChevronDownIcon className={`${triggerIconClassName} shrink-0 text-secondary`} />}
         </button>
       </Tooltip>
 

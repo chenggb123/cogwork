@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <title>方案 B · 灵感功能卡</title>
+  <link rel="stylesheet" href="./shared.css">
+  <style>
+    .prompt-cards {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 9px;
+    }
+    .prompt-card {
+      min-width: 0;
+      height: 96px;
+      padding: 12px 12px 11px;
+      border: 1px solid #edf2f8;
+      border-radius: 17px;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      color: var(--ink);
+      text-align: left;
+      box-shadow: 0 7px 18px rgba(27, 36, 48, 0.045);
+      cursor: pointer;
+    }
+    .prompt-card:hover {
+      border-color: #d6e2f0;
+      box-shadow: 0 10px 24px rgba(27, 36, 48, 0.08);
+      transform: translateY(-1px);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-icon {
+      width: 29px;
+      height: 29px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: var(--tint);
+      color: var(--accent);
+    }
+    .card-icon svg {
+      width: 17px;
+      height: 17px;
+    }
+    .card-arrow {
+      width: 14px;
+      height: 14px;
+      color: #a2aebd;
+    }
+    .card-title {
+      margin-top: 9px;
+      font-size: 14px;
+      font-weight: 650;
+      line-height: 18px;
+    }
+    .card-subtitle {
+      margin-top: 2px;
+      overflow: hidden;
+      color: #7a8797;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 15px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .prompt-data { --accent: #2f5fc4; --tint: #eef4ff; }
+    .prompt-research { --accent: #6b5ac8; --tint: #f3f0ff; }
+    .prompt-web { --accent: #147f98; --tint: #ecf8fb; }
+    .prompt-image { --accent: #aa6708; --tint: #fff5e5; }
+    .prompt-more { --accent: #627084; --tint: #f1f4f8; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5 14.2 7l4.1.7-2.9 3 .7 4.1-4.1-2.1-4.1 2.1.7-4.1-2.9-3 4.1-.7L12 3.5Z"/><circle cx="12" cy="10.5" r="2.2" fill="currentColor" stroke="none"/></svg></span><span>Cogwork</span></div>
+      <div class="new-task"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l11-11-4-4L4 16v4Zm9.5-13.5 4 4"/></svg>新建任务</div>
+      <div class="nav">
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>定时任务</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7"/><path d="m9 9 8 2-4 2-2 4-2-8Z"/></svg>专家广场</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16v12H4z"/><path d="M8 7V5h8v2"/></svg>项目</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="9" r="3"/><circle cx="17" cy="8" r="2.2"/><path d="M4 19c.4-3 2.2-5 5-5s4.6 2 5 5m1-6c2.4 0 4 1.6 4.5 4"/></svg>通讯录</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 1.7 4.3L18 9l-4.3 1.7L12 15l-1.7-4.3L6 9l4.3-1.7L12 3Zm6 10 .9 2.1L21 16l-2.1.9L18 19l-.9-2.1L15 16l2.1-.9L18 13Z"/></svg>灵感中心</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>套件·技能·连接器</div>
+        <div class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h6"/></svg>我的文件</div>
+      </div>
+      <div class="nav-divider"></div>
+      <div class="sidebar-label">我的 Agent</div>
+      <div class="agent-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 8h10l2 10H5L7 8Z"/><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/></svg>主 Agent</div>
+      <div class="agent-empty">暂无任务</div>
+      <div class="sidebar-spacer"></div>
+      <div class="promo-card"><div class="promo-kicker">新用户专享</div><div class="promo-title">¥0.01 解锁 1000 积分</div><div class="promo-sub">畅享 7 天标准版权益</div><div class="promo-button">立即解锁</div></div>
+      <div class="sidebar-footer"><span class="login-button">立即登录</span><span class="footer-icons"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6M12 16v4"/></svg><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/></svg></span></div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar"><span class="kbd">每日积分礼</span></div>
+      <section class="hero">
+        <h1>我能为你做什么？</h1>
+        <nav class="candidate prompt-cards" aria-label="快捷入口">
+          <button class="prompt-card prompt-data" type="button">
+            <span class="card-top">
+              <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16"/><path d="M8 16v-4m4 4V8m4 8v-6"/></svg></span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </span>
+            <span class="card-title">数据分析</span>
+            <span class="card-subtitle">表格、报表与洞察</span>
+          </button>
+          <button class="prompt-card prompt-research" type="button">
+            <span class="card-top">
+              <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4M11 8v6m-3-3h6"/></svg></span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </span>
+            <span class="card-title">深度调研</span>
+            <span class="card-subtitle">搜索、比较与结论</span>
+          </button>
+          <button class="prompt-card prompt-web" type="button">
+            <span class="card-top">
+              <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3.2 3 12.8 0 16M12 4c-3 3.2-3 12.8 0 16"/></svg></span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </span>
+            <span class="card-title">创建网站</span>
+            <span class="card-subtitle">页面、工具与原型</span>
+          </button>
+          <button class="prompt-card prompt-image" type="button">
+            <span class="card-top">
+              <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="m5.5 17 4.2-4 3.1 3 2.4-2.1 3.3 3.1"/></svg></span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </span>
+            <span class="card-title">图像创作</span>
+            <span class="card-subtitle">海报、插画与改图</span>
+          </button>
+          <button class="prompt-card prompt-more" type="button">
+            <span class="card-top">
+              <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="6.5" cy="12" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="17.5" cy="12" r=".8"/></svg></span>
+              <svg class="card-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </span>
+            <span class="card-title">探索更多</span>
+            <span class="card-subtitle">模板与工作流</span>
+          </button>
+        </nav>
+      </section>
+
+      <section class="composer" aria-label="任务输入区示意">
+        <div class="composer-toolbar"><span class="kbd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16v12H4z"/><path d="M8 7V5h8v2"/></svg>project</span><span class="kbd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 8h10l2 10H5L7 8Z"/><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/></svg>主 Agent</span></div>
+        <div class="composer-body"><div class="file-chip"><span class="file-icon">JS</span><span><div class="file-name">electron-launch…</div><div class="file-type">JavaScript</div></span></div><div class="placeholder">分配一个任务或提问任何问题</div><div class="composer-footer"><div class="composer-tools"><span>＋</span><span class="composer-tool">默认</span><span class="composer-tool">工作区内</span></div><span class="composer-spacer"></span><span class="composer-tool">DeepSeek-V4.1-Flash</span><span class="send-button">↑</span></div></div>
+      </section>
+      <div class="disclaimer">内容由 AI 生成，仅供参考</div>
+    </main>
+  </div>
+</body>
+</html>

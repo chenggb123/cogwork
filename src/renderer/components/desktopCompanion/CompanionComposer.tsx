@@ -410,6 +410,7 @@ export default function CompanionComposer() {
         {toast && (
           <Toast
             contained
+            tone={toast.tone}
             message={toast.message}
             actionLabel={toast.actionLabel}
             onAction={toast.onAction}

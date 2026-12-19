@@ -11,6 +11,7 @@ import type { LocalizedText } from '../../types/skill';
  * only means the prettified English name is shown.
  */
 export const BUNDLED_SKILL_DISPLAY_NAMES: Record<string, LocalizedText> = {
+  'agent-creator': { zh: '智能体创建', en: 'Agent Creator' },
   'baidu-drive': { zh: '百度网盘', en: 'Baidu Netdisk' },
   'connector-dingtalk': { zh: '钉钉', en: 'DingTalk' },
   'connector-feishu': { zh: '飞书', en: 'Feishu' },

@@ -12,6 +12,7 @@ export interface PendingExpertSkillReview {
   skillName: string;
   pendingInstallId: string;
   auditReport: SkillSecurityReportData;
+  highRiskInstallBlockedByPolicy?: boolean;
 }
 
 export interface ExpertSkillInstallSummary {
@@ -29,6 +30,7 @@ export interface ExpertSkillInstallDeps {
     error?: string;
     auditReport?: SkillSecurityReportData;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
   }>;
   onSkillsUpdated?: (skills: Skill[]) => void;
 }
@@ -111,6 +113,7 @@ export async function installMissingSkillsFromMarketplace(
           skillName: marketplaceSkill.name || skillId,
           pendingInstallId: result.pendingInstallId,
           auditReport: result.auditReport,
+          highRiskInstallBlockedByPolicy: result.highRiskInstallBlockedByPolicy,
         });
         continue;
       }

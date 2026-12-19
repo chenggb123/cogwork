@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Admin · Enterprise Resources</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    .admin-workspace { position: relative; }
+    .workspace-overlay {
+      position: absolute;
+      inset: 54px 0 0 0;
+      z-index: 40;
+    }
+    .workspace-overlay .drawer {
+      top: 0;
+      bottom: 0;
+    }
+    .workspace-overlay .drawer-backdrop {
+      background: rgba(16, 22, 30, 0.16);
+    }
+    .scope-add {
+      height: 28px;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px dashed var(--control-border);
+      border-radius: 7px;
+      color: var(--accent-strong);
+      font-size: 9.5px;
+      font-weight: 650;
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="admin-brand-copy">
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+          <span class="admin-brand-tag">ADMIN</span>
+        </div>
+      </div>
+
+      <div class="org-switcher">
+        <span class="org-mark">福</span>
+        <span class="org-copy">
+          <strong>福田康明斯</strong>
+          <small>企业管理</small>
+        </span>
+        <span data-icon="chevronDown" class="icon-xs" style="color:#8a949e;"></span>
+      </div>
+
+      <div class="admin-search">
+        <div class="search-box">
+          <span data-icon="search"></span>
+          <input type="text" placeholder="搜索成员、资源与模型" aria-label="搜索成员、资源与模型">
+        </div>
+      </div>
+
+      <nav class="admin-nav">
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">工作台</div>
+          <div class="admin-nav-item"><span data-icon="dashboard"></span><span>概览</span></div>
+        </div>
+
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">组织与账号</div>
+          <div class="admin-nav-item"><span data-icon="users"></span><span>成员与席位</span><span class="nav-count">42</span></div>
+          <div class="admin-nav-item"><span data-icon="book"></span><span>通讯录权限</span></div>
+          <div class="admin-nav-item"><span data-icon="sliders"></span><span>额度申请</span></div>
+        </div>
+
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">企业 AI 资源</div>
+          <div class="admin-nav-item"><span data-icon="cpu"></span><span>模型与供应商</span><span class="nav-count">6</span></div>
+          <div class="admin-nav-item active"><span data-icon="layers"></span><span>企业资源</span><span class="nav-count">18</span></div>
+        </div>
+
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">用量与安全</div>
+          <div class="admin-nav-item"><span data-icon="activity"></span><span>用量</span></div>
+          <div class="admin-nav-item"><span data-icon="monitor"></span><span>设备</span><span class="nav-count">5</span></div>
+          <div class="admin-nav-item"><span data-icon="shield"></span><span>审计</span></div>
+          <div class="admin-nav-item"><span data-icon="message"></span><span>用户反馈</span></div>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div class="profile-card">
+          <span class="avatar">超</span>
+          <span class="profile-copy">
+            <span class="profile-name">超级管理员</span>
+            <span class="profile-dept">研发中心</span>
+          </span>
+          <span data-icon="chevronDown" class="icon-xs" style="color:#8a9199;"></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="admin-workspace">
+      <header class="admin-topbar">
+        <div class="breadcrumbs">
+          <span>福田康明斯</span>
+          <span data-icon="chevronRight" class="icon-xs"></span>
+          <span>企业资源</span>
+          <span data-icon="chevronRight" class="icon-xs"></span>
+          <strong>技能广场</strong>
+        </div>
+        <div class="topbar-right">
+          <span class="theme-toggle"><span data-icon="sparkle" class="icon-sm"></span><span>浅色</span></span>
+          <div class="topbar-account">
+            <span class="avatar">超</span>
+            <span class="topbar-account-copy">
+              <strong>超级管理员</strong>
+              <small>研发中心</small>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-main">
+        <div class="admin-page">
+          <div class="admin-page-heading">
+            <div>
+              <div class="page-eyebrow">Enterprise Resources</div>
+              <h1>企业资源</h1>
+              <p class="page-subtitle">统一管理技能、技能包、连接器与智能体。只有明确设置可见范围的已发布资源，才会出现在员工客户端。</p>
+            </div>
+            <div class="page-actions">
+              <span class="btn btn-secondary"><span data-icon="eye" class="icon-sm"></span>客户端预览</span>
+              <span class="btn btn-primary"><span data-icon="plus" class="icon-sm"></span>新建资源<span data-icon="chevronDown" class="icon-xs"></span></span>
+            </div>
+          </div>
+
+          <div class="summary-grid">
+            <div class="summary-card">
+              <div class="summary-card-label">已发布资源</div>
+              <div class="summary-card-main">
+                <strong>18</strong>
+                <div class="mini-bars"><span></span><span></span><span></span><span></span><span></span></div>
+              </div>
+              <div class="summary-card-note">较上周新增 2 项</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-label">技能与技能包</div>
+              <div class="summary-card-main">
+                <strong>12</strong>
+                <span class="pill pill-accent">3 个技能包</span>
+              </div>
+              <div class="summary-card-note">9 个技能 · 3 个技能包</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-label">限定可见范围</div>
+              <div class="summary-card-main">
+                <strong>7</strong>
+                <span class="pill pill-warning">需维护范围</span>
+              </div>
+              <div class="summary-card-note">按部门或成员精确授权</div>
+            </div>
+            <div class="summary-card">
+              <div class="summary-card-label">本月个人安装</div>
+              <div class="summary-card-main">
+                <strong>146</strong>
+                <span class="pill pill-success">+18.2%</span>
+              </div>
+              <div class="summary-card-note">员工确认后生效，不自动安装</div>
+            </div>
+          </div>
+
+          <div class="resource-tabs">
+            <div class="resource-tab active">技能广场 <span class="tab-count">12</span></div>
+            <div class="resource-tab">连接器广场 <span class="tab-count">5</span></div>
+            <div class="resource-tab">智能体广场 <span class="tab-count">6</span></div>
+            <div class="resource-tab disabled">
+              <span data-icon="database" class="icon-xs"></span>
+              企业知识库
+              <span class="soon">预留</span>
+            </div>
+          </div>
+
+          <div class="governance-toolbar">
+            <div class="segmented">
+              <span class="segmented-item active">全部 <span class="count">12</span></span>
+              <span class="segmented-item">技能 <span class="count">9</span></span>
+              <span class="segmented-item">技能包 <span class="count">3</span></span>
+            </div>
+            <div class="toolbar-right">
+              <div class="search-box">
+                <span data-icon="search"></span>
+                <input type="text" placeholder="搜索资源名称或标识" aria-label="搜索资源名称或标识">
+              </div>
+              <span class="select-field">全部状态 <span data-icon="chevronDown" class="icon-xs"></span></span>
+              <span class="select-field">全部可见范围 <span data-icon="chevronDown" class="icon-xs"></span></span>
+              <span class="btn btn-secondary btn-sm"><span data-icon="eye" class="icon-xs"></span>设置可见范围</span>
+            </div>
+          </div>
+
+          <div class="data-panel">
+            <div class="resource-table-head">
+              <div class="selection-cell"></div>
+              <div>名称</div>
+              <div>类型</div>
+              <div>版本</div>
+              <div>状态</div>
+              <div>可见范围</div>
+              <div>安全检测</div>
+              <div>安装 / 连接</div>
+              <div></div>
+            </div>
+
+            <div class="resource-table-row is-selected">
+              <div class="selection-cell"><span class="fake-table-check checked" data-icon="check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile bundle" data-icon="layers"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">企业办公增强包 <span class="pill pill-bundle" style="height:18px;font-size:8.5px;">含 4 个技能</span></div>
+                  <div class="table-resource-id">enterprise-office-suite · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-bundle">技能包</span></div>
+              <div class="version-cell">v2.1.0</div>
+              <div class="status-cell published"><span class="dot"></span>已发布</div>
+              <div class="visibility-cell restricted"><span data-icon="eye" class="icon-xs"></span>指定范围 · 2 个组织</div>
+              <div class="scan-cell passed"><span data-icon="shield" class="icon-xs"></span>扫描通过</div>
+              <div class="usage-cell"><strong>64</strong><span>次整包安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="resource-table-row">
+              <div class="selection-cell"><span class="fake-table-check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile skill" data-icon="database"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">企业知识库同步</div>
+                  <div class="table-resource-id">enterprise-kb-sync · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-skill">技能</span></div>
+              <div class="version-cell">v1.4.0</div>
+              <div class="status-cell published"><span class="dot"></span>已发布</div>
+              <div class="visibility-cell"><span data-icon="users" class="icon-xs"></span>全员可见</div>
+              <div class="scan-cell passed"><span data-icon="shield" class="icon-xs"></span>扫描通过</div>
+              <div class="usage-cell"><strong>142</strong><span>次安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="resource-table-row">
+              <div class="selection-cell"><span class="fake-table-check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile skill" data-icon="chart"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">周报生成器</div>
+                  <div class="table-resource-id">weekly-report · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-skill">技能</span></div>
+              <div class="version-cell">v1.0.0</div>
+              <div class="status-cell published"><span class="dot"></span>已发布</div>
+              <div class="visibility-cell restricted"><span data-icon="eye" class="icon-xs"></span>指定范围 · 研发中心</div>
+              <div class="scan-cell passed"><span data-icon="shield" class="icon-xs"></span>扫描通过</div>
+              <div class="usage-cell"><strong>87</strong><span>次安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="resource-table-row">
+              <div class="selection-cell"><span class="fake-table-check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile bundle" data-icon="layers"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">研发交付包 <span class="pill pill-bundle" style="height:18px;font-size:8.5px;">含 4 个技能</span></div>
+                  <div class="table-resource-id">rd-delivery-suite · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-bundle">技能包</span></div>
+              <div class="version-cell">v1.2.0</div>
+              <div class="status-cell published"><span class="dot"></span>已发布</div>
+              <div class="visibility-cell"><span data-icon="users" class="icon-xs"></span>全员可见</div>
+              <div class="scan-cell passed"><span data-icon="shield" class="icon-xs"></span>扫描通过</div>
+              <div class="usage-cell"><strong>51</strong><span>次整包安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="resource-table-row">
+              <div class="selection-cell"><span class="fake-table-check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile skill" data-icon="fileText"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">合同条款审阅</div>
+                  <div class="table-resource-id">contract-review · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-skill">技能</span></div>
+              <div class="version-cell">v1.3.0</div>
+              <div class="status-cell draft"><span class="dot"></span>草稿</div>
+              <div class="visibility-cell unset"><span data-icon="eye" class="icon-xs"></span>未设置</div>
+              <div class="scan-cell warning"><span data-icon="clock" class="icon-xs"></span>待扫描</div>
+              <div class="usage-cell"><strong>0</strong><span>次安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="resource-table-row">
+              <div class="selection-cell"><span class="fake-table-check"></span></div>
+              <div class="table-resource-main">
+                <span class="table-resource-icon icon-tile bundle" data-icon="layers"></span>
+                <div class="table-resource-copy">
+                  <div class="table-resource-name">合规审查包 <span class="pill pill-bundle" style="height:18px;font-size:8.5px;">含 3 个技能</span></div>
+                  <div class="table-resource-id">compliance-review-suite · 企业自建</div>
+                </div>
+              </div>
+              <div><span class="pill pill-bundle">技能包</span></div>
+              <div class="version-cell">v1.0.0</div>
+              <div class="status-cell draft"><span class="dot"></span>草稿</div>
+              <div class="visibility-cell unset"><span data-icon="eye" class="icon-xs"></span>未设置</div>
+              <div class="scan-cell warning"><span data-icon="clock" class="icon-xs"></span>待扫描</div>
+              <div class="usage-cell"><strong>0</strong><span>次整包安装</span></div>
+              <div class="row-more" data-icon="more"></div>
+            </div>
+
+            <div class="table-footer">
+              <span>显示 1–6 项，共 12 项资源</span>
+              <div class="pager">
+                <span class="pager-button" data-icon="chevronLeft"></span>
+                <span class="pager-button active">1</span>
+                <span class="pager-button">2</span>
+                <span class="pager-button" data-icon="chevronRight"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <div class="workspace-overlay">
+        <div class="drawer-backdrop"></div>
+        <aside class="drawer admin-drawer" aria-label="设置可见范围">
+          <div class="drawer-header">
+            <div class="drawer-header-copy">
+              <h2 class="drawer-title">设置可见范围</h2>
+              <p class="drawer-subtitle">保存后立即影响客户端目录与资源使用权限</p>
+            </div>
+            <span class="icon-button" data-icon="close"></span>
+          </div>
+
+          <div class="drawer-body">
+            <div class="drawer-resource-summary">
+              <span class="icon-tile bundle" data-icon="layers"></span>
+              <div>
+                <strong>企业办公增强包</strong>
+                <small>技能包 · 4 个技能 · 当前 64 人完整安装</small>
+              </div>
+            </div>
+
+            <section>
+              <div class="drawer-section-label">
+                <span>谁可以看到这个技能包</span>
+              </div>
+              <div class="visibility-options">
+                <div class="visibility-option">
+                  <span class="radio-mark"></span>
+                  <div class="visibility-option-copy">
+                    <div class="visibility-option-title">未设置</div>
+                    <div class="visibility-option-desc">默认状态。不向任何员工展示，客户端不可发现。</div>
+                  </div>
+                </div>
+                <div class="visibility-option selected">
+                  <span class="radio-mark"></span>
+                  <div class="visibility-option-copy">
+                    <div class="visibility-option-title">指定范围</div>
+                    <div class="visibility-option-desc">仅选中的部门或成员可发现、安装和使用。</div>
+                  </div>
+                </div>
+                <div class="visibility-option">
+                  <span class="radio-mark"></span>
+                  <div class="visibility-option-copy">
+                    <div class="visibility-option-title">全员可见</div>
+                    <div class="visibility-option-desc">所有企业成员均可发现；仍需员工主动确认安装。</div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div class="scope-picker">
+              <div class="scope-picker-label">已选择的组织与成员</div>
+              <div class="scope-chips">
+                <span class="scope-chip"><span data-icon="users" class="icon-xs"></span>研发中心 <span data-icon="close" class="icon-xs"></span></span>
+                <span class="scope-chip"><span data-icon="users" class="icon-xs"></span>产品部 <span data-icon="close" class="icon-xs"></span></span>
+                <span class="scope-add"><span data-icon="plus" class="icon-xs"></span>选择部门或成员</span>
+              </div>
+            </div>
+
+            <div class="validation-card">
+              <span data-icon="shield"></span>
+              <span><strong>可见范围校验通过。</strong>包内 4/4 个技能均已覆盖当前范围，员工可见技能包后可以完整安装。</span>
+            </div>
+
+            <div class="impact-card">
+              <strong>预计 86 名员工可见</strong>
+              <p>“可见”只代表员工可以发现技能包，不会自动安装。员工仍需要在客户端点击“整包安装”并确认。</p>
+            </div>
+          </div>
+
+          <div class="drawer-footer">
+            <span class="btn btn-secondary">取消</span>
+            <span class="btn btn-primary">保存可见范围</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

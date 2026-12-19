@@ -15,6 +15,7 @@ import {
   ModelReconnectStatus,
 } from '../../../common/coworkSystemMessages';
 import type { OpenClawSessionPatch } from '../../../common/openclawSession';
+import { AgentId } from '../../../shared/agent/constants';
 import { StagedAttachmentKind } from '../../../shared/attachments/constants';
 import type { CoworkStagedAttachmentInput } from '../../../shared/attachments/types';
 import {
@@ -47,6 +48,7 @@ import {
   stripDataUrlPrefix,
 } from '../../../shared/cowork/imageAttachments';
 import type { CoworkMessageEditRequest, CoworkMessageVersionSwitchRequest } from '../../../shared/cowork/messageEdit';
+import { containsAskModePrompt } from '../../../shared/cowork/planMode';
 import {
   buildSelectedTextPromptSection,
   CoworkSelectedTextSource,
@@ -302,16 +304,33 @@ export interface DshRuntimeAdapterDeps {
     agentId: string,
     optionSkillIds?: string[],
   ) => string[] | null;
+  resolveMemoryEnabled?: (sessionId: string, agentId: string) => boolean;
   resolveAgentHostCapabilities?: (agentId: string) => DshProgressiveCapability[];
   onCapabilityUsed?: (event: { kind: CleanupCapabilityKind; itemId: string }) => void;
+  onEnterpriseResourceUsed?: (event: {
+    kind: 'agent' | 'skill' | 'kit' | 'connector';
+    itemId: string;
+  }) => void;
   waitForMcpConnections?: (signal: AbortSignal) => Promise<void>;
   resolveDefaultPermissionPreset?: () => DshPermissionPreset;
+  isFullAccessAllowed?: () => boolean;
   onPermissionPresetChanged?: (
     preset: DshPermissionPreset,
     coworkSessionId?: string,
   ) => Promise<void> | void;
   readBrowserAnnotationAsset?: DshReadBrowserAnnotationAsset;
   attachmentStageService?: CoworkAttachmentStageService;
+  sanitizeEnterpriseSensitivePrompt?: (input: {
+    segments: string[];
+    sessionId: string;
+    operation: 'start' | 'continue';
+  }) => string[] | null;
+  guardEnterpriseRuntimePrompt?: (input: {
+    segments: string[];
+    sessionId: string;
+    operation: 'start' | 'continue';
+  }) => Promise<{ allowed: boolean; reason?: string }>
+    | { allowed: boolean; reason?: string };
 }
 
 export const DshGoalCommandKind = {
@@ -1033,13 +1052,18 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
   private readonly store: DshCoworkStorePort;
   private readonly resolveModelSelection?: DshRuntimeAdapterDeps['resolveModelSelection'];
   private readonly resolveAllowedSkillIds?: DshRuntimeAdapterDeps['resolveAllowedSkillIds'];
+  private readonly resolveMemoryEnabled?: DshRuntimeAdapterDeps['resolveMemoryEnabled'];
   private readonly resolveAgentHostCapabilities?: DshRuntimeAdapterDeps['resolveAgentHostCapabilities'];
   private readonly onCapabilityUsed?: DshRuntimeAdapterDeps['onCapabilityUsed'];
+  private readonly onEnterpriseResourceUsed?: DshRuntimeAdapterDeps['onEnterpriseResourceUsed'];
   private readonly waitForMcpConnections?: DshRuntimeAdapterDeps['waitForMcpConnections'];
   private readonly resolveDefaultPermissionPreset?: DshRuntimeAdapterDeps['resolveDefaultPermissionPreset'];
+  private readonly isFullAccessAllowedByPolicy?: DshRuntimeAdapterDeps['isFullAccessAllowed'];
   private readonly onPermissionPresetChanged?: DshRuntimeAdapterDeps['onPermissionPresetChanged'];
   private readonly readBrowserAnnotationAsset?: DshReadBrowserAnnotationAsset;
   private readonly attachmentStageService?: CoworkAttachmentStageService;
+  private readonly sanitizeEnterpriseSensitivePrompt?: DshRuntimeAdapterDeps['sanitizeEnterpriseSensitivePrompt'];
+  private readonly guardEnterpriseRuntimePrompt?: DshRuntimeAdapterDeps['guardEnterpriseRuntimePrompt'];
   private readonly messageEditing?: DshMessageEditCoordinator;
   private readonly streamUpdateThrottler: DshStreamUpdateThrottler<{
     sessionId: string;
@@ -1184,13 +1208,18 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     this.store = deps.store;
     this.resolveModelSelection = deps.resolveModelSelection;
     this.resolveAllowedSkillIds = deps.resolveAllowedSkillIds;
+    this.resolveMemoryEnabled = deps.resolveMemoryEnabled;
     this.resolveAgentHostCapabilities = deps.resolveAgentHostCapabilities;
     this.onCapabilityUsed = deps.onCapabilityUsed;
+    this.onEnterpriseResourceUsed = deps.onEnterpriseResourceUsed;
     this.waitForMcpConnections = deps.waitForMcpConnections;
     this.resolveDefaultPermissionPreset = deps.resolveDefaultPermissionPreset;
+    this.isFullAccessAllowedByPolicy = deps.isFullAccessAllowed;
     this.onPermissionPresetChanged = deps.onPermissionPresetChanged;
     this.readBrowserAnnotationAsset = deps.readBrowserAnnotationAsset;
     this.attachmentStageService = deps.attachmentStageService;
+    this.sanitizeEnterpriseSensitivePrompt = deps.sanitizeEnterpriseSensitivePrompt;
+    this.guardEnterpriseRuntimePrompt = deps.guardEnterpriseRuntimePrompt;
     this.streamUpdateThrottler = new DshStreamUpdateThrottler({
       onPersist: ({ sessionId, messageId, content, metadata }) => {
         this.store.updateMessageContent(sessionId, messageId, content, metadata);
@@ -1231,10 +1260,26 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     return null;
   }
 
+  private clampPermissionPresetForPolicy(preset: DshPermissionPreset): DshPermissionPreset {
+    if (
+      preset === DshPermissionPreset.FullAccess
+      && this.isFullAccessAllowedByPolicy?.() === false
+    ) {
+      return DshPermissionPreset.WorkspaceWrite;
+    }
+    return preset;
+  }
+
+  private shouldAutoApprove(requested?: boolean): boolean {
+    return requested === true && this.isFullAccessAllowedByPolicy?.() !== false;
+  }
+
   getEffectivePermissionPreset(coworkSessionId?: string): DshPermissionPreset {
     const explicit = this.getExplicitPermissionPreset(coworkSessionId);
-    if (explicit) return explicit;
-    return this.resolveDefaultPermissionPreset?.() ?? DEFAULT_DSH_PERMISSION_PRESET;
+    if (explicit) return this.clampPermissionPresetForPolicy(explicit);
+    return this.clampPermissionPresetForPolicy(
+      this.resolveDefaultPermissionPreset?.() ?? DEFAULT_DSH_PERMISSION_PRESET,
+    );
   }
 
   async setSessionPermissionPreset(
@@ -1243,6 +1288,12 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     checkAccess?: () => void,
   ): Promise<void> {
     checkAccess?.();
+    if (
+      preset === DshPermissionPreset.FullAccess
+      && this.isFullAccessAllowedByPolicy?.() === false
+    ) {
+      throw new Error(t('enterpriseFullAccessDisabled'));
+    }
     if (coworkSessionId) {
       const nativeId = this.resolveExistingDshSessionId(coworkSessionId);
       const commit = () => {
@@ -1323,6 +1374,27 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     prompt: string,
     options: CoworkStartOptions = {},
   ): Promise<void> {
+    await this.guardPromptForRuntime(
+      sessionId,
+      prompt,
+      'start',
+      options.selectedTextSnippets,
+      options.userMessageContent,
+    );
+    const sanitized = this.sanitizePromptForRuntime(
+      sessionId,
+      prompt,
+      'start',
+      options.selectedTextSnippets,
+      options.userMessageContent,
+    );
+    prompt = sanitized.prompt;
+    if (sanitized.selectedTextSnippets !== options.selectedTextSnippets) {
+      options = { ...options, selectedTextSnippets: sanitized.selectedTextSnippets };
+    }
+    if (sanitized.userMessageContent !== options.userMessageContent) {
+      options = { ...options, userMessageContent: sanitized.userMessageContent };
+    }
     await withLocalGoalCommand(sessionId, prompt, () => this.runTurn(sessionId, prompt, {
       isContinue: false,
       imSessionTitle: options.imSessionTitle,
@@ -1336,6 +1408,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       userMessageContent: options.userMessageContent,
       skillIds: options.skillIds,
       messageSkillIds: options.messageSkillIds,
+      kitIds: options.kitIds,
       selectedTextSnippets: options.selectedTextSnippets,
       browserAnnotations: options.browserAnnotations,
       systemPrompt: options.systemPrompt,
@@ -1358,6 +1431,27 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     prompt: string,
     options: CoworkContinueOptions = {},
   ): Promise<void> {
+    await this.guardPromptForRuntime(
+      sessionId,
+      prompt,
+      'continue',
+      options.selectedTextSnippets,
+      options.userMessageContent,
+    );
+    const sanitized = this.sanitizePromptForRuntime(
+      sessionId,
+      prompt,
+      'continue',
+      options.selectedTextSnippets,
+      options.userMessageContent,
+    );
+    prompt = sanitized.prompt;
+    if (sanitized.selectedTextSnippets !== options.selectedTextSnippets) {
+      options = { ...options, selectedTextSnippets: sanitized.selectedTextSnippets };
+    }
+    if (sanitized.userMessageContent !== options.userMessageContent) {
+      options = { ...options, userMessageContent: sanitized.userMessageContent };
+    }
     await withLocalGoalCommand(sessionId, prompt, () => this.runTurn(sessionId, prompt, {
       isContinue: true,
       fileBaseline: options.fileBaseline,
@@ -1373,6 +1467,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       userMessageContent: options.userMessageContent,
       skillIds: options.skillIds,
       messageSkillIds: options.messageSkillIds,
+      kitIds: options.kitIds,
       selectedTextSnippets: options.selectedTextSnippets,
       browserAnnotations: options.browserAnnotations,
       systemPrompt: options.systemPrompt,
@@ -1390,6 +1485,72 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
   async editMessage(request: CoworkMessageEditRequest, options: CoworkContinueOptions): Promise<void> {
     if (!this.messageEditing) throw new Error('Message editing is unavailable.');
     await this.messageEditing.edit(request, options);
+  }
+
+  private sanitizePromptForRuntime(
+    sessionId: string,
+    prompt: string,
+    operation: 'start' | 'continue',
+    selectedTextSnippets?: CoworkStartOptions['selectedTextSnippets'],
+    userMessageContent?: string,
+  ): {
+    prompt: string;
+    selectedTextSnippets?: CoworkStartOptions['selectedTextSnippets'];
+    userMessageContent?: string;
+  } {
+    if (!this.sanitizeEnterpriseSensitivePrompt) {
+      return { prompt, selectedTextSnippets, userMessageContent };
+    }
+    const segments = [
+      prompt,
+      ...(selectedTextSnippets ?? []).map(snippet => snippet.text),
+      ...(userMessageContent !== undefined ? [userMessageContent] : []),
+    ];
+    const guarded = this.sanitizeEnterpriseSensitivePrompt({
+      segments,
+      sessionId,
+      operation,
+    });
+    if (guarded === null) throw new Error(t('enterpriseSensitiveDataBlocked'));
+    if (guarded.length === segments.length && guarded.every((segment, index) => (
+      segment === segments[index]
+    ))) {
+      return { prompt, selectedTextSnippets, userMessageContent };
+    }
+    const userMessageIndex = 1 + (selectedTextSnippets?.length ?? 0);
+    return {
+      prompt: guarded[0] ?? prompt,
+      selectedTextSnippets: selectedTextSnippets?.map((snippet, index) => ({
+        ...snippet,
+        text: guarded[index + 1] ?? snippet.text,
+      })),
+      userMessageContent: userMessageContent !== undefined
+        ? guarded[userMessageIndex] ?? userMessageContent
+        : undefined,
+    };
+  }
+
+  private async guardPromptForRuntime(
+    sessionId: string,
+    prompt: string,
+    operation: 'start' | 'continue',
+    selectedTextSnippets?: CoworkStartOptions['selectedTextSnippets'],
+    userMessageContent?: string,
+  ): Promise<void> {
+    if (!this.guardEnterpriseRuntimePrompt) return;
+    const segments = [
+      prompt,
+      ...(selectedTextSnippets ?? []).map(snippet => snippet.text),
+      ...(userMessageContent !== undefined ? [userMessageContent] : []),
+    ];
+    const decision = await this.guardEnterpriseRuntimePrompt({
+      segments,
+      sessionId,
+      operation,
+    });
+    if (!decision.allowed) {
+      throw new Error(decision.reason || t('enterpriseRuntimePromptBlocked'));
+    }
   }
 
   async recoverMessageEdit(sessionId: string, operationId: string): Promise<void> {
@@ -2169,6 +2330,9 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         userQuestionsDisabled: session.userQuestionsDisabled,
         goalToolsEnabled: true,
         allowedSkillIds,
+        ...(this.resolveMemoryEnabled
+          ? { memoryEnabled: this.resolveMemoryEnabled(sessionId, agentId) }
+          : {}),
         selectedSkillIds: [],
         customSystemPrompt: effectiveSystemPrompt,
         remoteRequestId: null,
@@ -2224,6 +2388,8 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       this.store.updateSession(sessionId, { status: 'running' });
       this.emit('sessionStatus', sessionId, 'running');
 
+      const initialCursor = await this.readDshSessionCursor(client, dshSessionId);
+      checkAccess?.();
       const followStream = client.followSession<Record<string, unknown>>(
         {
           address: { kind: 'session', sessionId: dshSessionId },
@@ -2232,7 +2398,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         },
         abortController.signal,
       );
-      void this.consumeFollowStream(turn, followStream);
+      void this.consumeFollowStream(turn, followStream, initialCursor);
 
       let execution: Awaited<ReturnType<DshTypertClient['executeCommand']>>;
       try {
@@ -3600,7 +3766,11 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       return Promise.resolve({ kind: 'next' });
     }
 
-    if (kind === 'approval' && this.activeTurns.get(coworkSessionId)?.autoApprove) {
+    if (
+      kind === 'approval'
+      && this.activeTurns.get(coworkSessionId)?.autoApprove
+      && this.isFullAccessAllowedByPolicy?.() !== false
+    ) {
       const callId = typeof evt.request.callId === 'string' ? evt.request.callId : null;
       if (callId) {
         this.hostManager.consumeApprovalCallContext?.(callId);
@@ -3792,6 +3962,21 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     return client.getSessionProjections(dshSessionId).catch((): null => null);
   }
 
+  private async readDshSessionCursor(
+    client: Pick<DshTypertClient, 'getSessionState'>,
+    dshSessionId: string,
+  ): Promise<number | undefined> {
+    if (typeof client.getSessionState !== 'function') return undefined;
+    try {
+      const state = await client.getSessionState(dshSessionId);
+      return typeof state.cursor === 'number' && Number.isFinite(state.cursor)
+        ? state.cursor
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   resolveExistingDshSessionId(coworkSessionId: string): string | null {
     const active = this.activeTurns.get(coworkSessionId);
     if (active) return active.dshSessionId;
@@ -3822,6 +4007,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       userMessageContent?: string;
       skillIds?: string[];
       messageSkillIds?: string[];
+      kitIds?: string[];
       selectedTextSnippets?: CoworkStartOptions['selectedTextSnippets'];
       browserAnnotations?: CoworkStartOptions['browserAnnotations'];
       systemPrompt?: string;
@@ -4103,6 +4289,23 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       // `customSystemPrompt` (including `''`) so turning off Plan Mode clears the
       // previous turn's `# Plan Mode` system prompt in `ops-rpc.mjs`.
       const agentId = params.agentId || session.agentId || 'main';
+      if (agentId && agentId !== AgentId.Main) {
+        try {
+          this.onEnterpriseResourceUsed?.({ kind: 'agent', itemId: agentId });
+        } catch {
+          // Enterprise analytics are best-effort and must never block a turn.
+        }
+      }
+      if (Array.isArray(params.kitIds)) {
+        for (const kitId of new Set(params.kitIds)) {
+          if (!kitId?.trim()) continue;
+          try {
+            this.onEnterpriseResourceUsed?.({ kind: 'kit', itemId: kitId.trim() });
+          } catch {
+            // Enterprise analytics are best-effort and must never block a turn.
+          }
+        }
+      }
       if (this.onCapabilityUsed && Array.isArray(params.messageSkillIds)) {
         for (const skillId of params.messageSkillIds) {
           if (typeof skillId === 'string' && skillId.trim()) {
@@ -4185,9 +4388,15 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       }
 
       const explicitPermissionPreset = this.getExplicitPermissionPreset(sessionId);
-      const effectivePermissionPreset = params.autoApprove
-        ? DshPermissionPreset.FullAccess
-        : (explicitPermissionPreset ?? this.getEffectivePermissionPreset(sessionId));
+      const autoApprove = this.shouldAutoApprove(params.autoApprove);
+      const isAskReadOnlyTurn = containsAskModePrompt(boundCustomSystemPrompt);
+      const effectivePermissionPreset = isAskReadOnlyTurn
+        ? DshPermissionPreset.ReadOnly
+        : autoApprove
+          ? DshPermissionPreset.FullAccess
+          : this.clampPermissionPresetForPolicy(
+            explicitPermissionPreset ?? this.getEffectivePermissionPreset(sessionId),
+          );
 
       const goalToolsEnabled = Boolean(session.goal || latestSessionMeta?.goal || goalPrompt);
       const desktopTitle = latestSessionMeta?.title ?? session.title;
@@ -4204,6 +4413,9 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         userQuestionsDisabled: session.userQuestionsDisabled,
         ...(goalToolsEnabled ? { goalToolsEnabled: true } : {}),
         allowedSkillIds,
+        ...(this.resolveMemoryEnabled
+          ? { memoryEnabled: this.resolveMemoryEnabled(sessionId, agentId) }
+          : {}),
         selectedSkillIds: resolveSelectedSkillIdsForTurn(persistedContent, params.messageSkillIds),
         customSystemPrompt: boundCustomSystemPrompt,
         skipTodoUpdates: params.skipTodoUpdates === true || requestsNoTodoUpdates(prompt),
@@ -4212,7 +4424,11 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         imDeliveryInstruction: params.imDeliveryInstruction ?? '',
         ...(session.executionMode ? { executionMode: session.executionMode } : {}),
         permissionPreset: effectivePermissionPreset,
-        ...(!params.autoApprove && explicitPermissionPreset ? { permissionPresetExplicit: true } : {}),
+        ...(isAskReadOnlyTurn
+          ? { permissionPresetExplicit: false }
+          : !autoApprove && explicitPermissionPreset
+            ? { permissionPresetExplicit: true }
+            : {}),
         ...(unlockedCapabilities.length > 0 ? { unlockedCapabilities } : {}),
         contextWindowSelection,
         contextWindowOverride,
@@ -4322,7 +4538,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
           traceId: llmTrace.traceId,
           abortController,
           confirmationMode: params.confirmationMode,
-          autoApprove: Boolean(params.autoApprove),
+          autoApprove,
           ignoreStaleAbortedTurnEnd: hadRecentCancel,
           cancelledDshTurnNumber: cancelledTurnNumber,
           goalArmed: true, checkAccess: params.checkAccount,
@@ -4336,6 +4552,8 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         this.store.updateSession(sessionId, { status: 'running' });
         this.emit('sessionStatus', sessionId, 'running');
 
+        const initialCursor = await this.readDshSessionCursor(client, dshSessionId);
+        params.checkAccount?.();
         const followStream = client.followSession<Record<string, unknown>>(
           {
             address: { kind: 'session', sessionId: dshSessionId },
@@ -4344,7 +4562,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
           },
           abortController.signal,
         );
-        const streamTask = this.consumeFollowStream(turn, followStream);
+        const streamTask = this.consumeFollowStream(turn, followStream, initialCursor);
 
         try {
           params.checkAccount?.();
@@ -4400,7 +4618,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         traceId: llmTrace.traceId,
         abortController,
         confirmationMode: params.confirmationMode,
-        autoApprove: Boolean(params.autoApprove),
+        autoApprove,
         ignoreStaleAbortedTurnEnd: hadRecentCancel,
         cancelledDshTurnNumber: cancelledTurnNumber,
         goalArmed: false,
@@ -4862,6 +5080,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
   private async consumeFollowStream(
     turn: ActiveTurnState,
     stream: AsyncGenerator<Record<string, unknown>, void, void>,
+    initialCursor?: number,
   ): Promise<void> {
     const { coworkSessionId, dshSessionId } = turn;
     const authorized = () => {
@@ -4885,7 +5104,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       }, signal, () => { turn.followInterrupted = true; }, this.wiredClient ?? undefined, () => {
           turn.turnAborted = true;
           turn.replyInterrupted = true;
-        });
+        }, initialCursor === undefined ? undefined : { initialCursor });
       for await (const frame of frames) {
         if (!authorized()) return;
         if (turn.abortController.signal.aborted) break;
@@ -5432,6 +5651,31 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         const callId = String(data.callId ?? randomUUID());
         const toolName = String(data.name ?? 'tool');
         const toolInput = parseToolArgs(data.arguments);
+        if (toolName === 'skill' && typeof toolInput.name === 'string' && toolInput.name.trim()) {
+          try {
+            this.onEnterpriseResourceUsed?.({
+              kind: 'skill',
+              itemId: toolInput.name.trim(),
+            });
+          } catch {
+            // Enterprise analytics are best-effort and must never block a tool.
+          }
+        }
+        if (toolName.startsWith('mcp__')) {
+          const qualified = toolName.slice('mcp__'.length);
+          const separator = qualified.indexOf('__');
+          const serverName = separator > 0 ? qualified.slice(0, separator) : '';
+          if (serverName) {
+            try {
+              this.onEnterpriseResourceUsed?.({
+                kind: 'connector',
+                itemId: serverName,
+              });
+            } catch {
+              // Enterprise analytics are best-effort and must never block a tool.
+            }
+          }
+        }
         if (this.onCapabilityUsed) {
           if (toolName === 'skill' && typeof toolInput.name === 'string' && toolInput.name.trim()) {
             this.onCapabilityUsed({ kind: CleanupCapabilityKind.Skill, itemId: toolInput.name.trim() });

@@ -43,6 +43,8 @@ export interface KitSkillMetadata {
 
 export interface InstalledKitSkills {
   skillIds: string[];
+  /** Skill directories created by this kit. Reused local or built-in skills stay untouched. */
+  ownedSkillIds?: string[];
   metadata?: Record<string, KitSkillMetadata>;
 }
 
@@ -50,11 +52,26 @@ export interface InstalledKitRecord {
   id: string;
   version: string;
   installedAt: number;
+  name?: string | LocalizedText;
+  description?: string | LocalizedText;
+  icon?: string;
+  author?: string;
+  source?: KitSource;
+  /** Local plugin availability. Legacy records without this field are enabled. */
+  enabled?: boolean;
   workflowKind?: SkinWorkflowKind;
   skills: InstalledKitSkills | null;
   mcpServers: unknown[];
   connectors: unknown[];
+  cliTools?: unknown[];
 }
+
+export const KitSource = {
+  Store: 'store',
+  Local: 'local',
+  Builtin: 'builtin',
+} as const;
+export type KitSource = typeof KitSource[keyof typeof KitSource];
 
 export const KitStoreKey = {
   Installed: 'kits_installed',
@@ -63,6 +80,8 @@ export type KitStoreKey = typeof KitStoreKey[keyof typeof KitStoreKey];
 
 export const KitIpcChannel = {
   FetchStore: 'kits:fetchStore',
+  SetEnabled: 'kits:setEnabled',
+  Changed: 'kits:changed',
 } as const;
 
 export type KitStoreResponse =

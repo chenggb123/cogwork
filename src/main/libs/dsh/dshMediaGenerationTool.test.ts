@@ -12,6 +12,29 @@ const name = MediaGenerationTool.Image;
 const context = { agentId: 'artist', coworkSessionId: 'conversation', callId: 'call-1' };
 
 describe('LobsterAI media generation in dsh', () => {
+  test('publishes image-gen and media-gen only when the backend authorizes each capability', () => {
+    const imageOnly = createDshMediaGenerationProvider(
+      vi.fn(),
+      undefined,
+      tool => tool === MediaGenerationTool.Image,
+    );
+    expect(imageOnly.listDescriptors().map(tool => tool.name)).toEqual([
+      MediaGenerationTool.Image,
+      SkinToolName.Manage,
+    ]);
+    const videoOnly = createDshMediaGenerationProvider(
+      vi.fn(),
+      undefined,
+      tool => tool === MediaGenerationTool.Video,
+    );
+    expect(videoOnly.listDescriptors().map(tool => tool.name)).toEqual([
+      MediaGenerationTool.Video,
+      SkinToolName.Manage,
+    ]);
+    expect(imageOnly.listDescriptors()[0]?.name).toBe('image-gen');
+    expect(videoOnly.listDescriptors()[0]?.name).toBe('media-gen');
+  });
+
   test('uses the bound conversation and native call ID, preserving the desktop response', async () => {
     const response = { content: [{ type: 'text', text: 'Task 1' }], details: { taskId: '1', status: 'pending' } };
     const submit = vi.fn().mockResolvedValue(response);
@@ -50,7 +73,7 @@ describe('LobsterAI media generation in dsh', () => {
     expect(buildDshMediaTurnInstruction(undefined, undefined, SkinWorkflowKind.SkinPack)).not.toContain('create_draft');
     const directOnly = buildDshMediaTurnInstruction(undefined, [ref], SkinWorkflowKind.SkinPack);
     expect(directOnly).toContain('"@image1"');
-    expect(directOnly).toContain('Do NOT call lobsterai_image_generate');
+    expect(directOnly).toContain('Do NOT call image-gen');
   });
 
   test('rejects unbound and aborted submissions before invoking the account service', async () => {

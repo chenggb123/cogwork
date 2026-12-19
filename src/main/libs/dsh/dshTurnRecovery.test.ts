@@ -87,6 +87,24 @@ describe('DSH turn recovery', () => {
     expect(getSessionEvents).toHaveBeenCalledExactlyOnceWith('session', { throughSeq: 9, beforeSeq: 8, maxMessages: 100 });
   });
 
+  test('replays a command turn from its pre-command cursor without a prompt request id', async () => {
+    const goalComplete = event(7, 'goal/change', {
+      operation: 'complete',
+      goal: { id: 'goal-1', objective: 'Ship it', phase: 'complete' },
+    });
+    const end = event(9, 'turn/end', { reason: { kind: 'completed', turn: 1 } });
+    const first = stream([{ type: 'snapshot', cursor: 9, records: [goalComplete, end] }]);
+    const client = clientWith({});
+    const recovered = [];
+
+    for await (const frame of followDshTurn(first, 'session', undefined, async () => client,
+      new AbortController().signal, vi.fn(), undefined, undefined, { initialCursor: 5 })) {
+      recovered.push(frame);
+    }
+
+    expect(recovered).toEqual([goalComplete, end]);
+  });
+
   test('replays only unseen chunks from the active model attempt', async () => {
     const chunk = (text: string, index: number) => ({ type: 'assistant-stream', frame: {
       type: 'chunk', attemptId: 'attempt', index, chunk: { type: 'text-delta', text },

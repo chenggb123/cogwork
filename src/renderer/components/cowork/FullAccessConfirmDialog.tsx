@@ -12,6 +12,7 @@ import React, { useId } from 'react';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CONFIRM_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   FULL_ACCESS_RISK_ITEMS,
   FullAccessRiskItemId,
@@ -68,15 +69,14 @@ const FullAccessConfirmDialog: React.FC<FullAccessConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={handleCancel}
       onEscape={handleCancel}
-      overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
+      escapeDisabled={confirming}
+      role="alertdialog"
+      ariaLabelledby={titleId}
+      ariaDescribedby={descriptionId}
+      overlayClassName={MODAL_OVERLAY_CONFIRM_CLASS}
+      className={`modal-content w-full max-w-[460px] overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-      >
+      <div>
         <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <ShieldExclamationIcon

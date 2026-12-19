@@ -3,6 +3,7 @@ import React, { useEffect, useId, useState } from 'react';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CRITICAL_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface ModelSwitchConfirmDialogProps {
   isOpen: boolean;
@@ -50,16 +51,14 @@ const ModelSwitchConfirmDialog: React.FC<ModelSwitchConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={handleCancel}
       onEscape={handleCancel}
-      overlayClassName="fixed inset-0 z-[10050] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-[440px] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
+      escapeDisabled={confirming}
+      role="alertdialog"
+      ariaLabelledby={titleId}
+      ariaDescribedby={descriptionId}
+      overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+      className={`modal-content w-full max-w-[440px] overflow-hidden p-6 ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        className="p-6"
-      >
+      <div>
         <h2 id={titleId} className="text-base font-semibold leading-6 text-foreground">
           {i18nService.t('coworkModelSwitchConfirmTitle')}
         </h2>

@@ -1,8 +1,12 @@
 import type { McpAuthMode } from '../../shared/mcp/auth';
 import type { McpManagedConnection, McpManagedProvider } from '../../shared/mcp/constants';
-import type { McpMarketplaceConnector } from '../../shared/mcp/marketplace';
+import type {
+  McpMarketplaceConnector,
+  McpOAuthPublicClientConfig,
+} from '../../shared/mcp/marketplace';
 import type { McpToolFilter } from '../../shared/mcp/toolFilter';
 
+export type { McpOAuthPublicClientConfig };
 export type { McpToolFilter };
 
 // MCP Server type definitions
@@ -26,6 +30,7 @@ export interface McpServerConfig {
   url?: string;                  // sse / http
   headers?: Record<string, string>; // sse / http
   auth?: McpAuthMode;            // sse / http: 'oauth' = sign in via MCP OAuth (OpenClaw stores the token)
+  oauthConfig?: McpOAuthPublicClientConfig;
   tokenValues?: Record<string, string>; // marketplace connector credential form values (re-shown on edit)
   toolFilter?: McpToolFilter;    // expose only / hide selected tools
   supportsParallelToolCalls?: boolean; // allow parallel execution of this server's tools
@@ -70,6 +75,7 @@ export interface McpServerFormData {
   url?: string;
   headers?: Record<string, string>;
   auth?: McpAuthMode;
+  oauthConfig?: McpOAuthPublicClientConfig;
   tokenValues?: Record<string, string>;
   toolFilter?: McpToolFilter;
   supportsParallelToolCalls?: boolean;
@@ -122,11 +128,13 @@ export interface McpMarketplaceServer {
   auth?: unknown;
   tokenSchema?: unknown;
   tokenAuth?: unknown;
+  oauthConfig?: unknown;
   allowedTools?: unknown;
   requestTimeoutMs?: unknown;
   connectionTimeoutMs?: unknown;
   examples_zh?: unknown;
   examples_en?: unknown;
+  cliVersion?: unknown;
 }
 
 // Managed providers use their local OAuth implementation and only need their ID in the feed.

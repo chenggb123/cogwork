@@ -12,6 +12,7 @@ import { i18nService } from '../../services/i18n';
 import { NimQrLoginErrorCode, NimQrLoginStatus, pollQrLogin, startQrLogin } from '../../services/nimQrLogin';
 import type { IMConnectivityTestResult, NimInstanceConfig, NimInstanceStatus, NimOpenClawConfig } from '../../types/im';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { NimDownloadPlatform, NimDownloadQrImage } from './constants';
 import type { UiHint } from './SchemaForm';
 import { SchemaForm } from './SchemaForm';
@@ -556,12 +557,14 @@ const NimInstanceSettings: React.FC<NimInstanceSettingsProps> = ({
       {isDownloadModalOpen && (
         <Modal
           onClose={() => setIsDownloadModalOpen(false)}
-          overlayClassName="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-          className="w-full max-w-md bg-surface rounded-2xl shadow-modal border border-border overflow-hidden"
+          onEscape={() => setIsDownloadModalOpen(false)}
+          ariaLabelledby="nim-download-modal-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`w-full max-w-md overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
           <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">{i18nService.t('imNimDownloadModalTitle')}</h3>
+              <h3 id="nim-download-modal-title" className="text-sm font-semibold text-foreground">{i18nService.t('imNimDownloadModalTitle')}</h3>
               <p className="text-xs text-secondary mt-1">{i18nService.t('imNimDownloadModalDesc')}</p>
             </div>
             <button

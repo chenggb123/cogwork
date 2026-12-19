@@ -17,13 +17,6 @@ interface Options {
   getTarget(): { ready?: boolean; dataSpaceId?: string; dataGeneration?: string; targetId?: string | null; connectionAttemptId?: string };
   fetch(url: string, signal: AbortSignal): Promise<{ ok: boolean; status: number; retryAfter?: string | null }>;
 }
-const environments: Record<string, 'production' | 'test'> = {
-  'https://lobsterai-server.youdao.com': 'production',
-  'https://lobsterai-server-dev.inner.youdao.com': 'test',
-  'https://lobsterai-server.inner.youdao.com': 'test',
-  'https://lobsterai-server-test.youdao.com': 'test',
-};
-
 /** Cache configuration outside message/token paths; business callbacks only copy this snapshot. */
 export function initializeRemoteTelemetry(options: Options) {
   let common: MainLogUrlContext | null = null;
@@ -43,7 +36,7 @@ export function initializeRemoteTelemetry(options: Options) {
       const route = options.getRoute();
       const epoch = createHash('sha256').update(JSON.stringify([common?.userId, owner?.userId, owner?.scopeKey, route, target.targetId])).digest('hex');
       const context = { epoch, enabled, contextReady: target.ready === true || Boolean(target.targetId), installationId: common?.installationId ?? null, appVersion: options.appVersion,
-        environment, userId: common?.userId, identityNamespace, remoteEnvironment: environments[route] ?? 'unknown',
+        environment, userId: common?.userId, identityNamespace, remoteEnvironment: 'unknown',
         remoteOwnerId: owner?.userId, scopeKind: owner?.scopeKey === 'personal' ? 'personal' : owner ? 'enterprise' : undefined,
         ownerScopeId: owner?.scopeKey, deviceId: state?.owner?.userId === owner?.userId && state?.owner?.scopeKey === owner?.scopeKey ? state?.deviceId : undefined,
         dataSpaceId: target.dataSpaceId, dataGeneration: target.dataGeneration,

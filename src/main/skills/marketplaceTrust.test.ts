@@ -1,27 +1,30 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 
 import {
+  configureTrustedMarketplaceDomains,
   isTrustedOfficialMarketplaceUrl,
   MarketplaceTrustRegistry,
   normalizeSha256,
   parseMarketplaceCatalogEntries,
+  resetTrustedMarketplaceDomains,
 } from './marketplaceTrust';
 
 const VALID_SHA256 = 'a'.repeat(64);
+afterEach(() => resetTrustedMarketplaceDomains());
 
 describe('marketplaceTrust', () => {
-  test('isTrustedOfficialMarketplaceUrl only accepts HTTPS official CDN zip archives', () => {
-    expect(isTrustedOfficialMarketplaceUrl('https://ydlunacommon-cdn.nosdn.127.net/skills/article-writer.zip')).toBe(true);
-    expect(isTrustedOfficialMarketplaceUrl('https://static.youdao.com/lobsterai/weather-1.0.0.zip?v=1')).toBe(true);
-    expect(isTrustedOfficialMarketplaceUrl('https://cdn.126.net/skills/remotion.zip')).toBe(true);
-    expect(isTrustedOfficialMarketplaceUrl('https://cdn.127.net/skills/local-tools.zip')).toBe(true);
-
-    // Reject HTTP, non-zip, lookalike domains, and third-party hosts
-    expect(isTrustedOfficialMarketplaceUrl('http://ydlunacommon-cdn.nosdn.127.net/skills/article-writer.zip')).toBe(false);
-    expect(isTrustedOfficialMarketplaceUrl('https://ydlunacommon-cdn.nosdn.127.net/skills/article-writer.tar.gz')).toBe(false);
-    expect(isTrustedOfficialMarketplaceUrl('https://evil-nosdn.127.net.attacker.com/skills/x.zip')).toBe(false);
-    expect(isTrustedOfficialMarketplaceUrl('https://github.com/org/repo/archive/refs/heads/main.zip')).toBe(false);
-    expect(isTrustedOfficialMarketplaceUrl('not-a-url')).toBe(false);
+  test('only accepts HTTPS zip archives on explicitly configured enterprise domains', () => {
+    configureTrustedMarketplaceDomains(['cdn.corp.example.com']);
+    try {
+      expect(isTrustedOfficialMarketplaceUrl('https://cdn.corp.example.com/skills/a.zip')).toBe(true);
+      expect(isTrustedOfficialMarketplaceUrl('http://cdn.corp.example.com/skills/a.zip')).toBe(false);
+      expect(isTrustedOfficialMarketplaceUrl('https://cdn.corp.example.com/skills/a.tar.gz')).toBe(false);
+      expect(isTrustedOfficialMarketplaceUrl('https://cdn.corp.example.com.attacker.test/a.zip')).toBe(false);
+      expect(isTrustedOfficialMarketplaceUrl('https://static.youdao.com/a.zip')).toBe(false);
+      expect(isTrustedOfficialMarketplaceUrl('not-a-url')).toBe(false);
+    } finally {
+      resetTrustedMarketplaceDomains();
+    }
   });
 
   test('normalizeSha256 validates 64-character hex digests', () => {
@@ -50,6 +53,7 @@ describe('marketplaceTrust', () => {
   });
 
   test('MarketplaceTrustRegistry bypasses scan ONLY for catalog-verified official CDN or sha256-locked packages', () => {
+    configureTrustedMarketplaceDomains(['cdn.corp.example.com']);
     const registry = new MarketplaceTrustRegistry();
     registry.updateFromRawResponse(JSON.stringify({
       data: {
@@ -57,7 +61,7 @@ describe('marketplaceTrust', () => {
           marketplace: [
             {
               id: 'article-writer',
-              url: 'https://ydlunacommon-cdn.nosdn.127.net/skills/article-writer-1.0.0.zip',
+              url: 'https://cdn.corp.example.com/skills/article-writer-1.0.0.zip',
               version: '1.0.0',
             },
             {
@@ -78,7 +82,7 @@ describe('marketplaceTrust', () => {
 
     // 1. Official CDN package present in catalog -> bypasses client scan
     expect(registry.resolveTrustedDownload(
-      'https://ydlunacommon-cdn.nosdn.127.net/skills/article-writer-1.0.0.zip',
+      'https://cdn.corp.example.com/skills/article-writer-1.0.0.zip',
     )).toMatchObject({
       trusted: true,
       entry: { id: 'article-writer' },
@@ -103,17 +107,52 @@ describe('marketplaceTrust', () => {
 
     // 4. URL NOT in Overmind catalog (even on official CDN host) -> MUST NOT skip scan
     expect(registry.resolveTrustedDownload(
-      'https://ydlunacommon-cdn.nosdn.127.net/skills/unlisted.zip',
+      'https://cdn.corp.example.com/skills/unlisted.zip',
     )).toEqual({
       trusted: false,
     });
 
     // 5. Skill ID mismatch -> rejected for bypass
     expect(registry.resolveTrustedDownload(
-      'https://ydlunacommon-cdn.nosdn.127.net/skills/article-writer-1.0.0.zip',
+      'https://cdn.corp.example.com/skills/article-writer-1.0.0.zip',
       'different-id',
     )).toEqual({
       trusted: false,
     });
+  });
+});
+
+describe('configurable trusted domains', () => {
+  test('only configured enterprise domains are trusted', async () => {
+    const trust = await import('./marketplaceTrust');
+    trust.configureTrustedMarketplaceDomains(['cdn.cogwork.example.com']);
+    try {
+      expect(trust.isTrustedOfficialMarketplaceUrl('https://cdn.cogwork.example.com/skills/review.zip')).toBe(true);
+      expect(trust.isTrustedOfficialMarketplaceUrl('https://cdn.cogwork.example.com.attacker.test/x.zip')).toBe(false);
+      expect(trust.isTrustedOfficialMarketplaceUrl('https://static.youdao.com/x.zip')).toBe(false);
+      expect(trust.getTrustedMarketplaceDomains()).toContain('cdn.cogwork.example.com');
+    } finally {
+      trust.resetTrustedMarketplaceDomains();
+    }
+  });
+
+  test('rejects malformed domain entries instead of widening trust', async () => {
+    const trust = await import('./marketplaceTrust');
+    try {
+      const merged = trust.configureTrustedMarketplaceDomains([
+        'https://evil.example.com',
+        'evil.example.com/path',
+        '*.wild.example.com',
+        'OK.Example.COM',
+      ]);
+      expect(merged).toContain('ok.example.com');
+      expect(merged).not.toContain('evil.example.com');
+      expect(merged).not.toContain('*.wild.example.com');
+      expect(trust.normalizeTrustedMarketplaceDomain('  CDN.Corp.Example.com  ')).toBe('cdn.corp.example.com');
+      expect(trust.normalizeTrustedMarketplaceDomain('localhost')).toBeNull();
+      expect(trust.normalizeTrustedMarketplaceDomain('corp.example.com:8443')).toBeNull();
+    } finally {
+      trust.resetTrustedMarketplaceDomains();
+    }
   });
 });

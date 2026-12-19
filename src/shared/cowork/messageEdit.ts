@@ -1,3 +1,8 @@
+import type {
+  EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionNotice,
+} from '../enterpriseAccount/sensitiveDataPolicy';
+
 export const CoworkMessageEditPhase = {
   Prepared: 'prepared',
   Rewound: 'rewound',
@@ -13,6 +18,7 @@ export interface CoworkMessageEditRequest {
   messageId: string;
   prompt: string;
   removedImageIndexes?: number[];
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
 }
 
 export interface CoworkMessageEditPending {
@@ -29,6 +35,8 @@ export interface CoworkMessageEditResult {
   pending?: CoworkMessageEditPending;
   /** After a version switch: the message that heads the version now shown. */
   messageId?: string;
+  code?: string;
+  enterpriseSensitiveData?: EnterpriseSensitiveDataSubmissionNotice;
 }
 
 /** Where a user message sits among the versions an edit left at the same point; `index` is 1-based. */

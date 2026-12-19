@@ -1,3 +1,4 @@
+import { KitSource } from '../../shared/kit/constants';
 import type { InstalledKit, MarketplaceKit } from '../types/kit';
 
 const MARKETPLACE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -6,6 +7,39 @@ export interface MarketplaceKitCatalog {
   kits: MarketplaceKit[];
   error: string | null;
 }
+
+export const installedLocalKits = (
+  installed: Record<string, InstalledKit>,
+): MarketplaceKit[] => Object.values(installed)
+  .filter(record => record.source === KitSource.Local)
+  .map(record => ({
+    id: record.id,
+    source: KitSource.Local,
+    name: record.name ?? record.id,
+    description: record.description ?? '',
+    ...(record.icon ? { icon: record.icon } : {}),
+    ...(record.author ? { author: record.author } : {}),
+    version: record.version,
+    installationPolicy: 'optional' as const,
+    ...(record.skills
+      ? {
+        skills: {
+          bundle: '',
+          list: record.skills.skillIds.map(skillId => {
+            const metadata = record.skills?.metadata?.[skillId];
+            return {
+              id: skillId,
+              name: metadata?.name ?? skillId,
+              ...(metadata?.description ? { description: metadata.description } : {}),
+            };
+          }),
+        },
+      }
+      : {}),
+    mcpServers: record.mcpServers,
+    connectors: record.connectors,
+    cliTools: record.cliTools ?? [],
+  }));
 
 function parseMarketplaceKits(data: string): MarketplaceKit[] {
   const parsed = JSON.parse(data);
@@ -78,21 +112,37 @@ class KitService {
   }
 
   async installKit(kit: MarketplaceKit): Promise<{ success: boolean; error?: string }> {
-    if (!kit.skills?.bundle) {
+    const skillList = kit.skills?.list ?? [];
+    const bundleUrl = kit.skills?.bundle?.trim() ?? '';
+    if (skillList.length > 0 && !bundleUrl) {
       return { success: false, error: 'Kit has no skill bundle URL' };
     }
 
     const result = await window.electron.kits.install({
       kitId: kit.id,
-      bundleUrl: kit.skills.bundle,
+      bundleUrl,
+      ...(kit.skills?.bundleSha256 ? { bundleSha256: kit.skills.bundleSha256 } : {}),
+      ...(kit.skills?.bundleSignature ? { bundleSignature: kit.skills.bundleSignature } : {}),
       version: kit.version ?? '0.0.0',
-      skillListIds: kit.skills.list.map(s => s.id),
-      skillList: kit.skills.list,
+      skillListIds: skillList.map(s => s.id),
+      skillList,
       mcpServers: kit.mcpServers ?? null,
       connectors: kit.connectors ?? null,
+      cliTools: kit.cliTools ?? null,
+      tryAsking: kit.tryAsking ?? null,
     });
 
     return result;
+  }
+
+  async installLocalPlugin(filePath: string): Promise<{ success: boolean; error?: string }> {
+    return window.electron.kits.install({
+      kitId: '',
+      bundleUrl: '',
+      localFilePath: filePath,
+      version: '1.0.0',
+      skillListIds: [],
+    });
   }
 
   async uninstallKit(kitId: string): Promise<{ success: boolean; error?: string }> {
@@ -105,6 +155,18 @@ class KitService {
       return {};
     }
     return result.installed;
+  }
+
+  async setEnabled(kitId: string, enabled: boolean): Promise<{
+    success: boolean;
+    installed?: Record<string, InstalledKit>;
+    error?: string;
+  }> {
+    return window.electron.kits.setEnabled({ kitId, enabled });
+  }
+
+  onChanged(callback: () => void): () => void {
+    return window.electron.kits.onChanged(callback);
   }
 
   clearCache(): void {

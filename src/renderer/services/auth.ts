@@ -22,6 +22,7 @@ import type { ModelRuntimeProfile } from '@shared/providers/modelRuntimeProfiles
 import type { EnterpriseAccountContext } from '../../shared/enterpriseAccount/types';
 import { parseModelPresetId, parseModelPresetPreference } from '../../shared/modelPresets/constants';
 import { parseContextWindowOptions } from '../../shared/providers/modelContextWindow';
+import { parseModelSelectionExplanation } from '../../shared/providers/modelSelectionExplanation';
 import {
   applyEnterpriseAccountContext,
   refreshEnterpriseAccountContext,
@@ -39,6 +40,7 @@ import {
   setLoggedIn,
   setLoggedOut,
   setProfileSummary,
+  setUserProfile,
   updatePurchaseOffer,
   updateQuota,
   type UserProfile,
@@ -59,6 +61,7 @@ import {
   CreditsRefreshReason,
   CreditsRefreshScheduler,
 } from './creditsRefreshScheduler';
+import { getEnterpriseServerLoginUrl } from './enterpriseConsole';
 import { i18nService } from './i18n';
 import { LogReporterAction, reportYdAnalyzer } from './logReporter';
 import { getCreditQuotaSnapshot } from './lowCreditPurchaseOffer';
@@ -158,6 +161,10 @@ export interface AvailableServerModelEntry {
   moreModel?: boolean;
   accessible?: boolean;
   restrictionHint?: string;
+  recommended?: boolean;
+  defaultSource?: unknown;
+  defaultRuleName?: unknown;
+  selectionExplanation?: unknown;
   limitedFree?: boolean;
   limitedFreeActive?: boolean;
   limitedFreeStartAt?: string | null;
@@ -213,10 +220,6 @@ export const isAuthAccountRequestCurrent = (
   && current.accountGeneration === expected.accountGeneration
 );
 
-// Overmind normally answers in a few hundred ms; past this, use a fallback URL.
-const LOGIN_URL_LOOKUP_TIMEOUT_MS = 3_000;
-const LOGIN_URL_LOOKUP_TIMED_OUT = Symbol('loginUrlLookupTimedOut');
-
 const writeAuthRendererLog = (
   level: AuthRendererLogLevel,
   message: string,
@@ -269,7 +272,7 @@ export function mapPricingCatalogTextModelsToServerModels(
     const modelName = readString(model.modelName) || modelId;
     const provider = readString(model.providerLabel)
       || readString(model.provider)
-      || 'LobsterAI';
+      || 'Cogwork';
     const contextWindow = readPositiveNumber(model.contextWindow);
     const costMultiplier = model.limitedFreeActive ? 0 : readPositiveNumber(model.costMultiplier);
     const thinkingConfig = model.supportsThinking === true
@@ -347,8 +350,14 @@ export function mapAvailableServerModelsToModels(
       customTag: parseModelCustomTag(model.customTag),
       busy: model.busy === true,
       moreModel: model.moreModel === true,
+      recommended: model.recommended === true,
       accessible: model.busy !== true && (model.accessible ?? true),
       restrictionHint: model.restrictionHint ?? undefined,
+      defaultSource: model.defaultSource === 'rule' || model.defaultSource === 'global'
+        ? model.defaultSource
+        : undefined,
+      defaultRuleName: readString(model.defaultRuleName) || undefined,
+      selectionExplanation: parseModelSelectionExplanation(model.selectionExplanation),
     };
   });
 }
@@ -422,7 +431,6 @@ class AuthService {
   private quotaRefreshSequence = 0;
   private lastRefreshTime = 0;
   private loginAttemptSequence = 0;
-  private lastResolvedLoginUrl: { lookupUrl: string; value: string } | null = null;
   private unsubBrowserLoginCompletion: (() => void) | null = null;
   private enterpriseQuotaBoundaryTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTriggeredEnterpriseQuotaBoundary = '';
@@ -503,8 +511,8 @@ class AuthService {
     applyEnterpriseAccountContext(null);
     store.dispatch(clearServerModels());
     store.dispatch(clearMediaAccountState());
-    // Like every other signed-out path, fall back to the public catalog so the
-    // selector keeps showing the plan models instead of going empty.
+    // Signed-out users still load the catalog from the configured enterprise
+    // server so the selector keeps showing server-managed models.
     void this.loadPublicPricingCatalogModels();
   }
 
@@ -639,7 +647,11 @@ class AuthService {
 
     try {
       if (replacesAttempt) await window.electron.auth.cancelLogin();
-      const loginUrl = await this.fetchLoginUrl();
+      const loginUrl = await getEnterpriseServerLoginUrl();
+      if (!loginUrl) {
+        throw new Error('Enterprise server login URL is not configured');
+      }
+      writeAuthRendererLog('info', 'using the self-hosted enterprise login URL');
       if (attemptId !== this.loginAttemptSequence) {
         return { success: false, reason: AuthLoginFailureReason.Cancelled };
       }
@@ -701,60 +713,6 @@ class AuthService {
   }
 
   /**
-   * Fetch login URL from overmind, fallback to Portal login page.
-   *
-   * The lookup is capped: the browser cannot open until it settles, and on a
-   * flaky network it can take many seconds while the login button shows no
-   * progress at all.
-   */
-  private async fetchLoginUrl(): Promise<string> {
-    const { getLoginOvermindUrl, getPortalLoginUrl } = await import('./endpoints');
-    const lookupUrl = getLoginOvermindUrl();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const resolved = await Promise.race([
-      this.lookupLoginUrl(lookupUrl),
-      new Promise<typeof LOGIN_URL_LOOKUP_TIMED_OUT>(resolve => {
-        timer = setTimeout(() => resolve(LOGIN_URL_LOOKUP_TIMED_OUT), LOGIN_URL_LOOKUP_TIMEOUT_MS);
-      }),
-    ]);
-    clearTimeout(timer);
-
-    if (typeof resolved === 'string') return resolved;
-    if (resolved === LOGIN_URL_LOOKUP_TIMED_OUT) {
-      writeAuthRendererLog('warn', `login URL lookup did not finish within ${LOGIN_URL_LOOKUP_TIMEOUT_MS}ms`);
-    }
-    if (this.lastResolvedLoginUrl?.lookupUrl === lookupUrl) {
-      writeAuthRendererLog('info', 'using the last resolved login URL');
-      return this.lastResolvedLoginUrl.value;
-    }
-    // Fallback: use Portal login page directly
-    writeAuthRendererLog('info', 'using fallback portal login URL');
-    return getPortalLoginUrl();
-  }
-
-  private async lookupLoginUrl(lookupUrl: string): Promise<string | null> {
-    try {
-      const response = await window.electron.api.fetch({
-        url: lookupUrl,
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (response.ok && typeof response.data === 'object' && response.data !== null) {
-        const value = (response.data as any)?.data?.value;
-        if (typeof value === 'string' && value.trim()) {
-          writeAuthRendererLog('debug', 'resolved login URL from overmind');
-          // Kept for later attempts whose lookup times out.
-          this.lastResolvedLoginUrl = { lookupUrl, value: value.trim() };
-          return value.trim();
-        }
-      }
-    } catch (e) {
-      writeAuthRendererLog('warn', 'failed to resolve login URL from overmind', e);
-    }
-    return null;
-  }
-
-  /**
    * Handle OAuth callback with auth code.
    */
   async handleCallback(code: string): Promise<boolean> {
@@ -791,6 +749,20 @@ class AuthService {
       browserLoginSession.verificationFailed();
     }
     return false;
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ success: boolean; error?: string }> {
+    const result = await window.electron.auth.changePassword(currentPassword, newPassword);
+    if (result.success && result.user) {
+      store.dispatch(setUserProfile(result.user));
+    }
+    return {
+      success: result.success,
+      error: result.error,
+    };
   }
 
   /**
@@ -1175,15 +1147,6 @@ class AuthService {
     return this.creditsRefreshScheduler.subscribeRefreshing(listener);
   }
 
-  async claimCreditsFinalReward(campaignCode: string) {
-    const result = await window.electron.auth.claimCreditsFinalReward(campaignCode);
-    if (!result.success || !result.data) {
-      throw new Error(result.error || 'Claim failed');
-    }
-    await this.refreshQuota({ refreshProfileSummary: true });
-    return result.data;
-  }
-
   /**
    * Get current access token (for proxy API calls).
    */
@@ -1221,7 +1184,6 @@ class AuthService {
     this.unsubEnterpriseContextInvalidated = null;
     this.unsubWindowState?.();
     this.unsubWindowState = null;
-    this.lastResolvedLoginUrl = null;
     // The browser login session and its completion watch outlive a re-init:
     // init() calls destroy(), and the login page in the browser stays valid.
   }

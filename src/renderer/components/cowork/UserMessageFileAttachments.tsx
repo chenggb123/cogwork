@@ -4,6 +4,7 @@ import React, { useCallback } from 'react';
 
 import { ShellOpenFailureReason } from '../../../shared/shell/constants';
 import { i18nService } from '../../services/i18n';
+import { emitErrorToast } from '../../utils/toast';
 import type { UserMessageFileAttachment } from '../../utils/userMessageFileAttachments';
 import FileTypeIcon from '../icons/fileTypes/FileTypeIcon';
 import { getFileTypeInfo } from '../icons/fileTypes/index';
@@ -27,7 +28,7 @@ const FILE_TYPE_I18N_KEYS: Record<string, string> = {
 };
 
 const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+  emitErrorToast(message);
 };
 
 interface UserMessageFileAttachmentsProps {

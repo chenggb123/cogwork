@@ -23,6 +23,7 @@ import React, {
 } from 'react';
 import { useSelector } from 'react-redux';
 
+import { DEFAULT_ENTERPRISE_LIBRARY_POLICY } from '../../../shared/enterpriseAccount/libraryPolicy';
 import {
   LibraryCategory,
   LibraryChangeReason,
@@ -46,6 +47,7 @@ import type {
   LibrarySessionRef,
   LocalArtifactItem,
 } from '../../../shared/library/types';
+import { selectEnterpriseAccountContext } from '../../features/enterpriseAccount/selectors';
 import { loadDetectedFileArtifact } from '../../services/artifactDetection';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { i18nService } from '../../services/i18n';
@@ -384,6 +386,10 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
   const subscriptionStatus = useSelector(
     (state: RootState) => state.auth.quota?.subscriptionStatus,
   );
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
+  const libraryPolicy = enterpriseAccountContext?.clientPolicy?.libraryPolicy
+    ?? DEFAULT_ENTERPRISE_LIBRARY_POLICY;
+  const { autoCollectEnabled, cloudFilesEnabled } = libraryPolicy;
   const showFreeShareDeleteQuotaNotice = useSelector((state: RootState) => (
     shouldShowFreePublishingDeleteQuotaNotice(state.auth.quota?.subscriptionStatus)
   ));
@@ -483,7 +489,7 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
   const wantsLocal = source === LibrarySourceFilter.Local;
   const wantsLocalGrid = wantsLocal && viewMode === LibraryViewMode.Grid;
   const wantsLocalList = wantsLocal && !wantsLocalGrid;
-  const wantsCloud = source === LibrarySourceFilter.Cloud;
+  const wantsCloud = source === LibrarySourceFilter.Cloud && cloudFilesEnabled;
   const hasActiveLocalFilter = category !== LibraryCategory.All
     || keyword.length > 0
     || favoritesOnly;
@@ -677,6 +683,7 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
   }, []);
 
   const handleSourceChange = (nextSource: LibrarySourceFilter): void => {
+    if (nextSource === LibrarySourceFilter.Cloud && !cloudFilesEnabled) return;
     if (nextSource === source) return;
     reportLibraryAction(analyticsContext, {
       actionType: LibraryAnalyticsActionType.SourceChange,
@@ -734,13 +741,22 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
   };
 
   useEffect(() => {
+    const nextSource = requestedSource === LibrarySourceFilter.Cloud && !cloudFilesEnabled
+      ? LibrarySourceFilter.Local
+      : requestedSource;
     setActiveItem(undefined);
     setCategory(LibraryCategory.All);
     setKeywordInput('');
     setKeyword('');
-    setSource(requestedSource);
+    setSource(nextSource);
     scrollContainerRef.current?.scrollTo({ top: 0 });
-  }, [navigationRequestId, requestedSource]);
+  }, [cloudFilesEnabled, navigationRequestId, requestedSource]);
+
+  useEffect(() => {
+    if (!cloudFilesEnabled && source === LibrarySourceFilter.Cloud) {
+      setSource(LibrarySourceFilter.Local);
+    }
+  }, [cloudFilesEnabled, source]);
 
   useEffect(() => {
     if (sitesHidden && category === LibraryCategory.Site) {
@@ -1723,7 +1739,9 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
           aria-label={i18nService.t('libraryTitle')}
           className="non-draggable flex items-center gap-1"
         >
-          {SOURCE_FILTERS.map(value => (
+          {SOURCE_FILTERS
+            .filter(value => value !== LibrarySourceFilter.Cloud || cloudFilesEnabled)
+            .map(value => (
             <SourceTab
               key={value}
               source={value}
@@ -1732,7 +1750,7 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
               announceLoading={loadingFeedback.showLongWaitLabel}
               onClick={() => handleSourceChange(value)}
             />
-          ))}
+            ))}
         </div>
       </div>
 
@@ -1803,6 +1821,7 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
                   ref={localSearchInputRef}
                   value={keywordInput}
                   onChange={event => setKeywordInput(event.target.value)}
+                  aria-label={i18nService.t('librarySearchPlaceholder')}
                   placeholder={i18nService.t('librarySearchPlaceholder')}
                   className="h-9 w-full rounded-xl border border-border bg-surface pl-9 pr-9 text-xs text-foreground outline-none placeholder:text-tertiary focus:ring-2 focus:ring-primary/30"
                 />
@@ -1869,6 +1888,14 @@ const LibraryViewContent: React.FC<LibraryViewProps> = ({
 
           {localDisplayNotice && !localDisplayError && (
             <p role="status" className="mt-4 text-xs text-secondary">{localDisplayNotice}</p>
+          )}
+          {!autoCollectEnabled && wantsLocal && (
+            <p
+              role="status"
+              className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-secondary"
+            >
+              {i18nService.t('libraryAutoCollectDisabledNotice')}
+            </p>
           )}
 
           {!isAuthenticated && wantsCloud && (

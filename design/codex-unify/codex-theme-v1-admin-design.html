@@ -1,0 +1,2005 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Admin · Codex Light Theme Proposal</title>
+  <style>
+    @font-face {
+      font-family: "Manrope";
+      src: url("../../src/renderer/assets/fonts/manrope-latin-var.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --accent: #339cff;
+      --accent-hover: #248de9;
+      --accent-tint: #eef7ff;
+      --accent-tint-strong: #dcf0ff;
+      --ink: #1a1c1f;
+      --surface: #ffffff;
+      --chrome: #f6f9fc;
+      --soft: #f3f4f6;
+      --text: #1a1c1f;
+      --secondary: #5e646b;
+      --muted: #7e858d;
+      --border: #e6eaee;
+      --border-soft: #eff1f4;
+      --border-strong: #d9dfe5;
+      --diff-added: #00a240;
+      --diff-removed: #ba2623;
+      --skill: #924ff7;
+      --success: #1f7a4f;
+      --shadow-app: 0 34px 90px rgba(24, 34, 48, .13), 0 8px 26px rgba(24, 34, 48, .06);
+      --shadow-card: 0 2px 8px rgba(26, 28, 31, .035);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 1920px;
+      height: 1220px;
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 7% 0%, rgba(51, 156, 255, .11), transparent 28%),
+        linear-gradient(180deg, #f3f6f9 0%, #edf1f5 100%);
+      font-family: "Manrope", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+    svg { display: block; }
+    .icon {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .board {
+      width: 100%;
+      height: 100%;
+      padding: 42px 54px 46px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .board-header {
+      min-height: 88px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      color: #2e7cc4;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .board h1 {
+      margin: 0;
+      font-size: 38px;
+      line-height: 1.08;
+      font-weight: 700;
+      letter-spacing: -.045em;
+    }
+
+    .board-subtitle {
+      margin: 10px 0 0;
+      color: var(--secondary);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .proposal-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 3px;
+    }
+
+    .meta-chip {
+      height: 30px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(26, 28, 31, .09);
+      background: rgba(255, 255, 255, .74);
+      color: #454a51;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: .02em;
+      backdrop-filter: blur(10px);
+    }
+
+    .meta-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(51, 156, 255, .14);
+    }
+
+    .board-main {
+      min-height: 0;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1380px minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .admin-window {
+      width: 1380px;
+      height: 930px;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid rgba(26, 28, 31, .10);
+      background: var(--surface);
+      box-shadow: var(--shadow-app);
+    }
+
+    .app-topbar {
+      height: 50px;
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      padding: 0 13px;
+      background: var(--chrome);
+      border-right: 1px solid var(--border);
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-mark {
+      width: 25px;
+      height: 25px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+      background: #ffffff url("../../public/logo.png") center / 82% no-repeat;
+      box-shadow: 0 1px 2px rgba(26, 28, 31, .08), inset 0 1px 0 rgba(255, 255, 255, .8);
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -.045em;
+      white-space: nowrap;
+    }
+
+    .wordmark-accent { color: var(--accent); }
+
+    .admin-pill {
+      height: 19px;
+      margin-left: 5px;
+      padding: 0 6px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 6px;
+      background: var(--accent-tint);
+      color: #2d77bb;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+
+    .topbar-main {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px 0 24px;
+    }
+
+    .topbar-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #7a8189;
+      font-size: 11.5px;
+      font-weight: 550;
+    }
+
+    .topbar-breadcrumb .current {
+      color: var(--ink);
+      font-weight: 660;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      color: #6e757d;
+      font-size: 10.5px;
+      font-weight: 560;
+    }
+
+    .connection-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #56685f;
+    }
+
+    .connection-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #1c9b61;
+      box-shadow: 0 0 0 3px rgba(28, 155, 97, .10);
+    }
+
+    .topbar-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .topbar-divider {
+      width: 1px;
+      height: 22px;
+      background: var(--border);
+    }
+
+    .admin-profile {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding-left: 3px;
+    }
+
+    .admin-avatar {
+      width: 27px;
+      height: 27px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(51, 156, 255, .18);
+      background: var(--accent-tint);
+      color: #176bb9;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .admin-profile-copy {
+      line-height: 1.25;
+    }
+
+    .admin-profile-name {
+      display: block;
+      color: var(--ink);
+      font-size: 10.5px;
+      font-weight: 690;
+    }
+
+    .admin-profile-org {
+      display: block;
+      margin-top: 2px;
+      color: #8b9299;
+      font-size: 9px;
+    }
+
+    .admin-body {
+      height: 880px;
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr);
+    }
+
+    .admin-sidebar {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px 11px;
+      overflow: hidden;
+      background: var(--chrome);
+      border-right: 1px solid var(--border);
+    }
+
+    .org-switcher {
+      height: 42px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 11px;
+      border: 1px solid rgba(26, 28, 31, .055);
+      background: rgba(255, 255, 255, .72);
+    }
+
+    .org-badge {
+      width: 25px;
+      height: 25px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--accent-tint);
+      color: #1c70b9;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .org-copy {
+      min-width: 0;
+      flex: 1;
+      line-height: 1.25;
+    }
+
+    .org-name {
+      display: block;
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 690;
+    }
+
+    .org-kind {
+      display: block;
+      margin-top: 2px;
+      color: #8a9198;
+      font-size: 9px;
+    }
+
+    .sidebar-search {
+      height: 34px;
+      margin-top: 10px;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, .78);
+      color: #8a9198;
+      font-size: 10.5px;
+    }
+
+    .sidebar-search .icon {
+      width: 14px;
+      height: 14px;
+      color: #747b83;
+    }
+
+    .sidebar-search kbd {
+      margin-left: auto;
+      padding: 2px 4px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #9aa0a7;
+      font-family: inherit;
+      font-size: 8.5px;
+    }
+
+    .nav-scroll {
+      min-height: 0;
+      flex: 1;
+      margin-top: 12px;
+      overflow: hidden;
+    }
+
+    .nav-group {
+      margin-bottom: 12px;
+    }
+
+    .nav-group-label {
+      padding: 0 8px 6px;
+      color: #8b929a;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: .07em;
+    }
+
+    .nav-item {
+      height: 31px;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 9px;
+      color: #596069;
+      font-size: 11px;
+      font-weight: 520;
+    }
+
+    .nav-item .icon {
+      width: 15px;
+      height: 15px;
+      color: #737b84;
+    }
+
+    .nav-item.active {
+      background: var(--accent-tint);
+      box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px rgba(51, 156, 255, .09);
+      color: var(--ink);
+      font-weight: 680;
+    }
+
+    .nav-item.active .icon { color: var(--accent); }
+
+    .nav-count {
+      margin-left: auto;
+      color: #8c949c;
+      font-size: 9px;
+      font-weight: 650;
+    }
+
+    .nav-item.active .nav-count { color: #2b78bc; }
+
+    .sidebar-bottom {
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .support-row {
+      height: 32px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #6d747c;
+      font-size: 10.5px;
+      font-weight: 560;
+    }
+
+    .support-row .icon {
+      width: 15px;
+      height: 15px;
+    }
+
+    .support-row .version {
+      margin-left: auto;
+      color: #9aa1a8;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 8.5px;
+    }
+
+    .admin-main {
+      min-width: 0;
+      padding: 19px 27px 16px;
+      background: var(--surface);
+    }
+
+    .page-head {
+      height: 76px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+
+    .page-kicker {
+      margin-bottom: 5px;
+      color: #858d95;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .page-title {
+      margin: 0;
+      color: var(--ink);
+      font-size: 27px;
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -.045em;
+    }
+
+    .page-subtitle {
+      margin: 7px 0 0;
+      color: #777e86;
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+
+    .page-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 4px;
+    }
+
+    .button {
+      height: 34px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 9px;
+      font-size: 10.5px;
+      font-weight: 650;
+    }
+
+    .button .icon {
+      width: 14px;
+      height: 14px;
+    }
+
+    .button.secondary {
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: #3b4148;
+    }
+
+    .button.primary {
+      background: var(--ink);
+      color: #ffffff;
+      box-shadow: 0 5px 12px rgba(26, 28, 31, .15);
+    }
+
+    .metrics {
+      height: 97px;
+      margin-top: 0;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .metric-card {
+      position: relative;
+      padding: 13px 14px;
+      overflow: hidden;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      box-shadow: var(--shadow-card);
+    }
+
+    .metric-label {
+      color: #737a82;
+      font-size: 10px;
+      font-weight: 620;
+    }
+
+    .metric-value-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .metric-value {
+      color: var(--ink);
+      font-size: 25px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -.04em;
+    }
+
+    .metric-note {
+      margin-top: 8px;
+      color: #8c939b;
+      font-size: 9.5px;
+      line-height: 1.2;
+    }
+
+    .metric-spark {
+      width: 66px;
+      height: 27px;
+      overflow: visible;
+    }
+
+    .metric-spark path {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .metric-spark .fill {
+      fill: rgba(51, 156, 255, .09);
+      stroke: none;
+    }
+
+    .metric-badge {
+      height: 19px;
+      padding: 0 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 999px;
+      background: var(--accent-tint);
+      color: #2c78bc;
+      font-size: 8.5px;
+      font-weight: 680;
+    }
+
+    .toolbar {
+      height: 42px;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tabs {
+      height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 25px;
+      color: #747b83;
+      font-size: 11.5px;
+      font-weight: 590;
+    }
+
+    .tab {
+      position: relative;
+      height: 42px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .tab.active {
+      color: var(--ink);
+      font-weight: 690;
+    }
+
+    .tab.active::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      bottom: -1px;
+      left: 0;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--accent);
+    }
+
+    .tab-count {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      background: var(--soft);
+      color: #747b83;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .tab.active .tab-count {
+      background: var(--accent-tint);
+      color: #2675bc;
+    }
+
+    .toolbar-spacer { flex: 1; }
+
+    .toolbar-search {
+      width: 205px;
+      height: 30px;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #8a9199;
+      font-size: 10px;
+    }
+
+    .toolbar-search .icon {
+      width: 13px;
+      height: 13px;
+    }
+
+    .toolbar-button {
+      height: 30px;
+      padding: 0 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #555c64;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .toolbar-button .icon {
+      width: 13px;
+      height: 13px;
+    }
+
+    .workspace-grid {
+      height: 536px;
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 776px minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .table-card {
+      height: 536px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      box-shadow: var(--shadow-card);
+    }
+
+    .table-card-head {
+      height: 45px;
+      padding: 0 13px 0 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .table-card-title {
+      font-size: 11.5px;
+      font-weight: 690;
+    }
+
+    .table-card-sub {
+      margin-left: 8px;
+      color: #8b929a;
+      font-size: 9.5px;
+      font-weight: 520;
+    }
+
+    .table-card-tools {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #777e86;
+      font-size: 9.5px;
+    }
+
+    .mini-button {
+      height: 26px;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #555c64;
+      font-size: 9.5px;
+      font-weight: 590;
+    }
+
+    .model-table {
+      display: grid;
+      grid-template-columns: 30px minmax(184px, 1.45fr) 100px 78px 68px 76px 67px 28px;
+      align-items: center;
+    }
+
+    .model-table.table-head {
+      height: 35px;
+      padding: 0 9px;
+      border-bottom: 1px solid var(--border-soft);
+      background: #fbfcfd;
+      color: #8a9198;
+      font-size: 9px;
+      font-weight: 680;
+      letter-spacing: .015em;
+    }
+
+    .model-row {
+      height: 66px;
+      padding: 0 9px;
+      border-bottom: 1px solid var(--border-soft);
+      color: #4f565e;
+      font-size: 10.2px;
+    }
+
+    .model-row.selected {
+      background: linear-gradient(90deg, rgba(51, 156, 255, .055), transparent 72%);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .check-box {
+      width: 13px;
+      height: 13px;
+      border-radius: 4px;
+      border: 1px solid #cfd5dc;
+      background: #ffffff;
+    }
+
+    .check-box.checked {
+      display: grid;
+      place-items: center;
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .check-box.checked .icon {
+      width: 9px;
+      height: 9px;
+      stroke-width: 2.4;
+    }
+
+    .model-cell {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .model-icon {
+      width: 27px;
+      height: 27px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--soft);
+      color: #535a62;
+      font-size: 10px;
+      font-weight: 720;
+    }
+
+    .model-icon.accent {
+      background: var(--accent-tint);
+      color: #2179c4;
+    }
+
+    .model-icon.ink {
+      background: #eceef1;
+      color: var(--ink);
+    }
+
+    .model-copy {
+      min-width: 0;
+    }
+
+    .model-name {
+      display: block;
+      overflow: hidden;
+      color: var(--ink);
+      font-size: 10.7px;
+      font-weight: 680;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .model-id {
+      display: block;
+      margin-top: 3px;
+      overflow: hidden;
+      color: #8d949c;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 8.5px;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .provider-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #4c535b;
+      font-weight: 570;
+    }
+
+    .provider-mark {
+      width: 18px;
+      height: 18px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      background: #f0f2f5;
+      color: #555c64;
+      font-size: 8px;
+      font-weight: 720;
+    }
+
+    .provider-mark.deepseek { background: #eaf4ff; color: #2375bd; }
+    .provider-mark.strata { background: #f0edff; color: #6840b8; }
+    .provider-mark.magnitude { background: #edf2f6; color: #47505a; }
+
+    .reasoning {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: #737a82;
+      font-size: 9.5px;
+    }
+
+    .reasoning-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+    }
+
+    .reasoning-bars i {
+      width: 2px;
+      border-radius: 2px;
+      background: #dfe4e9;
+    }
+
+    .reasoning-bars i:nth-child(1) { height: 4px; }
+    .reasoning-bars i:nth-child(2) { height: 6px; }
+    .reasoning-bars i:nth-child(3) { height: 9px; }
+    .reasoning-bars i:nth-child(4) { height: 12px; }
+
+    .reasoning-bars.high i:nth-child(-n+3),
+    .reasoning-bars.max i:nth-child(-n+4),
+    .reasoning-bars.medium i:nth-child(-n+2),
+    .reasoning-bars.low i:nth-child(-n+1) {
+      background: var(--accent);
+    }
+
+    .context-value {
+      color: #596069;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 9px;
+    }
+
+    .status-pill {
+      width: fit-content;
+      height: 22px;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 660;
+    }
+
+    .status-pill .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-pill.enabled {
+      background: var(--accent-tint);
+      color: #2375bd;
+    }
+
+    .status-pill.draft {
+      background: #f1f3f5;
+      color: #68707a;
+    }
+
+    .status-pill.disabled {
+      background: rgba(186, 38, 35, .055);
+      color: var(--diff-removed);
+    }
+
+    .route-value {
+      color: #4d545c;
+      font-size: 9.5px;
+      font-weight: 580;
+    }
+
+    .route-value.primary-route { color: #2475bd; }
+    .route-value.muted { color: #9299a1; }
+
+    .row-more {
+      width: 25px;
+      height: 25px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      color: #858c94;
+    }
+
+    .row-more .icon {
+      width: 14px;
+      height: 14px;
+    }
+
+    .table-footer {
+      height: 44px;
+      margin-top: auto;
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-soft);
+      color: #889098;
+      font-size: 9px;
+    }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .page-button {
+      width: 23px;
+      height: 23px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #7a8189;
+    }
+
+    .page-button.current {
+      border-color: rgba(51, 156, 255, .28);
+      background: var(--accent-tint);
+      color: #2275be;
+      font-weight: 700;
+    }
+
+    .admin-side-cards {
+      height: 536px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .side-card {
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      box-shadow: var(--shadow-card);
+    }
+
+    .routing-card {
+      height: 284px;
+      padding: 15px 15px 13px;
+    }
+
+    .side-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .side-card-title {
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 690;
+    }
+
+    .side-card-link {
+      color: #2475bd;
+      font-size: 9.5px;
+      font-weight: 650;
+    }
+
+    .route-flow {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+
+    .route-node {
+      min-height: 43px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fbfcfd;
+    }
+
+    .route-node.default {
+      border-color: rgba(51, 156, 255, .20);
+      background: var(--accent-tint);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .route-node-icon {
+      width: 24px;
+      height: 24px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: #ffffff;
+      color: #6d747c;
+    }
+
+    .route-node.default .route-node-icon { color: var(--accent); }
+
+    .route-node-copy {
+      min-width: 0;
+      line-height: 1.25;
+    }
+
+    .route-node-label {
+      display: block;
+      color: #7c838b;
+      font-size: 8.5px;
+      font-weight: 580;
+    }
+
+    .route-node-value {
+      display: block;
+      margin-top: 2px;
+      overflow: hidden;
+      color: var(--ink);
+      font-size: 10px;
+      font-weight: 670;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .route-connector {
+      width: 1px;
+      height: 14px;
+      margin-left: 21px;
+      background: linear-gradient(var(--accent), #cdd7e2);
+    }
+
+    .health-row {
+      margin-top: 13px;
+      padding-top: 11px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .health-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #777e86;
+      font-size: 9px;
+      font-weight: 580;
+    }
+
+    .health-value {
+      color: #2678c0;
+      font-weight: 700;
+    }
+
+    .health-bar {
+      height: 4px;
+      margin-top: 7px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: #edf0f3;
+    }
+
+    .health-bar span {
+      display: block;
+      width: 87%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+    }
+
+    .change-card {
+      height: 238px;
+      padding: 15px 15px 13px;
+    }
+
+    .change-time {
+      color: #8d949c;
+      font-size: 9px;
+    }
+
+    .change-preview {
+      margin-top: 12px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #fbfcfd;
+      display: grid;
+      gap: 8px;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 8.8px;
+      line-height: 1.45;
+    }
+
+    .change-line {
+      display: flex;
+      gap: 8px;
+      color: #555c64;
+      white-space: nowrap;
+    }
+
+    .change-line .add { color: var(--diff-added); font-weight: 700; }
+    .change-line .remove { color: var(--diff-removed); font-weight: 700; }
+
+    .change-foot {
+      margin-top: 13px;
+      padding-top: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid var(--border-soft);
+      color: #858c94;
+      font-size: 9px;
+    }
+
+    .change-author {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .change-avatar {
+      width: 18px;
+      height: 18px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--accent-tint);
+      color: #2275bd;
+      font-size: 7px;
+      font-weight: 700;
+    }
+
+    .side-panel {
+      height: 930px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .panel-card {
+      padding: 22px 22px 21px;
+      border-radius: 18px;
+      border: 1px solid rgba(26, 28, 31, .08);
+      background: rgba(255, 255, 255, .84);
+      box-shadow: 0 10px 30px rgba(24, 34, 48, .035);
+      backdrop-filter: blur(12px);
+    }
+
+    .panel-kicker {
+      color: #808890;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .panel-title {
+      margin: 8px 0 0;
+      font-size: 19px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: -.035em;
+    }
+
+    .panel-subtitle {
+      margin: 8px 0 0;
+      color: #737a82;
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+
+    .principle-stack {
+      margin-top: 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .principle-row {
+      min-height: 62px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(26, 28, 31, .065);
+      background: #fbfcfd;
+    }
+
+    .principle-sample {
+      width: 43px;
+      height: 36px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+    }
+
+    .principle-sample.accent {
+      background: var(--accent-tint);
+      box-shadow: inset 2px 0 0 var(--accent);
+      color: var(--accent);
+    }
+
+    .principle-sample.action {
+      background: var(--ink);
+      color: #ffffff;
+      box-shadow: 0 5px 12px rgba(26, 28, 31, .16);
+    }
+
+    .principle-copy strong {
+      display: block;
+      font-size: 11.5px;
+      line-height: 1.3;
+      font-weight: 700;
+    }
+
+    .principle-copy span {
+      display: block;
+      margin-top: 3px;
+      color: #7b828a;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+
+    .rule-list {
+      margin-top: 16px;
+      display: grid;
+      gap: 9px;
+    }
+
+    .rule-row {
+      display: grid;
+      grid-template-columns: 25px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+    }
+
+    .rule-number {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--accent-tint);
+      color: #2677bd;
+      font-size: 9px;
+      font-weight: 700;
+    }
+
+    .rule-copy strong {
+      display: block;
+      color: #3a4047;
+      font-size: 10.8px;
+      font-weight: 680;
+      line-height: 1.35;
+    }
+
+    .rule-copy span {
+      display: block;
+      margin-top: 2px;
+      color: #7d848c;
+      font-size: 9.8px;
+      line-height: 1.45;
+    }
+
+    .semantic-list {
+      margin-top: 15px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .semantic-row {
+      min-height: 38px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #fbfcfd;
+      font-size: 10px;
+    }
+
+    .semantic-dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+    }
+
+    .semantic-row.added .semantic-dot { background: var(--diff-added); }
+    .semantic-row.removed .semantic-dot { background: var(--diff-removed); }
+    .semantic-row.skill .semantic-dot { background: var(--skill); }
+
+    .semantic-row .name {
+      color: #4e555d;
+      font-weight: 650;
+    }
+
+    .semantic-row .code {
+      margin-left: auto;
+      color: #8b929a;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 8.5px;
+    }
+
+    .contrast-note {
+      margin-top: 13px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--accent-tint);
+      color: #3a607f;
+      font-size: 9.8px;
+      line-height: 1.5;
+    }
+
+    .contrast-note strong {
+      color: #214967;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m4 11 8-7 8 7v8.5H4z"/><path d="M9.5 19.5v-5h5v5"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 19c0-2.3-1.8-4-4-4s-4 1.7-4 4"/><circle cx="12" cy="9" r="3"/><path d="M19 18.5c0-1.8-1-3.2-2.8-3.7M5 18.5c0-1.8 1-3.2 2.8-3.7"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 5.5c2.4-.8 4.8-.4 7 1v12c-2.2-1.4-4.6-1.8-7-1z"/><path d="M19 5.5c-2.4-.8-4.8-.4-7 1v12c2.2-1.4 4.6-1.8 7-1z"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 6.5h16v4a2 2 0 0 0 0 3v4H4v-4a2 2 0 0 0 0-3z"/><path d="M9 6.5v11"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5c0 4.5-2.8 7.3-7 9-4.2-1.7-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.3 4.2L17.5 8.5l-4.2 1.3L12 14l-1.3-4.2-4.2-1.3 4.2-1.3z"/><path d="m18.5 14 .7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 8a8 8 0 1 0 1 7"/><path d="M19 4v4h-4"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.7 9.2a2.4 2.4 0 1 1 3.7 2c-1 .6-1.4 1.2-1.4 2.3M12 17h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m6.5 12.5 3.4 3.4 7.6-8"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 7 5 5-5 5"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M7 14l5 5 5-5"/></symbol>
+  </svg>
+
+  <main class="board">
+    <header class="board-header">
+      <div>
+        <div class="eyebrow">Cogwork Admin · Codex theme v1</div>
+        <h1>同一套 Codex Light，也能撑起管理后台</h1>
+        <p class="board-subtitle">保留企业级管理的密度与清晰度，用同一套 Accent、Ink 和语义色建立前后台一致的操作语言。</p>
+      </div>
+      <div class="proposal-meta">
+        <span class="meta-chip"><span class="meta-dot"></span> Admin console</span>
+        <span class="meta-chip">Design draft · 02</span>
+      </div>
+    </header>
+
+    <section class="board-main">
+      <div class="admin-window" id="admin-window">
+        <div class="app-topbar">
+          <div class="topbar-brand">
+            <div class="brand-lockup">
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+            </div>
+            <span class="admin-pill">Admin</span>
+          </div>
+          <div class="topbar-main">
+            <div class="topbar-breadcrumb">
+              <span>福田康明斯</span>
+              <svg class="icon" style="width:11px;height:11px"><use href="#i-chevron-right"/></svg>
+              <span class="current">模型与供应商</span>
+            </div>
+            <div class="topbar-actions">
+              <span class="connection-state"><span class="connection-dot"></span>企业数据已连接</span>
+              <span class="topbar-action"><svg class="icon" style="width:13px;height:13px"><use href="#i-help"/></svg>帮助</span>
+              <span class="topbar-action"><svg class="icon" style="width:13px;height:13px"><use href="#i-refresh"/></svg>刷新</span>
+              <span class="topbar-divider"></span>
+              <span class="admin-profile">
+                <span class="admin-avatar">超</span>
+                <span class="admin-profile-copy">
+                  <span class="admin-profile-name">超级管理员</span>
+                  <span class="admin-profile-org">研发中心</span>
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-body">
+          <aside class="admin-sidebar">
+            <div class="org-switcher">
+              <span class="org-badge">福</span>
+              <span class="org-copy">
+                <span class="org-name">福田康明斯</span>
+                <span class="org-kind">企业管理</span>
+              </span>
+              <svg class="icon" style="width:13px;height:13px;color:#7d858e"><use href="#i-chevron-down"/></svg>
+            </div>
+
+            <div class="sidebar-search">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <span>搜索成员、资源与模型</span>
+              <kbd>⌘ K</kbd>
+            </div>
+
+            <div class="nav-scroll">
+              <div class="nav-group">
+                <div class="nav-group-label">工作台</div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-home"/></svg>
+                  <span>概览</span>
+                </div>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-group-label">组织与账号</div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-users"/></svg>
+                  <span>成员与席位</span>
+                  <span class="nav-count">2</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-book"/></svg>
+                  <span>通讯录权限</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-ticket"/></svg>
+                  <span>额度申请</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-shield"/></svg>
+                  <span>管理员与角色</span>
+                </div>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-group-label">企业 AI 资源</div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-grid"/></svg>
+                  <span>资源中心</span>
+                  <span class="nav-count">133</span>
+                </div>
+                <div class="nav-item active">
+                  <svg class="icon"><use href="#i-cpu"/></svg>
+                  <span>模型与供应商</span>
+                  <span class="nav-count">6</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-spark"/></svg>
+                  <span>企业策略</span>
+                </div>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-group-label">用量与安全</div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-refresh"/></svg>
+                  <span>用量</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-cpu"/></svg>
+                  <span>设备</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-shield"/></svg>
+                  <span>审计</span>
+                </div>
+                <div class="nav-item">
+                  <svg class="icon"><use href="#i-help"/></svg>
+                  <span>用户反馈</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="sidebar-bottom">
+              <div class="support-row">
+                <svg class="icon"><use href="#i-help"/></svg>
+                <span>帮助与文档</span>
+                <span class="version">v1.0.5</span>
+              </div>
+            </div>
+          </aside>
+
+          <main class="admin-main">
+            <div class="page-head">
+              <div>
+                <div class="page-kicker">Model routing</div>
+                <h2 class="page-title">模型与供应商</h2>
+                <p class="page-subtitle">统一维护企业可用模型、供应商连接与默认路由策略。</p>
+              </div>
+              <div class="page-actions">
+                <span class="button secondary">
+                  <svg class="icon"><use href="#i-download"/></svg>
+                  <span>导入配置</span>
+                </span>
+                <span class="button primary">
+                  <svg class="icon"><use href="#i-plus"/></svg>
+                  <span>新增模型</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="metrics">
+              <div class="metric-card">
+                <div class="metric-label">可用模型</div>
+                <div class="metric-value-row">
+                  <span class="metric-value">6</span>
+                  <span class="metric-badge">运行中 5</span>
+                </div>
+                <div class="metric-note">最近同步 2 分钟前</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">活跃供应商</div>
+                <div class="metric-value-row">
+                  <span class="metric-value">3</span>
+                  <svg class="metric-spark" viewBox="0 0 66 27" aria-hidden="true">
+                    <path class="fill" d="M1 21 12 17 22 19 33 10 43 14 54 6 65 8V27H1z"/>
+                    <path d="M1 21 12 17 22 19 33 10 43 14 54 6 65 8"/>
+                  </svg>
+                </div>
+                <div class="metric-note">已连接 3 · 异常 0</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">今日调用</div>
+                <div class="metric-value-row">
+                  <span class="metric-value">12,480</span>
+                  <span class="metric-badge">+8.2%</span>
+                </div>
+                <div class="metric-note">较昨日同时段</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">平均成功率</div>
+                <div class="metric-value-row">
+                  <span class="metric-value">99.2%</span>
+                  <svg class="metric-spark" viewBox="0 0 66 27" aria-hidden="true">
+                    <path class="fill" d="M1 15 12 17 22 12 33 14 43 8 54 10 65 5V27H1z"/>
+                    <path d="M1 15 12 17 22 12 33 14 43 8 54 10 65 5"/>
+                  </svg>
+                </div>
+                <div class="metric-note">过去 24 小时</div>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="tabs">
+                <span class="tab active">模型 <span class="tab-count">6</span></span>
+                <span class="tab">供应商 <span class="tab-count">3</span></span>
+                <span class="tab">路由策略</span>
+              </div>
+              <span class="toolbar-spacer"></span>
+              <span class="toolbar-search">
+                <svg class="icon"><use href="#i-search"/></svg>
+                <span>搜索模型或供应商</span>
+              </span>
+              <span class="toolbar-button">
+                <span>全部状态</span>
+                <svg class="icon"><use href="#i-chevron-down"/></svg>
+              </span>
+              <span class="toolbar-button">
+                <svg class="icon"><use href="#i-refresh"/></svg>
+                <span>同步配置</span>
+              </span>
+            </div>
+
+            <div class="workspace-grid">
+              <section class="table-card">
+                <div class="table-card-head">
+                  <div>
+                    <span class="table-card-title">模型列表</span>
+                    <span class="table-card-sub">企业空间</span>
+                  </div>
+                  <div class="table-card-tools">
+                    <span class="mini-button">批量操作</span>
+                    <span class="mini-button">
+                      <span>列设置</span>
+                      <svg class="icon" style="width:12px;height:12px"><use href="#i-chevron-down"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="model-table table-head">
+                  <span class="check-box checked"><svg class="icon"><use href="#i-check"/></svg></span>
+                  <span>模型</span>
+                  <span>供应商</span>
+                  <span>推理等级</span>
+                  <span>上下文</span>
+                  <span>状态</span>
+                  <span>路由</span>
+                  <span></span>
+                </div>
+
+                <div class="model-table model-row selected">
+                  <span class="check-box checked"><svg class="icon"><use href="#i-check"/></svg></span>
+                  <span class="model-cell">
+                    <span class="model-icon accent">Q</span>
+                    <span class="model-copy">
+                      <span class="model-name">Qwen4 35B A3B UD Q4_K_XL</span>
+                      <span class="model-id">qwen4-35b-a3b-ud-q4_k_xl</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark strata">S</span>Strata</span>
+                  <span class="reasoning"><span class="reasoning-bars high"><i></i><i></i><i></i><i></i></span>高</span>
+                  <span class="context-value">1,048,576</span>
+                  <span class="status-pill enabled"><span class="dot"></span>已启用</span>
+                  <span class="route-value primary-route">主路由</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="model-table model-row">
+                  <span class="check-box"></span>
+                  <span class="model-cell">
+                    <span class="model-icon ink">D</span>
+                    <span class="model-copy">
+                      <span class="model-name">DeepSeek V4 Pro</span>
+                      <span class="model-id">deepseek-v4-pro</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark deepseek">D</span>DeepSeek</span>
+                  <span class="reasoning"><span class="reasoning-bars max"><i></i><i></i><i></i><i></i></span>极高</span>
+                  <span class="context-value">262,144</span>
+                  <span class="status-pill enabled"><span class="dot"></span>已启用</span>
+                  <span class="route-value">备用</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="model-table model-row">
+                  <span class="check-box"></span>
+                  <span class="model-cell">
+                    <span class="model-icon accent">Q</span>
+                    <span class="model-copy">
+                      <span class="model-name">Qwen4 35B A3B</span>
+                      <span class="model-id">magnitude-qwen4-35b-a3b</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark magnitude">M</span>Magnitude</span>
+                  <span class="reasoning"><span class="reasoning-bars medium"><i></i><i></i><i></i><i></i></span>中</span>
+                  <span class="context-value">1,048,576</span>
+                  <span class="status-pill enabled"><span class="dot"></span>已启用</span>
+                  <span class="route-value primary-route">默认</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="model-table model-row">
+                  <span class="check-box"></span>
+                  <span class="model-cell">
+                    <span class="model-icon ink">G</span>
+                    <span class="model-copy">
+                      <span class="model-name">GPT-5.2 Codex</span>
+                      <span class="model-id">gpt-5.2-codex</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark">O</span>OpenAI</span>
+                  <span class="reasoning"><span class="reasoning-bars high"><i></i><i></i><i></i><i></i></span>高</span>
+                  <span class="context-value">262,144</span>
+                  <span class="status-pill draft"><span class="dot"></span>草稿</span>
+                  <span class="route-value muted">未发布</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="model-table model-row">
+                  <span class="check-box"></span>
+                  <span class="model-cell">
+                    <span class="model-icon">Q</span>
+                    <span class="model-copy">
+                      <span class="model-name">Qwen3 Coder</span>
+                      <span class="model-id">qwen3-coder</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark deepseek">D</span>DeepSeek</span>
+                  <span class="reasoning"><span class="reasoning-bars medium"><i></i><i></i><i></i><i></i></span>中</span>
+                  <span class="context-value">131,072</span>
+                  <span class="status-pill disabled"><span class="dot"></span>已停用</span>
+                  <span class="route-value muted">—</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="model-table model-row">
+                  <span class="check-box"></span>
+                  <span class="model-cell">
+                    <span class="model-icon accent">Q</span>
+                    <span class="model-copy">
+                      <span class="model-name">Qwen4 Turbo</span>
+                      <span class="model-id">strata-qwen4-turbo</span>
+                    </span>
+                  </span>
+                  <span class="provider-cell"><span class="provider-mark strata">S</span>Strata</span>
+                  <span class="reasoning"><span class="reasoning-bars low"><i></i><i></i><i></i><i></i></span>低</span>
+                  <span class="context-value">1,048,576</span>
+                  <span class="status-pill enabled"><span class="dot"></span>已启用</span>
+                  <span class="route-value">轻量路由</span>
+                  <span class="row-more"><svg class="icon"><use href="#i-more"/></svg></span>
+                </div>
+
+                <div class="table-footer">
+                  <span>显示 1–6 个模型，共 6 个</span>
+                  <span class="pagination">
+                    <span>每页 10 项</span>
+                    <span class="page-button">‹</span>
+                    <span class="page-button current">1</span>
+                    <span class="page-button">›</span>
+                  </span>
+                </div>
+              </section>
+
+              <aside class="admin-side-cards">
+                <section class="side-card routing-card">
+                  <div class="side-card-head">
+                    <span class="side-card-title">当前路由</span>
+                    <span class="side-card-link">编辑策略</span>
+                  </div>
+
+                  <div class="route-flow">
+                    <div class="route-node">
+                      <span class="route-node-icon"><svg class="icon" style="width:14px;height:14px"><use href="#i-users"/></svg></span>
+                      <span class="route-node-copy">
+                        <span class="route-node-label">请求入口</span>
+                        <span class="route-node-value">企业空间 · 全部成员</span>
+                      </span>
+                    </div>
+                    <span class="route-connector"></span>
+                    <div class="route-node default">
+                      <span class="route-node-icon"><svg class="icon" style="width:14px;height:14px"><use href="#i-spark"/></svg></span>
+                      <span class="route-node-copy">
+                        <span class="route-node-label">默认模型</span>
+                        <span class="route-node-value">Qwen4 35B A3B</span>
+                      </span>
+                    </div>
+                    <span class="route-connector"></span>
+                    <div class="route-node">
+                      <span class="route-node-icon"><svg class="icon" style="width:14px;height:14px"><use href="#i-arrow-down"/></svg></span>
+                      <span class="route-node-copy">
+                        <span class="route-node-label">失败回退</span>
+                        <span class="route-node-value">DeepSeek V4 Pro</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="health-row">
+                    <div class="health-head">
+                      <span>近 24 小时路由健康度</span>
+                      <span class="health-value">99.2%</span>
+                    </div>
+                    <div class="health-bar"><span></span></div>
+                  </div>
+                </section>
+
+                <section class="side-card change-card">
+                  <div class="side-card-head">
+                    <span class="side-card-title">最近变更</span>
+                    <span class="change-time">2 分钟前</span>
+                  </div>
+
+                  <div class="change-preview">
+                    <div class="change-line"><span class="add">+</span><span>default.route = "qwen4-35b"</span></div>
+                    <div class="change-line"><span class="add">+</span><span>reasoning.level = "high"</span></div>
+                    <div class="change-line"><span class="remove">−</span><span>default.route = "qwen3-coder"</span></div>
+                  </div>
+
+                  <div class="change-foot">
+                    <span class="change-author">
+                      <span class="change-avatar">超</span>
+                      <span>超级管理员</span>
+                    </span>
+                    <span>已同步到桌面端</span>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </main>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <section class="panel-card">
+          <div class="panel-kicker">Shared language</div>
+          <h2 class="panel-title">前后台，同一套规则</h2>
+          <p class="panel-subtitle">后台不是另一套视觉系统。它只提高信息密度，交互语义保持与桌面端一致。</p>
+
+          <div class="principle-stack">
+            <div class="principle-row">
+              <span class="principle-sample accent">
+                <svg class="icon"><use href="#i-spark"/></svg>
+              </span>
+              <span class="principle-copy">
+                <strong>Accent · #339CFF</strong>
+                <span>当前导航、活动标签、开启状态、焦点与进度</span>
+              </span>
+            </div>
+            <div class="principle-row">
+              <span class="principle-sample action">
+                <svg class="icon"><use href="#i-plus"/></svg>
+              </span>
+              <span class="principle-copy">
+                <strong>Action · #1A1C1F</strong>
+                <span>新增模型、保存、发布等关键实心按钮</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-kicker">Component rules</div>
+          <h2 class="panel-title">后端组件规范</h2>
+
+          <div class="rule-list">
+            <div class="rule-row">
+              <span class="rule-number">01</span>
+              <span class="rule-copy">
+                <strong>导航选中态</strong>
+                <span>Accent 浅底 + 2px 引导线 + Ink 文字，不用大块蓝色。</span>
+              </span>
+            </div>
+            <div class="rule-row">
+              <span class="rule-number">02</span>
+              <span class="rule-copy">
+                <strong>表格保持克制</strong>
+                <span>56–66px 行高，1px 分隔线，只在当前行体现 Accent。</span>
+              </span>
+            </div>
+            <div class="rule-row">
+              <span class="rule-number">03</span>
+              <span class="rule-copy">
+                <strong>状态不只靠颜色</strong>
+                <span>统一使用“圆点 + 文案 + 轻色底”，保证可读性。</span>
+              </span>
+            </div>
+            <div class="rule-row">
+              <span class="rule-number">04</span>
+              <span class="rule-copy">
+                <strong>主操作固定为 Ink</strong>
+                <span>新增、保存、发布使用墨色按钮，Accent 只负责引导。</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-card" style="flex:1">
+          <div class="panel-kicker">Semantic colors</div>
+          <h2 class="panel-title">Codex 语义色</h2>
+          <p class="panel-subtitle">用于版本差异、配置变更与技能标识，与桌面端完全一致。</p>
+
+          <div class="semantic-list">
+            <div class="semantic-row added">
+              <span class="semantic-dot"></span>
+              <span class="name">Diff Added</span>
+              <span class="code">#00A240</span>
+            </div>
+            <div class="semantic-row removed">
+              <span class="semantic-dot"></span>
+              <span class="name">Diff Removed</span>
+              <span class="code">#BA2623</span>
+            </div>
+            <div class="semantic-row skill">
+              <span class="semantic-dot"></span>
+              <span class="name">Skill</span>
+              <span class="code">#924FF7</span>
+            </div>
+          </div>
+
+          <div class="contrast-note">
+            <strong>Accent 使用约束：</strong>小号白字不使用 Accent 背景；浅蓝状态标签始终搭配深色文字。
+          </div>
+        </section>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

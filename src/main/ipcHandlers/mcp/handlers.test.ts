@@ -406,6 +406,83 @@ describe('registerMcpHandlers OAuth IPC', () => {
     expect(res).toEqual({ success: true, state: McpOAuthState.Authorized });
   });
 
+  test('OAuthLogin uses a catalog-supplied public PKCE client without discovery or DCR', async () => {
+    const fetcher = vi.fn<McpOAuthFetch>(async (url, init) => {
+      if (url === 'https://id.enterprise.example/oauth/token' && init?.method === 'POST') {
+        const params = new URLSearchParams(init.body ?? '');
+        expect(params.get('client_id')).toBe('enterprise-public-client');
+        expect(params.get('client_secret')).toBeNull();
+        expect(params.get('scope')).toBe('openid mcp:read');
+        expect(params.get('resource')).toBe('https://mcp.enterprise.example/mcp');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            access_token: 'tok-enterprise-public',
+            refresh_token: 'refresh-enterprise-public',
+            token_type: 'Bearer',
+            expires_in: 600,
+            scope: 'openid mcp:read',
+          }),
+          text: async () => '',
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}), text: async () => 'not found' };
+    });
+
+    const serverRecord = makeOAuthServer({
+      id: 'srv-fixed-public-client',
+      url: 'https://mcp.enterprise.example/mcp',
+      oauthConfig: {
+        clientId: 'enterprise-public-client',
+        authorizationEndpoint: 'https://id.enterprise.example/oauth/authorize',
+        tokenEndpoint: 'https://id.enterprise.example/oauth/token',
+        scopes: ['openid', 'mcp:read'],
+      },
+    });
+    const oauthManager = new McpOAuthManager({
+      storage: createMemoryStorage(),
+      fetcher,
+    });
+
+    openExternalMock.mockImplementation(async (authUrl: string) => {
+      const parsed = new URL(authUrl);
+      expect(`${parsed.origin}${parsed.pathname}`).toBe('https://id.enterprise.example/oauth/authorize');
+      expect(parsed.searchParams.get('client_id')).toBe('enterprise-public-client');
+      expect(parsed.searchParams.get('scope')).toBe('openid mcp:read');
+      expect(parsed.searchParams.get('resource')).toBe('https://mcp.enterprise.example/mcp');
+      const callbackUrl = `${parsed.searchParams.get('redirect_uri')}?code=fixed-code&state=${encodeURIComponent(parsed.searchParams.get('state')!)}`;
+      await new Promise<void>((resolve, reject) => {
+        http.get(callbackUrl, (res) => {
+          res.resume();
+          res.on('end', () => resolve());
+        }).on('error', reject);
+      });
+    });
+
+    registerMcpHandlers({
+      getMcpRuntime: () => ({
+        getStore: () => ({
+          getServer: (id: string) => (id === serverRecord.id ? serverRecord : null),
+          listServers: () => [serverRecord],
+        }),
+      }) as never,
+      getMcpMarketplaceUrl: () => 'https://example.invalid/mcp-marketplace',
+      syncDshConfig: vi.fn(async () => ({ success: true, changed: true })),
+      getMcpOAuthManager: () => oauthManager,
+    });
+
+    const res = await registeredHandlers.get(McpIpcChannel.OAuthLogin)!({}, serverRecord.id);
+    expect(res).toEqual({ success: true, state: McpOAuthState.Authorized });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toBe('https://id.enterprise.example/oauth/token');
+    expect(oauthManager.getToken(serverRecord.id)).toMatchObject({
+      accessToken: 'tok-enterprise-public',
+      clientId: 'enterprise-public-client',
+    });
+    expect(oauthManager.getToken(serverRecord.id)?.clientSecret).toBeUndefined();
+  });
+
   test('OAuthLogout deletes token and awaits syncDshConfig before resolving', async () => {
     const serverRecord = makeOAuthServer();
     const oauthManager = new McpOAuthManager({ storage: createMemoryStorage() });
@@ -550,6 +627,69 @@ describe('registerMcpHandlers OAuth IPC', () => {
     });
     expect(oauthManager.getToken(srvExpiringRefreshOk.id)?.accessToken).toBe('refreshed-tok');
     expect(syncDshConfig).toHaveBeenCalledWith({ reason: 'mcp-oauth-refreshed' });
+  });
+});
+
+describe('registerMcpHandlers enterprise custom MCP policy', () => {
+  beforeEach(() => {
+    registeredHandlers.clear();
+  });
+
+  test('blocks create, update and enable while retaining disable', async () => {
+    const createServer = vi.fn();
+    const updateServer = vi.fn();
+    const setEnabled = vi.fn();
+    const store = {
+      listServers: () => [],
+      createServer,
+      updateServer,
+      setEnabled,
+      getServer: vi.fn(),
+    };
+    registerMcpHandlers({
+      getMcpRuntime: () => ({
+        getStore: () => store,
+        getDisplayServers: () => [],
+      }) as never,
+      getMcpMarketplaceUrl: () => '',
+      syncDshConfig: vi.fn(async () => ({ success: true, changed: true })),
+      getMcpOAuthManager: () => null,
+      isCustomMcpManagementAllowed: () => false,
+    });
+
+    const created = await registeredHandlers.get(McpIpcChannel.Create)!({}, {
+      name: 'blocked',
+      description: '',
+      transportType: 'stdio',
+      command: 'npx',
+      args: [],
+      env: {},
+    });
+    expect(created).toMatchObject({ success: false });
+    expect(createServer).not.toHaveBeenCalled();
+
+    const updated = await registeredHandlers.get(McpIpcChannel.Update)!({}, 'server_1', {
+      name: 'blocked update',
+    });
+    expect(updated).toMatchObject({ success: false });
+    expect(updateServer).not.toHaveBeenCalled();
+
+    const enable = await registeredHandlers.get(McpIpcChannel.SetEnabled)!({}, {
+      id: 'server_1',
+      enabled: true,
+    });
+    expect(enable).toMatchObject({ success: false });
+    expect(setEnabled).not.toHaveBeenCalled();
+
+    const disable = await registeredHandlers.get(McpIpcChannel.SetEnabled)!({}, {
+      id: 'server_1',
+      enabled: false,
+    });
+    expect(disable).toMatchObject({ success: true });
+    expect(setEnabled).toHaveBeenCalledWith('server_1', false);
+
+    const oauth = await registeredHandlers.get(McpIpcChannel.OAuthLogin)!({}, 'server_1');
+    expect(oauth).toMatchObject({ success: false });
   });
 });
 

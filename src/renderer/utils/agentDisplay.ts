@@ -19,6 +19,7 @@ export const isDefaultAgentProfileName = (agent: Pick<AgentDisplaySource, 'id' |
   const normalizedName = agent.name?.trim() ?? '';
   return !normalizedName
     || normalizedName.toLowerCase() === LegacyAgentName.Main
+    || normalizedName === LegacyAgentName.LobsterAI
     || normalizedName === DefaultAgentProfile.Name;
 };
 

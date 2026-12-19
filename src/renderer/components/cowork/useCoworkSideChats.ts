@@ -39,6 +39,7 @@ import {
   setSideChatSelectedTextSnippets,
   type SideChatModelSelection,
 } from '../../store/slices/sideChatSlice';
+import { emitErrorToast } from '../../utils/toast';
 import { SELECTED_TEXT_ERROR_I18N_KEYS } from './artifactPanelChrome';
 
 const EMPTY_SUMMARIES: CoworkSideChatSummary[] = [];
@@ -64,7 +65,7 @@ export interface UseCoworkSideChatsOptions {
 }
 
 const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+  emitErrorToast(message);
 };
 
 export function useCoworkSideChats({
@@ -317,7 +318,7 @@ export function useCoworkSideChats({
       thinkingLevel: activeModelSelection?.thinkingLevel,
     });
     if (!res.success) {
-      showToast(res.error || i18nService.t('coworkSideChatSendFailed'));
+      if (!res.cancelled) showToast(res.error || i18nService.t('coworkSideChatSendFailed'));
       return false;
     }
     return true;
@@ -411,7 +412,7 @@ export function useCoworkSideChats({
       modelOverride: activeModelSelection?.modelOverride ?? undefined,
       thinkingLevel: activeModelSelection?.thinkingLevel,
     });
-    if (!res.success) {
+    if (!res.success && !res.cancelled) {
       showToast(res.error || i18nService.t('coworkSideChatSendFailed'));
     }
   }, [

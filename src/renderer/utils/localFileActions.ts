@@ -1,6 +1,8 @@
 import type { ShellOpenFailureReason as ShellOpenFailureReasonType } from '../../shared/shell/constants';
 import { ShellOpenFailureReason } from '../../shared/shell/constants';
+import { ToastTone } from '../components/Toast';
 import { i18nService } from '../services/i18n';
+import { emitErrorToast, emitToast } from './toast';
 
 export interface ShellActionResult {
   success: boolean;
@@ -8,8 +10,12 @@ export interface ShellActionResult {
   reason?: ShellOpenFailureReasonType;
 }
 
-export const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+export const showToast = (message: string, tone?: ToastTone): void => {
+  if (tone === ToastTone.Error) {
+    emitErrorToast(message);
+  } else {
+    emitToast(message, tone);
+  }
 };
 
 export const getShellFailureMessage = (
@@ -32,7 +38,7 @@ export const showShellFailureToast = (
   result: ShellActionResult | undefined | null,
   fallbackKey = 'openFileFailed',
 ): void => {
-  showToast(getShellFailureMessage(result, fallbackKey));
+  showToast(getShellFailureMessage(result, fallbackKey), ToastTone.Error);
 };
 
 const logLocalFileActionFailure = (
@@ -77,7 +83,7 @@ export const openLocalPathWithToast = async (
     } catch {
       // Best-effort diagnostics only.
     }
-    showToast(i18nService.t(fallbackKey));
+    showToast(i18nService.t(fallbackKey), ToastTone.Error);
     return false;
   }
 };
@@ -103,7 +109,7 @@ export const revealLocalPathWithToast = async (
     } catch {
       // Best-effort diagnostics only.
     }
-    showToast(i18nService.t(fallbackKey));
+    showToast(i18nService.t(fallbackKey), ToastTone.Error);
     return false;
   }
 };

@@ -116,6 +116,77 @@ enum AppConfiguration {
     }
 }
 
+enum AppStoragePaths {
+    static let applicationDirectoryName = "Cogwork"
+    static let legacyApplicationDirectoryName = "LobsterAI"
+    private static let migrationLock = NSLock()
+
+    private static func rawApplicationSupportBase(fileManager: FileManager) -> URL {
+        fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    static func applicationDirectory(
+        in support: URL,
+        fileManager: FileManager = .default
+    ) -> URL {
+        migrateLegacyApplicationSupportDirectory(base: support, fileManager: fileManager)
+        return support.appendingPathComponent(applicationDirectoryName, isDirectory: true)
+    }
+
+    static func applicationSupportDirectory(
+        fileManager: FileManager = .default
+    ) -> URL {
+        applicationDirectory(
+            in: rawApplicationSupportBase(fileManager: fileManager),
+            fileManager: fileManager
+        )
+    }
+
+    static func remoteDirectory(fileManager: FileManager = .default) -> URL {
+        applicationSupportDirectory(fileManager: fileManager)
+            .appendingPathComponent("Remote", isDirectory: true)
+    }
+
+    @discardableResult
+    static func migrateLegacyApplicationSupportDirectory(
+        base: URL? = nil,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
+
+        let support = base ?? rawApplicationSupportBase(fileManager: fileManager)
+        let legacy = support.appendingPathComponent(
+            legacyApplicationDirectoryName,
+            isDirectory: true
+        )
+        let current = support.appendingPathComponent(
+            applicationDirectoryName,
+            isDirectory: true
+        )
+        guard fileManager.fileExists(atPath: legacy.path) else { return false }
+
+        do {
+            if !fileManager.fileExists(atPath: current.path) {
+                try fileManager.moveItem(at: legacy, to: current)
+                return true
+            }
+            let legacyRemote = legacy.appendingPathComponent("Remote", isDirectory: true)
+            let currentRemote = current.appendingPathComponent("Remote", isDirectory: true)
+            if fileManager.fileExists(atPath: legacyRemote.path),
+               !fileManager.fileExists(atPath: currentRemote.path) {
+                try fileManager.createDirectory(at: current, withIntermediateDirectories: true)
+                try fileManager.moveItem(at: legacyRemote, to: currentRemote)
+                return true
+            }
+            return false
+        } catch {
+            return false
+        }
+    }
+}
+
 /// Ten taps must finish within one fixed window; later taps never extend it.
 struct TestModeUnlockGesture {
     static let windowDuration: TimeInterval = 3

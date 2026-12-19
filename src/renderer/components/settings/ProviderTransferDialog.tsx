@@ -3,6 +3,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { i18nService } from '../../services/i18n';
 import { ProviderTransferAction, ProviderTransferLimits, ProviderTransferMode } from '../../services/providerTransferTypes';
 import Modal from '../common/Modal';
+import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import { type ProviderTransferDialogState, providerTransferErrorMessage } from './useProviderTransfer';
 
 interface ProviderTransferDialogProps {
@@ -42,8 +47,15 @@ const ProviderTransferDialog: React.FC<ProviderTransferDialogProps> = ({ state, 
   };
 
   return (
-    <Modal onClose={onClose} onEscape={onClose} className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
-      <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="provider-transfer-title" className="space-y-4">
+    <Modal
+      onClose={onClose}
+      onEscape={onClose}
+      escapeDisabled={busy}
+      ariaLabelledby="provider-transfer-title"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`modal-content w-full max-w-lg p-6 ${MODAL_SURFACE_CLASS}`}
+    >
+      <form onSubmit={submit} className="space-y-4">
         <h2 id="provider-transfer-title" className="text-lg font-semibold text-foreground">
           {i18nService.t(isExport ? 'providersExportTitle' : 'providersImportTitle')}
         </h2>
@@ -79,7 +91,7 @@ const ProviderTransferDialog: React.FC<ProviderTransferDialogProps> = ({ state, 
               <input type="password" value={password} autoFocus autoComplete={isExport ? 'new-password' : 'off'}
                 maxLength={ProviderTransferLimits.PasswordMax} disabled={busy}
                 onChange={event => setPassword(event.target.value)}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2" />
+                className="w-full rounded-xl border border-border bg-surface-inset px-3 py-2 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25" />
             </label>
             {isExport && (
               <label className="block space-y-1 text-sm text-foreground">
@@ -87,12 +99,12 @@ const ProviderTransferDialog: React.FC<ProviderTransferDialogProps> = ({ state, 
                 <input type="password" value={confirmation} autoComplete="new-password"
                   maxLength={ProviderTransferLimits.PasswordMax} disabled={busy}
                   onChange={event => setConfirmation(event.target.value)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2" />
+                  className="w-full rounded-xl border border-border bg-surface-inset px-3 py-2 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25" />
               </label>
             )}
           </>
         )}
-        {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+        {error && <p role="alert" className={INLINE_ERROR_CLASS}>{error}</p>}
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-surface-raised">
             {i18nService.t('cancel')}

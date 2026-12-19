@@ -63,10 +63,10 @@ export type ShortcutConfig = Record<ShortcutAction, string> & {
 };
 
 export const FontPreferences = {
-  UiFontSizeDefault: 15,
+  UiFontSizeDefault: 14,
   UiFontSizeMin: 12,
   UiFontSizeMax: 20,
-  CodeFontSizeDefault: 14,
+  CodeFontSizeDefault: 13,
   CodeFontSizeMin: 10,
   CodeFontSizeMax: 24,
 } as const;
@@ -74,8 +74,8 @@ export const FontPreferences = {
 // Bump to force-reset every stored uiFontSize / codeFontSize to the current
 // default one more time. hydrateStoredConfig persists the applied versions, so
 // each version resets at most once and later user choices survive upgrades.
-export const UI_FONT_SIZE_MIGRATION_VERSION = 1;
-export const CODE_FONT_SIZE_MIGRATION_VERSION = 1;
+export const UI_FONT_SIZE_MIGRATION_VERSION = 2;
+export const CODE_FONT_SIZE_MIGRATION_VERSION = 2;
 
 // Bump when a default shortcut moves so stored configs still carrying the old
 // default follow it once. v1: task search Cmd/Ctrl+F -> K, focus prompt K -> L,
@@ -230,11 +230,8 @@ export const defaultConfig: AppConfig = {
   app: {
     port: 3000,
     isDevelopment: process.env.NODE_ENV === 'development',
-    // Default to production (official) services. Source-launched dev builds run
-    // with NODE_ENV=development, but must not auto-target the internal-only test
-    // endpoints (*.inner.youdao.com) — external/open-source users can't reach
-    // them. Flip test mode via the hidden switch in Settings → About when the
-    // internal endpoints are actually needed.
+    // Kept for enterprise diagnostics and compatibility. Network endpoints are
+    // always resolved from enterprise_config or the development server override.
     testMode: false,
   },
   shortcuts: {

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 
-import SidebarKitsIcon from '../icons/SidebarKitsIcon';
+import ResourceLogoGlyph from '../common/ResourceLogoGlyph';
+import { resourceLogoClassName } from '../common/resourceLogoTone';
 
 interface KitIconProps {
   icon?: string;
+  seed?: string;
   className?: string;
   fallbackClassName?: string;
   fallbackIconClassName?: string;
@@ -11,8 +13,9 @@ interface KitIconProps {
 
 const KitIcon: React.FC<KitIconProps> = ({
   icon,
+  seed,
   className = 'h-16 w-16',
-  fallbackClassName = 'rounded-xl bg-primary-muted text-primary',
+  fallbackClassName = 'rounded-xl',
   fallbackIconClassName = 'h-1/2 w-1/2',
 }) => {
   const [imageFailed, setImageFailed] = useState(false);
@@ -31,8 +34,10 @@ const KitIcon: React.FC<KitIconProps> = ({
   }
 
   return (
-    <span className={`${className} ${fallbackClassName} inline-flex shrink-0 items-center justify-center`}>
-      <SidebarKitsIcon className={fallbackIconClassName} />
+    <span
+      className={`${className} ${fallbackClassName} ${resourceLogoClassName(seed ?? 'plugin')} inline-flex shrink-0 items-center justify-center border`}
+    >
+      <ResourceLogoGlyph className={fallbackIconClassName} />
     </span>
   );
 };

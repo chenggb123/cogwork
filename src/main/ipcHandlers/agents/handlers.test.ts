@@ -41,6 +41,7 @@ function setup(
   syncOpenClawConfig: AgentHandlerDeps['syncOpenClawConfig'],
   agent: unknown = { id: ExpertFixtureId.Data },
   existingAgents: unknown[] = [],
+  onPresetInstalled = vi.fn(),
 ) {
   const addPresetAgent = vi.fn().mockResolvedValue(agent);
   const assertCurrentOwner = vi.fn();
@@ -53,6 +54,7 @@ function setup(
     { isDestroyed: () => false, webContents: { id: 2, isDestroyed: () => false, send: otherWindowSend } },
   ] as unknown as BrowserWindow[]);
   registerAgentHandlers({
+    onPresetInstalled,
     getAgentManager: () => ({ addPresetAgent, listAgents: () => existingAgents, captureOwner: () => null, assertCurrentOwner, assertAgentAccess }),
     resolveAgentWorkspacePath,
     resolveDefaultAgentModelRef,
@@ -67,6 +69,7 @@ function setup(
     resolveDefaultAgentModelRef,
     otherWindowSend,
     senderSend: sender.send,
+    onPresetInstalled,
   };
 }
 
@@ -102,6 +105,18 @@ test('summon uses the renderer new-task selection instead of re-resolving a glob
   expect(await invoke({ model: 'lobsterai-server/yd-fast', thinkingLevel: ModelThinkingLevel.High })).toMatchObject({ success: true });
   expect(addPresetAgent).toHaveBeenCalledExactlyOnceWith(ExpertFixtureId.Data, 'lobsterai-server/yd-fast', ModelThinkingLevel.High);
   expect(resolveDefaultAgentModelRef).not.toHaveBeenCalled();
+});
+
+test('reports a successful first preset installation for enterprise resource analytics', async () => {
+  const onPresetInstalled = vi.fn();
+  const { invoke } = setup(
+    vi.fn().mockResolvedValue({ success: true }),
+    { id: ExpertFixtureId.Data },
+    [],
+    onPresetInstalled,
+  );
+  expect(await invoke()).toMatchObject({ success: true });
+  expect(onPresetInstalled).toHaveBeenCalledExactlyOnceWith(ExpertFixtureId.Data);
 });
 
 test('an explicitly empty new-task selection is not replaced with a global custom default', async () => {

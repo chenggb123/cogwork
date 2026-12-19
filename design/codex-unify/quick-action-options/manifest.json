@@ -1,0 +1,29 @@
+{
+  "nativeViewport": "1440x900",
+  "candidates": [
+    {
+      "source": "option-01-icon-led.html",
+      "name": "方案 A · 无框图标入口",
+      "concept": "用彩色线性图标和轻微底座建立入口识别，默认无外框、无卡片，最轻、最克制。",
+      "typography": "14px 中等字重标签，18–19px 线性图标",
+      "palette": ["#FFFFFF", "#F6F9FC", "#2F5FC4", "#6B5AC8", "#147F98", "#AA6708"],
+      "traits": ["无外框", "图标识别", "安静轻量", "最接近现有 Quiet Interface"]
+    },
+    {
+      "source": "option-02-prompt-cards.html",
+      "name": "方案 B · 灵感功能卡",
+      "concept": "每个入口增加一句用途提示和方向箭头，让第一次使用的人更容易判断点哪一个。",
+      "typography": "14px 标题 + 10.5px 用途说明，彩色 29px 图标底座",
+      "palette": ["#FFFFFF", "#F8FAFC", "#2F5FC4", "#6B5AC8", "#147F98", "#AA6708"],
+      "traits": ["带用途说明", "信息更完整", "新手更易选择", "层级更丰富"]
+    },
+    {
+      "source": "option-03-floating-pills.html",
+      "name": "方案 C · 悬浮工具胶囊",
+      "concept": "五个独立圆角胶囊悬浮在标题与输入区之间，有轻微边界和阴影，精致且点击目标清晰。",
+      "typography": "13px 中等字重标签，彩色 32px 圆形图标底座",
+      "palette": ["#FFFFFF", "#E2EAF3", "#2F5FC4", "#6B5AC8", "#147F98", "#AA6708"],
+      "traits": ["独立胶囊", "圆润精致", "边界清晰", "点击感更强"]
+    }
+  ]
+}

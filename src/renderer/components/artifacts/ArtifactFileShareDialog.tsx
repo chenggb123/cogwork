@@ -1,6 +1,8 @@
 import type { PublishingSubscriptionRecoveryMode } from '@shared/publishing/constants';
 import type { RefObject } from 'react';
 
+import Modal from '@/components/common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '@/components/ui/overlayStyles';
 import { i18nService } from '@/services/i18n';
 import type { Artifact } from '@/types/artifact';
 
@@ -238,15 +240,18 @@ const ArtifactFileShareDialog = ({
       : 'bg-action text-action-foreground hover:bg-action-hover';
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/35 px-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-busy={isPreparing || Boolean(operation)}
-        aria-labelledby="artifact-file-share-dialog-title"
-        aria-describedby="artifact-file-share-dialog-description"
-        className="relative w-full max-w-[440px] rounded-2xl bg-background p-6 shadow-2xl"
-      >
+    <Modal
+      onClose={() => {
+        if (!isPreparing && !operation) onClose();
+      }}
+      onEscape={onClose}
+      escapeDisabled={isPreparing || Boolean(operation)}
+      ariaBusy={isPreparing || Boolean(operation)}
+      ariaLabelledby="artifact-file-share-dialog-title"
+      ariaDescribedby="artifact-file-share-dialog-description"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`relative w-full max-w-[440px] p-6 ${MODAL_SURFACE_CLASS}`}
+    >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <h2
@@ -424,8 +429,7 @@ const ArtifactFileShareDialog = ({
             />
           )}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

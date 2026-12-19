@@ -96,7 +96,7 @@ export function initLogger(): void {
 
   // Log startup marker
   log.info('='.repeat(60));
-  log.info(`LobsterAI started (${process.platform} ${process.arch})`);
+  log.info(`Cogwork started (${process.platform} ${process.arch})`);
   log.info('='.repeat(60));
 }
 

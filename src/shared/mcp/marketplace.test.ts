@@ -62,12 +62,63 @@ describe('parseMcpMarketplaceConnector', () => {
     expect(connector.tokenAuth).toEqual({ headers: { Authorization: { field: 'TENCENT_DOCS_TOKEN' } } });
   });
 
+  test('accepts an enterprise member-supplied API key connector and preserves its prefix', () => {
+    const connector = expectConnector({
+      url: 'https://personal.example.test/sse',
+      auth: 'none',
+      credentialDelivery: 'member_api_key',
+      apiKeyHeader: 'X-Personal-Key',
+      apiKeyPrefix: 'Token ',
+      tokenSchema: {
+        fields: [tokenField('apiKey', { label: 'API Key' })],
+      },
+      tokenAuth: {
+        headers: {
+          'X-Personal-Key': { field: 'apiKey', prefix: 'Token ' },
+        },
+      },
+    }, 'sse');
+    expect(connector.tokenAuth).toEqual({
+      headers: {
+        'X-Personal-Key': { field: 'apiKey', prefix: 'Token ' },
+      },
+    });
+    const built = buildMcpConnectorCredentials(connector, { apiKey: 'member-secret' });
+    expect(built).toMatchObject({
+      ok: true,
+      url: 'https://personal.example.test/sse',
+      headers: { 'X-Personal-Key': 'Token member-secret' },
+      tokenValues: { apiKey: 'member-secret' },
+    });
+  });
+
   test('accepts a URL template and an OAuth connector', () => {
     expect(expectConnector({
       url: 'https://mcp.map.baidu.com/mcp?ak=${BAIDU_MAP_AK}',
       tokenSchema: { fields: [tokenField('BAIDU_MAP_AK')] },
     }).url).toBe('https://mcp.map.baidu.com/mcp?ak=${BAIDU_MAP_AK}');
     expect(expectConnector({ url: 'https://mcp.notion.com/mcp', auth: 'oauth' }).auth).toBe(McpAuthMode.OAuth);
+  });
+
+  test('accepts a public PKCE client and normalizes its scopes', () => {
+    const connector = expectConnector({
+      url: 'https://enterprise.example/mcp',
+      auth: 'oauth',
+      oauthConfig: {
+        clientId: ' enterprise-public-client ',
+        authorizationEndpoint: ' https://id.enterprise.example/authorize ',
+        tokenEndpoint: ' https://id.enterprise.example/token ',
+        registrationEndpoint: ' https://id.enterprise.example/register ',
+        scopes: [' openid ', 'mcp:read', 'openid', ''],
+      },
+    });
+    expect(connector.oauthConfig).toEqual({
+      clientId: 'enterprise-public-client',
+      authorizationEndpoint: 'https://id.enterprise.example/authorize',
+      tokenEndpoint: 'https://id.enterprise.example/token',
+      registrationEndpoint: 'https://id.enterprise.example/register',
+      scopes: ['openid', 'mcp:read'],
+    });
   });
 
   test('accepts a url field that is the whole endpoint', () => {
@@ -95,14 +146,37 @@ describe('parseMcpMarketplaceConnector', () => {
     });
   });
 
+  test('accepts a server-approved CLI version only for skill connectors', () => {
+    expect(expectConnector({ cliVersion: 'v1.3.6' }, 'skill').cliVersion)
+      .toBe('1.3.6');
+    expectRejected({
+      url: 'https://example.test/mcp',
+      cliVersion: '1.3.6',
+    }, /only supported for skill/, 'http');
+    expectRejected({ cliVersion: '../latest' }, /cliVersion is invalid/, 'skill');
+  });
+
   test.each([
     ['a malformed placeholder', { url: 'https://x.example/mcp?k=${lower-case}', tokenSchema: { fields: [tokenField('K')] } }, /malformed/],
     ['an unclosed placeholder', { url: 'https://x.example/mcp?k=${K', tokenSchema: { fields: [tokenField('K')] } }, /malformed/],
     ['an unknown placeholder', { url: 'https://x.example/mcp?k=${OTHER}', tokenSchema: { fields: [tokenField('K')] } }, /unknown field "OTHER"/],
     ['a non-http URL', { url: 'ftp://x.example/mcp' }, /http\(s\)/],
     ['a remote entry without URL', { auth: 'oauth' }, /need a url/],
+    ['a remote entry with no connector fields', {}, /need a url/],
     ['an unsupported auth mode', { url: 'https://x.example/mcp', auth: 'basic' }, /auth must be/],
     ['OAuth with a credential form', { url: 'https://x.example/mcp', auth: 'oauth', tokenSchema: { fields: [tokenField('K')] }, tokenAuth: { headers: { 'X-Key': { field: 'K' } } } }, /OAuth entries/],
+    ['an OAuth public client with a secret', { url: 'https://x.example/mcp', auth: 'oauth', oauthConfig: {
+      clientId: 'public', authorizationEndpoint: 'https://id.example/a', tokenEndpoint: 'https://id.example/t', clientSecret: 'nope',
+    } }, /cannot contain a client secret/],
+    ['an OAuth public client that requires auth', { url: 'https://x.example/mcp', oauthConfig: {
+      clientId: 'public', authorizationEndpoint: 'https://id.example/a', tokenEndpoint: 'https://id.example/t',
+    } }, /requires auth "oauth"/],
+    ['an OAuth public client with a non-http endpoint', { url: 'https://x.example/mcp', auth: 'oauth', oauthConfig: {
+      clientId: 'public', authorizationEndpoint: 'mailto:someone@example.com', tokenEndpoint: 'https://id.example/t',
+    } }, /authorizationEndpoint/],
+    ['an OAuth public client with non-string scopes', { url: 'https://x.example/mcp', auth: 'oauth', oauthConfig: {
+      clientId: 'public', authorizationEndpoint: 'https://id.example/a', tokenEndpoint: 'https://id.example/t', scopes: ['ok', 42],
+    } }, /array of strings/],
     ['tokenAuth without a schema', { url: 'https://x.example/mcp', tokenAuth: { headers: { Authorization: { field: 'K' } } } }, /needs a tokenSchema/],
     ['a header bound to a missing field', { url: 'https://x.example/mcp', tokenSchema: { fields: [tokenField('K')] }, tokenAuth: { headers: { Authorization: { field: 'NOPE' } } } }, /unknown field "NOPE"/],
     ['a field nothing uses', { url: 'https://x.example/mcp', tokenSchema: { fields: [tokenField('K')] } }, /not used/],

@@ -23,6 +23,10 @@ export function convertMarketplaceToRegistry(servers: McpMarketplaceServer[]): M
     const transport = server.transportType;
     if (transport !== 'stdio' && transport !== 'sse' && transport !== 'http'
       && !(transport === 'skill' && isCliConnectorId(server.id))) continue;
+    if (transport === 'stdio' && (typeof server.command !== 'string' || !server.command.trim())) {
+      console.warn(`[MCP] skipped marketplace entry "${server.id}": stdio entries need a command`);
+      continue;
+    }
     const parsed = parseMcpMarketplaceConnector(
       server as unknown as Record<string, unknown>,
       server.transportType,
@@ -74,7 +78,7 @@ export function getRegistryInstallDefaults(
 
 export type RegistryRemoteServerData = Pick<
   McpServerFormData,
-  'transportType' | 'url' | 'headers' | 'auth' | 'tokenValues'
+  'transportType' | 'url' | 'headers' | 'auth' | 'oauthConfig' | 'tokenValues'
 >;
 
 type CredentialsFailure = Extract<McpConnectorCredentialsResult, { ok: false }>;
@@ -108,6 +112,7 @@ export function buildRegistryRemoteServerData(
       headers: isOAuth ? {} : credentials.headers,
       // Sent explicitly so editing never leaves a stale mode behind.
       auth: isOAuth ? McpAuthMode.OAuth : McpAuthMode.None,
+      ...(connector.oauthConfig ? { oauthConfig: connector.oauthConfig } : {}),
       ...(connector.tokenSchema ? { tokenValues: credentials.tokenValues } : {}),
     },
   };

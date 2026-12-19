@@ -57,13 +57,19 @@ const ContextChipDetailCard = React.forwardRef<HTMLDivElement, {
       {detail.kind === ContextChipDetailKind.Kit ? (
         <KitIcon
           icon={detail.iconUrl}
+          seed={detail.identifier || detail.name}
           className="h-10 w-10"
-          fallbackClassName="rounded-[10px] bg-primary-muted text-primary"
+          fallbackClassName="rounded-[10px]"
         />
       ) : detail.kind === ContextChipDetailKind.Connector ? (
         <McpIconTile icon={detail.iconUrl} className="h-10 w-10 rounded-[10px]" />
       ) : (
-        <SkillIconTile icon={detail.iconUrl} className="h-10 w-10 rounded-[10px]" iconClassName="h-5 w-5" />
+        <SkillIconTile
+          icon={detail.iconUrl}
+          seed={detail.identifier || detail.name}
+          className="h-10 w-10 rounded-[10px]"
+          iconClassName="h-5 w-5"
+        />
       )}
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold leading-5 text-foreground">{detail.name}</div>

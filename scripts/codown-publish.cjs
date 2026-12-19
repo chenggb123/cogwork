@@ -15,7 +15,7 @@ function printFollowUp(manifest, config, receipt, manifestPath) {
   console.log(`[Codown] Manual deployment: ${config.ticketUrl}`);
   console.log(`[Codown] Select the product directory ${path.basename(new URL(config.svnUrl).pathname)}${receipt.dryRun ? ' after submission' : ` and include r${receipt.revision}`}. No ticket has been created.`);
   console.log(`[Codown] After deployment: npm run codown:verify -- --manifest "${manifestPath}"`);
-  console.log('[Codown] Configure Overmind manually after download verification succeeds.');
+  console.log('[Codown] Configure the release download feed after download verification succeeds.');
 }
 
 async function verifyManifest(manifestPath, { fetchImpl = fetch } = {}) {
@@ -34,7 +34,7 @@ async function verifyManifest(manifestPath, { fetchImpl = fetch } = {}) {
     if (size !== artifact.size || hash.digest('hex') !== artifact.sha256) throw new Error(`Download checksum mismatch: ${artifact.name}`);
     console.log(`[Codown] Verified ${artifact.kind}: ${url}`);
   }
-  console.log('[Codown] All downloads match the release snapshot. Installer URLs are ready for manual Overmind configuration.');
+  console.log('[Codown] All downloads match the release snapshot. Installer URLs are ready for release-feed configuration.');
 }
 
 async function publishAndReport(manifestPath, config, options = {}) {

@@ -1,5 +1,4 @@
 interface ResolveDevelopmentServerBaseUrlInput {
-  defaultBaseUrl: string;
   developmentOverride?: string;
   isDev: boolean;
   isPackaged: boolean;
@@ -12,10 +11,10 @@ const LOOPBACK_HOSTNAMES = new Set([
 
 export function resolveDevelopmentServerBaseUrl(
   input: ResolveDevelopmentServerBaseUrlInput,
-): string {
+): string | null {
   const override = input.developmentOverride?.trim();
   if (!override || !input.isDev || input.isPackaged) {
-    return input.defaultBaseUrl;
+    return null;
   }
 
   let url: URL;

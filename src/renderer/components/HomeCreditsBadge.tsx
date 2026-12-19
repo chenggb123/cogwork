@@ -15,18 +15,10 @@ import { useSelector } from 'react-redux';
 import { selectEnterpriseAccountContext } from '../features/enterpriseAccount/selectors';
 import { authService } from '../services/auth';
 import { CreditsRefreshReason } from '../services/creditsRefreshScheduler';
-import {
-  getEnterpriseMemberProfileUrl,
-  getPortalCreditsDetailUrl,
-  getPortalPricingUrl,
-  getPortalProfileUrl,
-  getPortalRechargeUrl,
-} from '../services/endpoints';
+import { getEnterpriseConsoleRouteUrl } from '../services/enterpriseConsole';
 import { i18nService } from '../services/i18n';
 import type { RootState } from '../store';
 import { getAccountConnectionState } from './accountConnectionState';
-import { getAccountPlanPresentation } from './accountMenuState';
-import { ACCOUNT_MENU_COMPACT_CTA_CLASS_NAME } from './accountMenuStyles';
 import {
   formatCreditExpiryDate,
   formatExactCredits,
@@ -173,6 +165,17 @@ const HomeCreditsBadge: React.FC = () => {
     }
   }, [closePopoverImmediately]);
 
+  const openUsagePage = useCallback(async () => {
+    if (viewModel?.mode === HomeCreditsMode.Enterprise) {
+      closePopoverImmediately();
+      window.dispatchEvent(new CustomEvent('app:open-enterprise-quota-settings'));
+      return;
+    }
+    const url = await getEnterpriseConsoleRouteUrl('usage');
+    if (!url) return;
+    await openExternalUrl(url);
+  }, [closePopoverImmediately, openExternalUrl, viewModel?.mode]);
+
   const handleManualRefresh = useCallback(() => {
     void authService.requestCreditsRefresh(CreditsRefreshReason.Manual);
   }, []);
@@ -180,15 +183,6 @@ const HomeCreditsBadge: React.FC = () => {
   if (!viewModel) return null;
 
   const isEn = i18nService.getLanguage() === 'en';
-  const personalPlan = viewModel.mode === HomeCreditsMode.Personal
-    ? getAccountPlanPresentation(viewModel.creditItems, isEn)
-    : null;
-  const planLabel = personalPlan?.label ?? i18nService.t('planFree');
-  const planExpiryDate = personalPlan?.expiresAt
-    ? formatCreditExpiryDate(personalPlan.expiresAt)
-    : null;
-  const canUpgradePlan = viewModel.mode === HomeCreditsMode.Personal
-    && (personalPlan ? personalPlan.canUpgrade : true);
   const isEnterpriseSuperAdmin = enterpriseContext?.role === EnterpriseMemberRole.SuperAdmin;
 
   const pillTitle = viewModel.status === HomeCreditsDisplayStatus.Unavailable
@@ -226,7 +220,7 @@ const HomeCreditsBadge: React.FC = () => {
         aria-expanded={popoverOpen}
         aria-label={pillTitle}
         title={pillTitle}
-        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[13px] font-medium leading-none text-foreground shadow-subtle transition-colors hover:bg-surface-raised tabular-nums ${
+        className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[9px] border border-border bg-surface px-3 text-[13px] font-medium leading-none text-foreground shadow-subtle transition-colors hover:bg-surface-raised tabular-nums ${
           popoverOpen ? 'bg-surface-raised' : ''
         }`}
       >
@@ -246,7 +240,7 @@ const HomeCreditsBadge: React.FC = () => {
               ? 'enterpriseAccountQuota'
               : 'authCreditsRemaining',
           )}
-          className="absolute right-0 top-10 z-50 flex max-h-[calc(100vh-4rem)] w-[17.5rem] flex-col rounded-xl border border-border bg-surface p-3.5 shadow-popover popover-enter"
+          className="absolute right-0 top-10 z-50 flex max-h-[calc(100vh-4rem)] w-[17.5rem] flex-col rounded-[14px] border border-border bg-surface p-3.5 shadow-popover popover-enter"
         >
           {viewModel.mode === HomeCreditsMode.Enterprise && enterpriseContext ? (
             <>
@@ -258,7 +252,7 @@ const HomeCreditsBadge: React.FC = () => {
                   <span
                     className={`mt-1 inline-flex rounded px-1.5 py-0.5 text-[10px] font-medium ${
                       isEnterpriseSuperAdmin
-                        ? 'bg-primary/10 text-primary'
+                        ? 'bg-primary-muted text-primary-hover'
                         : 'bg-surface-raised text-secondary'
                     }`}
                   >
@@ -314,9 +308,7 @@ const HomeCreditsBadge: React.FC = () => {
               <div className="shrink-0 border-t border-border pt-2.5">
                 <button
                   type="button"
-                  onClick={() => void openExternalUrl(
-                    getEnterpriseMemberProfileUrl(enterpriseContext.enterpriseId),
-                  )}
+                  onClick={() => void openUsagePage()}
                   className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-xs font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
                 >
                   <span>{i18nService.t('authUsageOverview')}</span>
@@ -327,44 +319,24 @@ const HomeCreditsBadge: React.FC = () => {
           ) : (
             <>
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border pb-3">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-foreground">
-                    {planLabel}
-                  </div>
-                  {planExpiryDate && (
-                    <div className="mt-0.5 text-[11px] text-secondary">
-                      {i18nService.t('authPlanExpiresAt').replace('{date}', planExpiryDate)}
-                    </div>
-                  )}
+                <div className="truncate text-sm font-semibold text-foreground">
+                  {i18nService.t('authCreditsRemaining')}
                 </div>
                 <button
                   type="button"
-                  onClick={() => void openExternalUrl(
-                    canUpgradePlan ? getPortalPricingUrl() : getPortalRechargeUrl(),
-                  )}
-                  className={`${ACCOUNT_MENU_COMPACT_CTA_CLASS_NAME} cursor-pointer bg-action text-action-foreground transition-colors hover:bg-action-hover`}
+                  onClick={handleManualRefresh}
+                  title={i18nService.t('homeCreditsRefresh')}
+                  aria-label={i18nService.t('homeCreditsRefresh')}
+                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
                 >
-                  {i18nService.t(canUpgradePlan ? 'authUpgradePlan' : 'authGoRecharge')}
+                  <ArrowPathIcon
+                    className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
 
               <div className="flex min-h-0 flex-col py-3">
-                <div className="flex shrink-0 items-center justify-between text-xs text-secondary">
-                  <span>{i18nService.t('authCreditsRemaining')}</span>
-                  <button
-                    type="button"
-                    onClick={handleManualRefresh}
-                    title={i18nService.t('homeCreditsRefresh')}
-                    aria-label={i18nService.t('homeCreditsRefresh')}
-                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
-                  >
-                    <ArrowPathIcon
-                      className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-
                 {viewModel.status === HomeCreditsDisplayStatus.Unavailable ? (
                   <button
                     type="button"
@@ -417,7 +389,7 @@ const HomeCreditsBadge: React.FC = () => {
               <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border pt-2.5">
                 <button
                   type="button"
-                  onClick={() => void openExternalUrl(getPortalCreditsDetailUrl())}
+                  onClick={() => void openUsagePage()}
                   className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
                 >
                   <span>{i18nService.t('homeCreditsViewDetails')}</span>
@@ -425,14 +397,10 @@ const HomeCreditsBadge: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void openExternalUrl(
-                    canUpgradePlan ? getPortalRechargeUrl() : getPortalProfileUrl(),
-                  )}
+                  onClick={() => void openUsagePage()}
                   className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
                 >
-                  <span>
-                    {i18nService.t(canUpgradePlan ? 'authGoRecharge' : 'authUsageOverview')}
-                  </span>
+                  <span>{i18nService.t('authUsageOverview')}</span>
                   <ChevronRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>

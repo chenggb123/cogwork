@@ -16,6 +16,7 @@ import { clearActiveKits } from '../store/slices/kitSlice';
 import { clearSelection } from '../store/slices/quickActionSlice';
 import type { Agent } from '../types/agent';
 import { CoworkCollaborationMode } from '../types/cowork';
+import { emitErrorToast } from '../utils/toast';
 import { agentService } from './agent';
 import { coworkService } from './cowork';
 import { i18nService } from './i18n';
@@ -35,7 +36,7 @@ export async function switchExpertInDraft(agentId: string, prompt: string, isCur
       if (!await agentService.addPreset(agent.presetId)) return false;
     } catch (error) {
       console.error('[ExpertOnboarding] Failed to prepare inherited expert model:', error);
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('expertSummonFailed') }));
+      emitErrorToast(i18nService.t('expertSummonFailed'));
       return false;
     }
     const after = store.getState();

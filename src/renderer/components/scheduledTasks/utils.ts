@@ -578,6 +578,7 @@ export type PlanType = 'once' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'cro
 
 export interface PlanInfo {
   planType: PlanType;
+  interval: number;
   hour: number;
   minute: number;
   second: number;
@@ -593,6 +594,7 @@ export interface PlanInfo {
 
 const DEFAULT_PLAN_INFO: PlanInfo = {
   planType: 'daily',
+  interval: 1,
   hour: 9,
   minute: 0,
   second: 0,
@@ -610,6 +612,7 @@ export function scheduleToPlanInfo(schedule: Schedule): PlanInfo {
     if (!Number.isFinite(date.getTime())) return { ...DEFAULT_PLAN_INFO, planType: 'once' };
     return {
       planType: 'once',
+      interval: 1,
       year: date.getFullYear(),
       month: date.getMonth() + 1,
       day: date.getDate(),
@@ -637,9 +640,8 @@ export function scheduleToPlanInfo(schedule: Schedule): PlanInfo {
   };
 
   const [minRaw, hourRaw, domRaw, monthRaw, dowRaw] = parts;
-  const hasExplicitTz = Boolean(schedule.tz?.trim());
-  // Basic plans cannot represent month restrictions or an explicit timezone.
-  if (monthRaw !== '*' || hasExplicitTz) {
+  // Basic plans cannot represent month restrictions.
+  if (monthRaw !== '*') {
     return cronPlan;
   }
 
@@ -652,9 +654,19 @@ export function scheduleToPlanInfo(schedule: Schedule): PlanInfo {
     return cronPlan;
   }
 
-  // Hourly: M * * * *
-  if (hour?.type === 'any' && dom?.type === 'any' && dow?.type === 'any') {
-    return { ...DEFAULT_PLAN_INFO, planType: 'hourly', minute: min.value };
+  // Hourly: M * * * * or M */N * * * (every N hours).
+  if (
+    (hour?.type === 'any' || (hour?.type === 'step' && hour.step >= 1 && hour.step <= 23)) &&
+    dom?.type === 'any' &&
+    dow?.type === 'any'
+  ) {
+    return {
+      ...DEFAULT_PLAN_INFO,
+      planType: 'hourly',
+      minute: min.value,
+      interval: hour?.type === 'step' ? hour.step : 1,
+      cronTz: schedule.tz,
+    };
   }
 
   if (!hour || hour.type !== 'value' || hour.value < 0 || hour.value > 23) {
@@ -665,11 +677,19 @@ export function scheduleToPlanInfo(schedule: Schedule): PlanInfo {
     ...DEFAULT_PLAN_INFO,
     hour: hour.value,
     minute: min.value,
+    cronTz: schedule.tz,
   };
 
-  // Daily: M H * * *
-  if (dom?.type === 'any' && dow?.type === 'any') {
-    return { ...base, planType: 'daily' };
+  // Daily: M H * * * or M H */N * * (every N days).
+  if (
+    (dom?.type === 'any' || (dom?.type === 'step' && dom.step >= 1 && dom.step <= 31)) &&
+    dow?.type === 'any'
+  ) {
+    return {
+      ...base,
+      planType: 'daily',
+      interval: dom?.type === 'step' ? dom.step : 1,
+    };
   }
 
   // Weekly: M H * * DOW (single value)

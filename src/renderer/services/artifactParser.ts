@@ -1157,6 +1157,7 @@ const WRITE_TOOL_NAMES = new Set([
  */
 const IMAGE_GEN_TOOL_NAMES_FOR_PATH_DETECTION = new Set([
   'image_generate',
+  'image-gen',
   'lobsterai_image_generate',
 ]);
 

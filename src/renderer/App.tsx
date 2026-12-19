@@ -17,6 +17,12 @@ import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
 import { DesktopCompanionMainPage } from '../shared/desktopCompanion/constants';
+import { getBlockedEnterpriseImPlatforms } from '../shared/enterpriseAccount/imChannelPolicy';
+import {
+  type EnterpriseCustomNavigationMenu,
+  resolveEnterpriseCapabilityGroupVisibility,
+  resolveEnterpriseNavigationPolicy,
+} from '../shared/enterpriseAccount/navigation';
 import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
 import { FeedbackUiEvent } from '../shared/feedback/constants';
 import { ImageCreation } from '../shared/imageCreation/constants';
@@ -26,9 +32,11 @@ import {
 } from '../shared/library/constants';
 import type { LibrarySessionRef } from '../shared/library/types';
 import { isCliConnectorId } from '../shared/mcp/cliConnector';
+import type { ProjectRecord } from '../shared/projects/types';
 import { ProviderName, ProviderRegistry } from '../shared/providers';
 import { CoreSkillId } from '../shared/skills/constants';
 import { DEFAULT_SIDEBAR_TASK_FILTER, type SidebarTaskFilter } from './components/agentSidebar/taskFilter';
+import BotsView from './components/bots/BotsView';
 import { CoworkView } from './components/cowork';
 import {
   CoworkShortcutDirection,
@@ -44,12 +52,12 @@ import CoworkNativeQuestionModal from './components/cowork/CoworkNativeQuestionM
 import CoworkPermissionModal from './components/cowork/CoworkPermissionModal';
 import CoworkQuestionWizard from './components/cowork/CoworkQuestionWizard';
 import EngineFailureOverlay from './components/cowork/EngineFailureOverlay';
-import { DailyCheckInCelebrationHost } from './components/DailyCheckInCelebration';
 import { DshEmbeddedPluginView } from './components/dsh/DshEmbeddedPluginView';
 import { getDshPluginPanelKey } from './components/dsh/pluginViewModel';
-import ExpertPlazaView from './components/experts/ExpertPlazaView';
+import EnterprisePasswordChangeModal from './components/enterpriseAccount/EnterprisePasswordChangeModal';
+import EnterpriseSensitiveDataPromptModal from './components/enterpriseAccount/EnterpriseSensitiveDataPromptModal';
+import EnterpriseCustomMenuView from './components/EnterpriseCustomMenuView';
 import FeedbackDialog from './components/feedback/FeedbackDialog';
-import LaunchAdModal from './components/LaunchAdModal';
 import LibraryView from './components/library/LibraryView';
 import FirstRunLoginIntroduction from './components/login/FirstRunLoginIntroduction';
 import { MigrationReportModal } from './components/migration/MigrationReportModal';
@@ -59,14 +67,17 @@ import { ScheduledTasksView } from './components/scheduledTasks';
 import Settings, { type SettingsOpenOptions } from './components/Settings';
 import { SettingsTabId } from './components/settings/settingsTabs';
 import Sidebar from './components/Sidebar';
-import { SkillsAndConnectorsView, SkillsConnectorsSection } from './components/skillsAndConnectors';
+import {
+  SkillsAndConnectorsView,
+  SkillsConnectorsSection,
+} from './components/skillsAndConnectors';
 import SkinBackdrop, { SkinBackdropVariant } from './components/skin/SkinBackdrop';
 import SkinPresentationScope from './components/skin/SkinPresentationScope';
-import StartupCreditCampaign from './components/StartupCreditCampaign';
 import Toast, {
   APP_SHOW_TOAST_EVENT,
   resolveToastDurationMs,
   type ToastEventDetail,
+  ToastTone,
 } from './components/Toast';
 import AppUpdateBadge from './components/update/AppUpdateBadge';
 import AppUpdateBlockingPanel from './components/update/AppUpdateBlockingPanel';
@@ -84,7 +95,9 @@ import { resolveWhatsNewInfo } from './components/update/appUpdateStageModel';
 import AppUpdateWhatsNewDialog from './components/update/AppUpdateWhatsNewDialog';
 import WindowsAppTitleBar from './components/window/WindowsAppTitleBar';
 import { defaultConfig, getProviderDisplayName, ShortcutAction } from './config';
-import { selectIsEnterpriseAccount } from './features/enterpriseAccount/selectors';
+import {
+  selectEnterpriseAccountContext,
+} from './features/enterpriseAccount/selectors';
 import { SkinProvider } from './providers/SkinProvider';
 import { agentService } from './services/agent';
 import { apiService } from './services/api';
@@ -105,6 +118,8 @@ import {
   type DshPluginsChangedDetail,
   mapDshPluginModelsToStoreModels,
 } from './services/dshHost';
+import { configureRendererEndpoints } from './services/endpoints';
+import { resolveEnterpriseLandingView } from './services/enterpriseLanding';
 import { openExpertDraft } from './services/expertOnboarding';
 import { i18nService } from './services/i18n';
 import type { PreparedImageExampleReference } from './services/imageCreationDraft';
@@ -120,8 +135,10 @@ import { resolveOpenWithAttachments } from './services/openWith';
 import { ownershipService } from './services/ownership';
 import { LegacyBatchModalMode, ownershipBatchService, resolveDefaultBatchScope } from './services/ownershipBatch';
 import { remoteSettingsService } from './services/remoteSettings';
+import { synchronizeRequiredEnterpriseKits } from './services/requiredEnterpriseKitsSynchronizer';
 import { scheduledTaskService } from './services/scheduledTask';
 import { getMouseButtonHistoryDirection, sessionNavigationService } from './services/sessionNavigation';
+import { SessionHistoryDirection } from './services/sessionNavigationHistory';
 import { isTextEditingSafeShortcut, matchesShortcut } from './services/shortcuts';
 import { themeService } from './services/theme';
 import { watchWecomRecovery } from './services/wecomRecovery';
@@ -144,7 +161,7 @@ import {
   setDraftPrompt,
   setDraftSkillIds,
 } from './store/slices/coworkSlice';
-import { setActiveKitIds } from './store/slices/kitSlice';
+import { setActiveKitIds, setInstalledKits as setInstalledKitsAction } from './store/slices/kitSlice';
 import { setAvailableModels, setDshPluginModels } from './store/slices/modelSlice';
 import { clearSelection } from './store/slices/quickActionSlice';
 import { setActiveSkillIds } from './store/slices/skillSlice';
@@ -222,6 +239,26 @@ const logAppUpdateRendererLifecycle = (
 
 const App: React.FC = () => {
   const accountGeneration = useSelector((state: RootState) => state.auth.accountGeneration);
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
+  const expertSkillsConnectorsVisibility = useMemo(() => {
+    const navigationPolicy = resolveEnterpriseNavigationPolicy(
+      enterpriseAccountContext?.clientPolicy?.navigation,
+    );
+    const visibility = resolveEnterpriseCapabilityGroupVisibility(navigationPolicy);
+    return {
+      ...visibility,
+      experts: ENABLE_EXPERT_PLAZA_UI && visibility.experts,
+    };
+  }, [enterpriseAccountContext?.clientPolicy?.navigation]);
+  const enterpriseLibraryAllowed = (
+    enterpriseAccountContext?.clientPolicy?.features?.library !== false
+  );
+  const enterpriseCloudFilesEnabled = (
+    enterpriseAccountContext?.clientPolicy?.libraryPolicy?.cloudFilesEnabled !== false
+  );
+  const imBlockedPlatforms = useMemo(() => {
+    return getBlockedEnterpriseImPlatforms(enterpriseAccountContext?.clientPolicy?.features);
+  }, [enterpriseAccountContext?.clientPolicy?.features]);
   const [remoteControlGeneration, setRemoteControlGeneration] = useState<number | null>(null);
   const [pendingRemoteControl, setPendingRemoteControl] = useState<number | null>(null);
   const [sidebarBatchMode, setSidebarBatchMode] = useState(false);
@@ -239,7 +276,9 @@ const App: React.FC = () => {
   const [showFeedback, setShowFeedback] = useState(false);
   const [settingsOptions, setSettingsOptions] = useState<SettingsOpenOptions & { requestId: number }>({ requestId: 0 });
   const [mainView, setMainView] = useState<MainView>(MainView.Cowork);
+  const [activeProject, setActiveProject] = useState<ProjectRecord | null>(null);
   const [activePluginPanel, setActivePluginPanel] = useState<DshEmbeddedPluginTarget | null>(null);
+  const [activeCustomMenuId, setActiveCustomMenuId] = useState<string | null>(null);
   const [expertRequest, setExpertRequest] = useState<{ presetId: string }>();
   const [libraryNavigationRequest, setLibraryNavigationRequest] = useState<{
     source: LibrarySourceFilter;
@@ -252,9 +291,15 @@ const App: React.FC = () => {
   const [initError, setInitError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<ToastEventDetail | null>(null);
   const [, forceLanguageRefresh] = useState(0);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isCompactLayout, setIsCompactLayout] = useState(
+    () => window.matchMedia('(max-width: 767px)').matches,
+  );
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
+    () => window.matchMedia('(max-width: 767px)').matches,
+  );
   const [taskFilter, setTaskFilter] = useState<SidebarTaskFilter>(DEFAULT_SIDEBAR_TASK_FILTER);
   const [sidebarWidth, setSidebarWidth] = useState(260);
+  const [historyAvailability, setHistoryAvailability] = useState({ back: false, forward: false });
   const [appUpdateState, setAppUpdateState] = useState<AppUpdateRuntimeState>({
     status: AppUpdateStatus.Idle,
     source: null,
@@ -271,18 +316,56 @@ const App: React.FC = () => {
   const [isUpdateCardExpanded, setIsUpdateCardExpanded] = useState(false);
   const [isUserInitiatedUpdateFlowActive, setIsUserInitiatedUpdateFlowActive] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState<boolean | null>(null);
-  // Start blocked on mount so secondary startup pop-ups wait until LaunchAdModal
-  // finishes its initial eligibility check (or settles via its guard timer).
-  const [isLaunchAdBlocking, setIsLaunchAdBlocking] = useState(true);
   const [isNewUserOnboardingDismissed, setIsNewUserOnboardingDismissed] = useState(false);
   const [enterpriseConfig, setEnterpriseConfig] = useState<{
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
     disableUpdate?: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const handleChange = () => {
+      setIsCompactLayout(mediaQuery.matches);
+      if (mediaQuery.matches) setIsSidebarCollapsed(true);
+    };
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (isCompactLayout) setIsSidebarCollapsed(true);
+  }, [isCompactLayout, mainView]);
+  const remoteControlHidden = enterpriseConfig?.ui?.['settings.remoteDevices'] === 'hide'
+    || enterpriseConfig?.ui?.['settings.cloudSync'] === 'hide';
   const [enterpriseConfigLoaded, setEnterpriseConfigLoaded] = useState(false);
+  const enterpriseLandingAppliedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const askAiFocusTimerRef = useRef<number | null>(null);
   const hasInitialized = useRef(false);
+
+  useEffect(() => {
+    if (!isInitialized || enterpriseLandingAppliedRef.current) return;
+    const landingView = resolveEnterpriseLandingView(enterpriseAccountContext?.clientPolicy);
+    if (!landingView) return;
+    const effectiveLandingView = landingView === MainView.Library && !enterpriseLibraryAllowed
+      ? MainView.Cowork
+      : landingView;
+    const landingCustomMenuId = enterpriseAccountContext?.clientPolicy?.defaultCustomMenuId;
+    if (landingView === MainView.EnterpriseCustomMenu && !landingCustomMenuId) return;
+    enterpriseLandingAppliedRef.current = true;
+    if (landingView === MainView.EnterpriseCustomMenu && landingCustomMenuId) {
+      setActiveCustomMenuId(landingCustomMenuId);
+    }
+    // Preserve an explicit deep link or early user navigation. The enterprise
+    // landing rule only chooses the initial view while the shell is still on
+    // its built-in Cowork default.
+    setMainView(current => (current === MainView.Cowork ? effectiveLandingView : current));
+  }, [enterpriseAccountContext, enterpriseLibraryAllowed, isInitialized]);
+  useEffect(() => {
+    if (mainView === MainView.Library && !enterpriseLibraryAllowed) {
+      setMainView(MainView.Cowork);
+    }
+  }, [enterpriseLibraryAllowed, mainView]);
   const hasReportedAppStartedRef = useRef(false);
   const initPassRunningRef = useRef(false);
   const initRetryTimerRef = useRef<number | null>(null);
@@ -296,6 +379,26 @@ const App: React.FC = () => {
   const workspaceServicesBootstrappedRef = useRef(false);
   const isUserInitiatedUpdateFlowActiveRef = useRef(false);
   const dispatch = useDispatch();
+  const requiredKitScopeKey = enterpriseAccountContext
+    ? `${enterpriseAccountContext.enterpriseId}:${enterpriseAccountContext.memberId}`
+    : '';
+  const requiredKitInstallDisabled = (
+    enterpriseAccountContext?.clientPolicy?.features?.skillInstall === false
+  );
+  useEffect(() => {
+    if (!requiredKitScopeKey || requiredKitInstallDisabled) return undefined;
+    let active = true;
+    void synchronizeRequiredEnterpriseKits(requiredKitScopeKey, {
+      installDisabled: requiredKitInstallDisabled,
+    }).then((result) => {
+      if (active && result.installedKits) {
+        dispatch(setInstalledKitsAction(result.installedKits));
+      }
+    }).catch((error) => {
+      console.warn('[RequiredKits] Background synchronization failed:', error);
+    });
+    return () => { active = false; };
+  }, [dispatch, requiredKitInstallDisabled, requiredKitScopeKey]);
   const defaultSelectedModel = useSelector((state: RootState) => state.model.defaultSelectedModel);
   const currentSessionId = useSelector(selectCurrentSessionId);
   const pendingPermission = useSelector(selectFirstCurrentSessionPendingPermission);
@@ -305,7 +408,6 @@ const App: React.FC = () => {
   const authIsLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
   const authSessionStatus = useSelector((state: RootState) => state.auth.sessionStatus);
   const authAccessState = useSelector((state: RootState) => state.auth.accessState);
-  const isEnterpriseAccount = useSelector(selectIsEnterpriseAccount);
   const isWindows = window.electron.platform === 'win32';
   const [minimizedPermissionIds, setMinimizedPermissionIds] = useState<string[]>([]);
   const isPendingPermissionMinimized = pendingPermission
@@ -349,6 +451,20 @@ const App: React.FC = () => {
 
   // Back/forward history of viewed sessions, used by swipes and mouse side buttons.
   useEffect(() => sessionNavigationService.start(), []);
+
+  useEffect(() => {
+    const syncHistoryAvailability = () => {
+      setHistoryAvailability(current => {
+        const next = {
+          back: sessionNavigationService.canNavigate(SessionHistoryDirection.Back),
+          forward: sessionNavigationService.canNavigate(SessionHistoryDirection.Forward),
+        };
+        return current.back === next.back && current.forward === next.forward ? current : next;
+      });
+    };
+    syncHistoryAvailability();
+    return store.subscribe(syncHistoryAvailability);
+  }, []);
 
   useEffect(() => {
     if (!shouldShowNewUserOnboarding) return;
@@ -483,6 +599,7 @@ const App: React.FC = () => {
             if (!result.success) {
               throw new Error(result.error || 'Enterprise UI config is unavailable.');
             }
+            configureRendererEndpoints(result.config);
             setEnterpriseConfig(result.config);
             setEnterpriseConfigLoaded(true);
           }, {
@@ -766,6 +883,17 @@ const App: React.FC = () => {
     setShowSettings(true);
   }, []);
 
+  useEffect(() => {
+    const handleQuotaSettingsRequest = () => {
+      handleShowSettings({ initialTab: SettingsTabId.UsageQuota });
+    };
+    window.addEventListener('app:open-enterprise-quota-settings', handleQuotaSettingsRequest);
+    return () => window.removeEventListener(
+      'app:open-enterprise-quota-settings',
+      handleQuotaSettingsRequest,
+    );
+  }, [handleShowSettings]);
+
   const handleShowSkills = useCallback(() => {
     setMainView(MainView.Skills);
   }, []);
@@ -774,8 +902,57 @@ const App: React.FC = () => {
     setMainView(MainView.Cowork);
   }, []);
 
+  const handleStartProjectTask = useCallback((project: ProjectRecord) => {
+    coworkService.clearSession({ restoreAgentSkills: true });
+    dispatch(clearSelection());
+    dispatch(setDraftCollaborationMode({
+      draftKey: '__home__',
+      mode: CoworkCollaborationMode.Default,
+    }));
+    setActiveProject(project);
+    setMainView(MainView.Cowork);
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent(CoworkUiEvent.FocusInput, {
+        detail: { clear: true, resetCollaborationMode: true },
+      }));
+    }, 0);
+  }, [dispatch]);
+
+  const handleOpenProjectTask = useCallback(async (
+    sessionId: string,
+    project: ProjectRecord | null,
+  ) => {
+    setActiveProject(project);
+    setMainView(MainView.Cowork);
+    window.dispatchEvent(new CustomEvent(CoworkUiEvent.SelectSubagent, { detail: null }));
+    const loaded = await coworkService.loadSession(sessionId);
+    if (!loaded) {
+      setActiveProject(null);
+      window.dispatchEvent(new CustomEvent(APP_SHOW_TOAST_EVENT, {
+        detail: i18nService.t('projectsTaskOpenFailed'),
+      }));
+      return false;
+    }
+    return true;
+  }, []);
+
+  const handleProjectUpdated = useCallback((project: ProjectRecord) => {
+    setActiveProject(current => (current?.id === project.id ? project : current));
+  }, []);
+
+  const handleProjectDeleted = useCallback((projectId: string) => {
+    setActiveProject(current => (current?.id === projectId ? null : current));
+  }, []);
+
   const handleShowScheduledTasks = useCallback(() => {
     setMainView(MainView.ScheduledTasks);
+  }, []);
+
+  const handleOpenScheduledTaskSession = useCallback((sessionId: string) => {
+    setActiveProject(null);
+    setMainView(MainView.Cowork);
+    window.dispatchEvent(new CustomEvent(CoworkUiEvent.SelectSubagent, { detail: null }));
+    void coworkService.loadSession(sessionId);
   }, []);
 
   const handleShowMcp = useCallback(() => {
@@ -783,17 +960,33 @@ const App: React.FC = () => {
   }, []);
 
   const handleShowLibrary = useCallback(() => {
+    if (!enterpriseLibraryAllowed) return;
     setLibraryNavigationRequest(current => ({
       source: LibrarySourceFilter.Local,
       requestId: current.requestId + 1,
     }));
     setMainView(MainView.Library);
-  }, []);
+  }, [enterpriseLibraryAllowed]);
 
   const handleSelectPluginPanel = useCallback((target: DshEmbeddedPluginTarget) => {
     setActivePluginPanel(target);
     setMainView(MainView.PluginPanel);
   }, []);
+
+  const handleShowCustomMenu = useCallback((menu: EnterpriseCustomNavigationMenu) => {
+    setShowSettings(false);
+    setActiveCustomMenuId(menu.id);
+    setMainView(MainView.EnterpriseCustomMenu);
+  }, []);
+
+  const activeCustomMenu = enterpriseAccountContext?.clientPolicy?.navigation?.customItems
+    ?.find(menu => menu.id === activeCustomMenuId && menu.enabled) ?? null;
+
+  useEffect(() => {
+    if (mainView !== MainView.EnterpriseCustomMenu || activeCustomMenu) return;
+    setActiveCustomMenuId(null);
+    setMainView(MainView.Cowork);
+  }, [activeCustomMenu, mainView]);
 
   useEffect(() => {
     const handleOpenEmbeddedPlugin = (event: Event): void => {
@@ -886,19 +1079,22 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handleOpenCloudLibrary = (): void => {
+      if (!enterpriseLibraryAllowed || !enterpriseCloudFilesEnabled) return;
       setLibraryNavigationRequest(current => ({
         source: LibrarySourceFilter.Cloud,
         requestId: current.requestId + 1,
       }));
       setMainView(MainView.Library);
     };
+    if (!enterpriseLibraryAllowed || !enterpriseCloudFilesEnabled) return undefined;
     window.addEventListener(LibraryNavigationEvent.OpenCloud, handleOpenCloudLibrary);
     return () => {
       window.removeEventListener(LibraryNavigationEvent.OpenCloud, handleOpenCloudLibrary);
     };
-  }, []);
+  }, [enterpriseCloudFilesEnabled, enterpriseLibraryAllowed]);
 
   const handleOpenLibrarySession = useCallback((session: LibrarySessionRef) => {
+    setActiveProject(null);
     setMainView(MainView.Cowork);
     void coworkService.loadSession(session.sessionId).then(loaded => {
       if (!loaded || !session.sessionArtifactId) return;
@@ -934,7 +1130,7 @@ const App: React.FC = () => {
       const target = (event as CustomEvent<AppDeepLinkTarget>).detail;
       if (!target) return;
       if (target.kind === RemoteControlDeepLink) {
-        if (ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC) setPendingRemoteControl(accountGeneration);
+        if (ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && !remoteControlHidden) setPendingRemoteControl(accountGeneration);
         return;
       }
       setPendingRemoteControl(null);
@@ -950,10 +1146,11 @@ const App: React.FC = () => {
     };
     window.addEventListener(AppDeepLinkEvent.Navigate, handleDeepLink);
     return () => window.removeEventListener(AppDeepLinkEvent.Navigate, handleDeepLink);
-  }, [accountGeneration, handleShowExperts, handleShowLibrary, handleShowSettings, isAuthGateRestricted]);
+  }, [accountGeneration, handleShowExperts, handleShowLibrary, handleShowSettings, isAuthGateRestricted, remoteControlHidden]);
 
   const handleExpertSummon = useCallback((agent: Agent, prompt: string, reference?: PreparedImageExampleReference) => {
     openExpertDraft(agent, prompt);
+    setActiveProject(null);
     if (reference) {
       dispatch(setDraftAttachments({ draftKey: ImageCreation.HomeDraft, attachments: [{
         path: reference.localPath, name: reference.name, isImage: true,
@@ -969,18 +1166,21 @@ const App: React.FC = () => {
   }, [dispatch]);
 
   const handleSkillsConnectorsSectionChange = useCallback((section: SkillsConnectorsSection) => {
-    if (section === SkillsConnectorsSection.Connectors) {
+    if (section === SkillsConnectorsSection.Experts) {
+      handleShowExperts();
+    } else if (section === SkillsConnectorsSection.Connectors) {
       handleShowMcp();
     } else if (section === SkillsConnectorsSection.Kits) {
       handleShowKits();
     } else {
       handleShowSkills();
     }
-  }, [handleShowKits, handleShowMcp, handleShowSkills]);
+  }, [handleShowExperts, handleShowKits, handleShowMcp, handleShowSkills]);
 
   const openHomeWithKit = useCallback((kitId: string, text?: string) => {
     dispatch(setActiveKitIds([kitId]));
     coworkService.clearSession({ restoreAgentSkills: true });
+    setActiveProject(null);
     dispatch(clearSelection());
     if (text !== undefined) {
       dispatch(setDraftCollaborationMode({
@@ -1012,6 +1212,7 @@ const App: React.FC = () => {
   const handleSkillUse = useCallback((skillId: string) => {
     dispatch(setActiveSkillIds([skillId]));
     coworkService.clearSession({ restoreAgentSkills: true });
+    setActiveProject(null);
     dispatch(clearSelection());
     dispatch(setDraftSkillIds({ draftKey: '__home__', skillIds: [skillId] }));
     setMainView(MainView.Cowork);
@@ -1080,6 +1281,8 @@ const App: React.FC = () => {
     // Only clear when already on home (no session) — preserve __home__ draft when returning from a session
     const shouldClearInput = mainView === MainView.Cowork && !currentSessionId;
     coworkService.clearSession({ restoreAgentSkills: true });
+    if (isCompactLayout) setIsSidebarCollapsed(true);
+    setActiveProject(null);
     dispatch(clearSelection());
     dispatch(setDraftCollaborationMode({
       draftKey: '__home__',
@@ -1091,11 +1294,12 @@ const App: React.FC = () => {
         detail: { clear: shouldClearInput, resetCollaborationMode: true },
       }));
     }, 0);
-  }, [dispatch, mainView, currentSessionId]);
+  }, [dispatch, mainView, currentSessionId, isCompactLayout]);
 
   const handleCreateSkillByChat = useCallback(() => {
     dispatch(setDraftPrompt({ sessionId: '__home__', draft: i18nService.t('skillCreatorPrompt') }));
     coworkService.clearSession();
+    setActiveProject(null);
     dispatch(clearSelection());
     dispatch(setActiveSkillIds([CoreSkillId.SkillCreator]));
     dispatch(setDraftSkillIds({
@@ -1117,8 +1321,10 @@ const App: React.FC = () => {
     setToastMessage(null);
   }, []);
 
-  const showToast = useCallback((toast: string | ToastEventDetail) => {
-    const detail = typeof toast === 'string' ? { message: toast } : toast;
+  const showToast = useCallback((toast: string | ToastEventDetail, tone?: ToastTone) => {
+    const detail = typeof toast === 'string'
+      ? { message: toast, tone }
+      : toast;
     if (!detail.message) return;
     setToastMessage(detail);
     if (toastTimerRef.current) {
@@ -1179,7 +1385,10 @@ const App: React.FC = () => {
           if (notesInfo) {
             setWhatsNewInfo(notesInfo);
           } else {
-            showToast(`${i18nService.t('updateInstalledToast')} v${completed.version}`);
+            showToast(
+              `${i18nService.t('updateInstalledToast')} v${completed.version}`,
+              ToastTone.Success,
+            );
           }
         }
       } catch (error) {
@@ -1208,12 +1417,14 @@ const App: React.FC = () => {
   const handleShowLogin = useCallback(() => {
     setRemoteControlGeneration(null);
     if (enterpriseConfig?.ui?.login === 'hide') {
-      showToast(i18nService.t('remoteLoginUnavailable'));
+      showToast(i18nService.t('remoteLoginUnavailable'), ToastTone.Warning);
       return;
     }
     const generation = store.getState().auth.accountGeneration;
     const reportFailure = () => {
-      if (generation === store.getState().auth.accountGeneration) showToast(i18nService.t('remoteLoginFailed'));
+      if (generation === store.getState().auth.accountGeneration) {
+        showToast(i18nService.t('remoteLoginFailed'), ToastTone.Error);
+      }
     };
     void authService.login().then(result => { if (!result.success) reportFailure(); }).catch(reportFailure);
   }, [enterpriseConfig, showToast]);
@@ -1283,12 +1494,13 @@ const App: React.FC = () => {
           installResult.error
             ? formatAppUpdateError(installResult.error)
             : i18nService.t('updateInstallFailed'),
+          ToastTone.Error,
         );
       }
     } catch (error) {
       stopUserInitiatedUpdateFlow('install-ipc-failed');
       console.error('[AppUpdate] failed to install ready update:', error);
-      showToast(i18nService.t('updateInstallFailed'));
+      showToast(i18nService.t('updateInstallFailed'), ToastTone.Error);
     }
   }, [showToast, startUserInitiatedUpdateFlow, stopUserInitiatedUpdateFlow, updateInfo]);
 
@@ -1327,11 +1539,11 @@ const App: React.FC = () => {
       try {
         const result = await window.electron.shell.openExternal(updateInfo.url);
         if (!result.success) {
-          showToast(i18nService.t('updateOpenFailed'));
+          showToast(i18nService.t('updateOpenFailed'), ToastTone.Error);
         }
       } catch (error) {
         console.error('Failed to open update url:', error);
-        showToast(i18nService.t('updateOpenFailed'));
+        showToast(i18nService.t('updateOpenFailed'), ToastTone.Error);
       }
       return;
     }
@@ -1350,13 +1562,13 @@ const App: React.FC = () => {
             `background download did not start state=${retryResult.state.status}`,
             'warn',
           );
-          showToast(i18nService.t('updateDownloadFailed'));
+          showToast(i18nService.t('updateDownloadFailed'), ToastTone.Error);
           return;
         }
-        showToast(i18nService.t('updateDownloadStartedToast'));
+        showToast(i18nService.t('updateDownloadStartedToast'), ToastTone.Success);
       } catch (error) {
         console.error('[AppUpdate] failed to start update download:', error);
-        showToast(i18nService.t('updateDownloadFailed'));
+        showToast(i18nService.t('updateDownloadFailed'), ToastTone.Error);
       }
     }
   }, [
@@ -1458,11 +1670,6 @@ const App: React.FC = () => {
       });
       dispatch(setAvailableModels(allModels));
     }
-  };
-
-  const handleStartAiSkinFromSettings = (text: string, kitId: string) => {
-    handleCloseSettings();
-    openHomeWithKit(kitId, text);
   };
 
   const isShortcutInputActive = () => {
@@ -1773,6 +1980,7 @@ const App: React.FC = () => {
       }
 
       coworkService.clearSession({ restoreAgentSkills: true });
+      setActiveProject(null);
       dispatch(clearSelection());
       dispatch(setDraftCollaborationMode({
         draftKey: '__home__',
@@ -2058,7 +2266,6 @@ const App: React.FC = () => {
   // surface so they never stack on top of another dialog.
   const isWhatsNewVisible = whatsNewInfo !== null
     && privacyAgreed === true
-    && !isLaunchAdBlocking
     && !showSettings
     && !showFeedback
     && !showUpdateModal
@@ -2085,20 +2292,23 @@ const App: React.FC = () => {
   useEffect(() => ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? ownershipBatchService.start() : undefined, []);
 
   useEffect(() => {
-    if (pendingRemoteControl === null || isOverlayActive || isLaunchAdBlocking || sidebarBatchMode || !isInitialized) return;
+    if (remoteControlHidden) {
+      if (pendingRemoteControl !== null) setPendingRemoteControl(null);
+      return;
+    }
+    if (pendingRemoteControl === null || isOverlayActive || sidebarBatchMode || !isInitialized) return;
     if (pendingRemoteControl === accountGeneration) {
       setIsSidebarCollapsed(false);
       setRemoteControlGeneration(accountGeneration);
     }
     setPendingRemoteControl(null);
-  }, [pendingRemoteControl, accountGeneration, isOverlayActive, isLaunchAdBlocking, sidebarBatchMode, isInitialized]);
+  }, [pendingRemoteControl, accountGeneration, isOverlayActive, sidebarBatchMode, isInitialized, remoteControlHidden]);
 
   useEffect(() => {
     const summary = legacySummarySnapshot.summary;
     if (
       privacyAgreed !== true
       || isOverlayActive
-      || isLaunchAdBlocking
       || sidebarBatchMode
       || !isInitialized
       || !summary?.shouldPrompt
@@ -2119,7 +2329,6 @@ const App: React.FC = () => {
   }, [
     privacyAgreed,
     isOverlayActive,
-    isLaunchAdBlocking,
     sidebarBatchMode,
     isInitialized,
     legacySummarySnapshot.summary,
@@ -2147,21 +2356,33 @@ const App: React.FC = () => {
     && !isUpdateInteractionBlocked
     && !isAuthGateRestricted;
   const canUseWindowsCollapsedTopBarActions = canUseWindowsTopBarActions && isSidebarCollapsed;
+  const canUseHistoryNavigation = canUseWindowsTopBarActions
+    && mainView === MainView.Cowork
+    && !showSettings
+    && !showFeedback
+    && !showUpdateModal
+    && !isPermissionModalOpen;
   const collapsedHeaderUpdateBadge = isSidebarCollapsed && !isWindows ? updateBadge : null;
   const windowsStandaloneTitleBar = isWindows ? (
     <WindowsAppTitleBar
       isOverlayActive={isOverlayActive}
       isSidebarCollapsed={isSidebarCollapsed}
-      sidebarWidth={sidebarWidth}
-      sidebarColumnVisible={isInitialized && !initError && !isSidebarCollapsed && !isAuthGateRestricted}
       onToggleSidebar={canUseWindowsTopBarActions ? handleToggleSidebar : undefined}
-      onSearch={canUseWindowsTopBarActions && !isSidebarCollapsed
-        ? handleOpenTaskSearch
-        : undefined}
+      onSearch={canUseWindowsCollapsedTopBarActions ? handleOpenTaskSearch : undefined}
       onNewChat={canUseWindowsCollapsedTopBarActions ? handleNewChat : undefined}
+      onBack={canUseHistoryNavigation
+        ? () => { void sessionNavigationService.navigate(SessionHistoryDirection.Back); }
+        : undefined}
+      onForward={canUseHistoryNavigation
+        ? () => { void sessionNavigationService.navigate(SessionHistoryDirection.Forward); }
+        : undefined}
+      canGoBack={canUseHistoryNavigation && historyAvailability.back}
+      canGoForward={canUseHistoryNavigation && historyAvailability.forward}
       sidebarToggleLabel={isSidebarCollapsed ? i18nService.t('expand') : i18nService.t('collapse')}
       searchLabel={i18nService.t('search')}
       newChatLabel={i18nService.t('newChat')}
+      backLabel={i18nService.t('sidebarHistoryBack')}
+      forwardLabel={i18nService.t('sidebarHistoryForward')}
       updateBadge={canUseWindowsCollapsedTopBarActions ? updateBadge : null}
     />
   ) : null;
@@ -2175,11 +2396,17 @@ const App: React.FC = () => {
         <div className="flex flex-1 min-h-0 overflow-hidden">
           {!isSidebarCollapsed && (
             <div
-              className="shrink-0 border-r border-border/80 bg-[var(--lobster-sidebar-bg)]"
+              className="shrink-0 bg-[var(--lobster-sidebar-bg)]"
               style={{ width: sidebarWidth }}
             />
           )}
-          <div className="flex-1 min-w-0 bg-background" />
+          <div className="flex-1 min-w-0 bg-[var(--lobster-sidebar-bg)]">
+            <div
+              className={`h-full w-full border-b border-t border-border bg-background ${
+                isSidebarCollapsed ? '' : 'rounded-l-[12px] border-l'
+              }`}
+            />
+          </div>
         </div>
       </div>
     );
@@ -2229,6 +2456,20 @@ const App: React.FC = () => {
                 notice={settingsOptions.notice}
                 onUpdateFound={handleUpdateFound}
                 enterpriseConfig={enterpriseConfig}
+                customModelManagementDisabled={
+                  enterpriseAccountContext?.clientPolicy?.features?.customModelManagement === false
+                }
+                pluginsDisabled={
+                  enterpriseAccountContext?.clientPolicy?.features?.dshPlugins === false
+                }
+                dshPluginInstallDisabled={
+                  Boolean(enterpriseAccountContext)
+                  && enterpriseAccountContext?.clientPolicy?.features?.customDshPluginManagement !== true
+                }
+                imChannelsDisabled={
+                  enterpriseAccountContext?.clientPolicy?.features?.imChannels === false
+                }
+                imBlockedPlatforms={imBlockedPlatforms}
               />
             </SkinProvider>
           )}
@@ -2243,6 +2484,7 @@ const App: React.FC = () => {
         {toastMessage && (
           <Toast
             placement={toastMessage.placement}
+            tone={toastMessage.tone}
             message={toastMessage.message}
             actionLabel={toastMessage.actionLabel}
             onAction={toastMessage.onAction}
@@ -2298,6 +2540,7 @@ const App: React.FC = () => {
       {toastMessage && (
         <Toast
           placement={toastMessage.placement}
+          tone={toastMessage.tone}
           message={toastMessage.message}
           actionLabel={toastMessage.actionLabel}
           onAction={toastMessage.onAction}
@@ -2309,28 +2552,30 @@ const App: React.FC = () => {
         <OwnershipHost onOpenTask={handleOpenOwnershipTask} />
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
-      <LaunchAdModal
-        enabled={privacyAgreed === true && !isOverlayActive}
-        onBlockingChange={setIsLaunchAdBlocking}
-      />
-      <StartupCreditCampaign
-        enabled={privacyAgreed === true && !isEnterpriseAccount}
-        deferred={isLaunchAdBlocking}
-      />
-      <DailyCheckInCelebrationHost />
+      <EnterpriseSensitiveDataPromptModal />
+      <EnterprisePasswordChangeModal />
       {windowsStandaloneTitleBar}
       <div
         className="relative flex flex-1 min-h-0 overflow-hidden"
         aria-busy={isUpdateInteractionBlocked}
       >
+        {isCompactLayout && !isSidebarCollapsed && (
+          <button
+            type="button"
+            className="absolute inset-0 z-30 bg-black/20"
+            aria-label={i18nService.t('collapse')}
+            onClick={() => setIsSidebarCollapsed(true)}
+          />
+        )}
         <Sidebar
           onShowLogin={handleShowLogin}
           onShowSettings={handleShowSettings}
-          hideDeviceManagement={enterpriseConfig?.ui?.['settings.remoteDevices'] === 'hide'}
+          hideDeviceManagement={remoteControlHidden}
+          hideRemoteControl={remoteControlHidden}
           remoteControlOpen={remoteControlGeneration === accountGeneration}
           onRemoteControlOpenChange={handleRemoteControlOpen}
           onBatchModeChange={setSidebarBatchMode}
-          remoteControlBlocked={isOverlayActive || isLaunchAdBlocking}
+          remoteControlBlocked={isOverlayActive}
           activeView={mainView}
           onShowCowork={handleShowCowork}
           onShowScheduledTasks={handleShowScheduledTasks}
@@ -2338,35 +2583,60 @@ const App: React.FC = () => {
           onShowSkills={handleShowSkills}
           onShowConnectors={handleShowMcp}
           onShowExperts={handleShowExperts}
+          onStartProjectTask={handleStartProjectTask}
+          onOpenProjectTask={handleOpenProjectTask}
+          onProjectUpdated={handleProjectUpdated}
+          onProjectDeleted={handleProjectDeleted}
           onShowLibrary={handleShowLibrary}
           activePluginPanelKey={activePluginPanel ? getDshPluginPanelKey(activePluginPanel) : null}
           onSelectPluginPanel={handleSelectPluginPanel}
+          activeCustomMenuId={activeCustomMenuId}
+          onShowCustomMenu={handleShowCustomMenu}
           onNewChat={handleNewChat}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebar}
           taskFilter={taskFilter}
           onTaskFilterChange={handleTaskFilterChange}
           onWidthChange={setSidebarWidth}
+          isCompactOverlay={isCompactLayout && !isSidebarCollapsed}
           updateNotice={!isSidebarCollapsed && !isUpdateInteractionBlocked ? updateCard : null}
           hideAdBanner={isUpdateCardExpanded}
           hideLogin={enterpriseConfig?.ui?.login === 'hide'}
         />
-        <div className="flex-1 min-w-0">
-          {/* The main area meets the sidebar edge to edge (no inset card
-              border or corner), so the gray sidebar and white canvas read as
-              two flat planes. */}
+        <div className="min-w-0 flex-1 bg-[var(--lobster-sidebar-bg)]">
+          {/* Codex-style content plane: the shell stays visible in the
+              rounded left corners while the right edge remains flush. */}
           <div
             data-skin-cowork-frame={mainView === MainView.Cowork ? 'true' : undefined}
             data-skin-management-frame={mainView !== MainView.Cowork ? 'true' : undefined}
-            className="relative h-full min-h-0 bg-background overflow-hidden"
+            className={`relative h-full min-h-0 overflow-hidden border-b border-t border-border bg-background ${
+              isSidebarCollapsed ? '' : 'rounded-l-[12px] border-l'
+            }`}
           >
             {mainView !== MainView.Cowork && (
               <SkinBackdrop variant={SkinBackdropVariant.Management} />
             )}
-            {mainView === MainView.Skills || mainView === MainView.Connectors || mainView === MainView.Kits ? (
+            {mainView === MainView.Experts ? (
+              <BotsView
+                onSummonExpert={handleExpertSummon}
+                initialExpertRequest={expertRequest}
+                isSidebarCollapsed={isSidebarCollapsed}
+                onToggleSidebar={handleToggleSidebar}
+                onNewChat={handleNewChat}
+                updateBadge={collapsedHeaderUpdateBadge}
+              />
+            ) : mainView === MainView.Skills
+              || mainView === MainView.Connectors
+              || mainView === MainView.Kits ? (
               <SkillsAndConnectorsView
                 onReturnToTask={handleOpenOwnershipTask}
-                activeSection={mainView === MainView.Connectors ? SkillsConnectorsSection.Connectors : mainView === MainView.Kits ? SkillsConnectorsSection.Kits : SkillsConnectorsSection.Skills}
+                activeSection={
+                  mainView === MainView.Connectors
+                    ? SkillsConnectorsSection.Connectors
+                    : mainView === MainView.Kits
+                      ? SkillsConnectorsSection.Kits
+                      : SkillsConnectorsSection.Skills
+                }
                 onSectionChange={handleSkillsConnectorsSectionChange}
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
@@ -2376,23 +2646,27 @@ const App: React.FC = () => {
                 onTryAsking={handleKitTryAsking}
                 onUseKit={handleKitUse}
                 updateBadge={collapsedHeaderUpdateBadge}
-                skillsReadOnly={enterpriseConfig?.ui?.skills === 'readonly'}
+                skillsReadOnly={
+                  enterpriseAccountContext?.clientPolicy?.features?.skillInstall === false
+                }
+                customSkillManagementDisabled={
+                  enterpriseAccountContext?.clientPolicy?.features?.customSkillManagement === false
+                }
+                canSubmitPersonalSkill={
+                  Boolean(enterpriseAccountContext)
+                  && enterpriseAccountContext?.clientPolicy?.features?.customSkillManagement !== false
+                }
+                showSkills={expertSkillsConnectorsVisibility.skills}
+                showKits={expertSkillsConnectorsVisibility.kits}
+                showConnectors={expertSkillsConnectorsVisibility.connectors}
               />
             ) : mainView === MainView.ScheduledTasks ? (
               <ScheduledTasksView
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
+                onOpenLinkedSession={handleOpenScheduledTaskSession}
                 updateBadge={collapsedHeaderUpdateBadge}
-              />
-            ) : ENABLE_EXPERT_PLAZA_UI && mainView === MainView.Experts ? (
-              <ExpertPlazaView
-                initialRequest={expertRequest}
-                isSidebarCollapsed={isSidebarCollapsed}
-                onToggleSidebar={handleToggleSidebar}
-                onNewChat={handleNewChat}
-                updateBadge={collapsedHeaderUpdateBadge}
-                onSummon={handleExpertSummon}
               />
             ) : mainView === MainView.Library ? (
               <LibraryView
@@ -2400,8 +2674,6 @@ const App: React.FC = () => {
                 isSidebarCollapsed={isSidebarCollapsed}
                 onToggleSidebar={handleToggleSidebar}
                 onOpenSession={handleOpenLibrarySession}
-                sitesHidden={enterpriseConfig?.ui?.sites === 'hide'}
-                sitesReadOnly={enterpriseConfig?.ui?.sites === 'readonly'}
                 updateBadge={collapsedHeaderUpdateBadge}
                 requestedSource={libraryNavigationRequest.source}
                 navigationRequestId={libraryNavigationRequest.requestId}
@@ -2415,8 +2687,20 @@ const App: React.FC = () => {
                 onManagePlugins={() => handleShowSettings({ initialTab: SettingsTabId.Plugins })}
                 updateBadge={collapsedHeaderUpdateBadge}
               />
+            ) : mainView === MainView.EnterpriseCustomMenu && activeCustomMenu ? (
+              <EnterpriseCustomMenuView
+                key={activeCustomMenu.id}
+                menu={activeCustomMenu}
+                isSidebarCollapsed={isSidebarCollapsed}
+                isWindows={window.electron.platform === 'win32'}
+                isMac={window.electron.platform === 'darwin'}
+                onToggleSidebar={handleToggleSidebar}
+                onNewChat={handleNewChat}
+              />
             ) : (
               <CoworkView
+                activeProject={activeProject}
+                onClearProjectContext={() => setActiveProject(null)}
                 onRequestAppSettings={handleShowSettings}
                 onShowSkills={handleShowSkills}
                 onShowKits={handleShowKits}
@@ -2424,6 +2708,7 @@ const App: React.FC = () => {
                 onToggleSidebar={handleToggleSidebar}
                 onNewChat={handleNewChat}
                 updateBadge={collapsedHeaderUpdateBadge}
+                isCompactLayout={isCompactLayout}
                 minimizedPermission={isPendingPermissionMinimized ? pendingPermission : null}
                 onRestorePermission={handleRestorePermission}
                 onRespondToPermission={handlePermissionResponse}
@@ -2453,13 +2738,26 @@ const App: React.FC = () => {
         <Settings
           onShowLogin={handleShowLogin}
           onClose={handleCloseSettings}
-          onStartAiSkin={handleStartAiSkinFromSettings}
           initialTab={settingsOptions.initialTab}
           initialMemoryAgentId={settingsOptions.initialMemoryAgentId}
           initialTabRequestId={settingsOptions.requestId}
           notice={settingsOptions.notice}
           onUpdateFound={handleUpdateFound}
           enterpriseConfig={enterpriseConfig}
+          customModelManagementDisabled={
+            enterpriseAccountContext?.clientPolicy?.features?.customModelManagement === false
+          }
+          pluginsDisabled={
+            enterpriseAccountContext?.clientPolicy?.features?.dshPlugins === false
+          }
+          dshPluginInstallDisabled={
+            Boolean(enterpriseAccountContext)
+            && enterpriseAccountContext?.clientPolicy?.features?.customDshPluginManagement !== true
+          }
+          imChannelsDisabled={
+            enterpriseAccountContext?.clientPolicy?.features?.imChannels === false
+          }
+          imBlockedPlatforms={imBlockedPlatforms}
         />
       )}
       {showFeedback && <FeedbackDialog onClose={() => setShowFeedback(false)} />}

@@ -51,6 +51,7 @@ describe('expertSkillInstaller', () => {
         return {
           success: false,
           pendingInstallId: 'pending-1',
+          highRiskInstallBlockedByPolicy: true,
           auditReport: {
             skillName: 'third-party',
             riskLevel: 'medium',
@@ -81,6 +82,7 @@ describe('expertSkillInstaller', () => {
     expect(summary.pendingReviews[0]).toMatchObject({
       skillId: 'third-party',
       pendingInstallId: 'pending-1',
+      highRiskInstallBlockedByPolicy: true,
     });
     expect(summary.failedIds).toEqual(['broken-skill']);
     expect(summary.unresolvedIds).toEqual(['unknown-skill']);

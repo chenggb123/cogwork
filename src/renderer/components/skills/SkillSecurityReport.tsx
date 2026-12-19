@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface SecurityFinding {
   dimension: string;
@@ -20,7 +21,7 @@ interface SecurityFinding {
   description: string;
 }
 
-interface SkillSecurityReport {
+export interface SkillSecurityReport {
   skillName: string;
   riskLevel: string;
   riskScore: number;
@@ -33,6 +34,7 @@ interface SkillSecurityReportProps {
   report: SkillSecurityReport;
   onAction: (action: 'install' | 'installDisabled' | 'cancel') => void;
   isLoading?: boolean;
+  blockedByPolicy?: boolean;
 }
 
 const DIMENSION_LABELS: Record<string, string> = {
@@ -58,6 +60,7 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
   report,
   onAction,
   isLoading,
+  blockedByPolicy = false,
 }) => {
   const [expandedDimensions, setExpandedDimensions] = useState<Set<string>>(new Set());
 
@@ -92,18 +95,25 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
   }
 
   return createPortal(
-    <Modal onClose={() => onAction('cancel')} overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60" className="w-full max-w-xl mx-4 rounded-2xl bg-surface shadow-xl border border-border overflow-hidden">
+    <Modal
+      onClose={() => onAction('cancel')}
+      onEscape={() => onAction('cancel')}
+      ariaLabelledby="skill-security-title"
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content w-full max-w-xl overflow-hidden ${MODAL_SURFACE_CLASS}`}
+    >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-2.5">
             <ShieldCheckIcon className="h-5 w-5 text-green-600 dark:text-green-400" />
-            <h3 className="text-base font-semibold text-foreground">
+            <h3 id="skill-security-title" className="text-base font-semibold text-foreground">
               {i18nService.t('securityScanTitle')}
             </h3>
           </div>
           <button
             type="button"
             onClick={() => onAction('cancel')}
+            aria-label={i18nService.t('close')}
             className="p-1 rounded-lg hover:bg-surface-raised transition-colors"
           >
             <XMarkIcon className="h-4 w-4 text-secondary" />
@@ -115,6 +125,14 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
           <p className="text-sm text-secondary">
             {i18nService.t('securityIssuesFound').replace('{name}', report.skillName)}
           </p>
+          {blockedByPolicy && (
+            <div
+              className="mt-3 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-sm leading-6 text-red-700 dark:text-red-300"
+              role="alert"
+            >
+              {i18nService.t('securityEnterpriseHighRiskBlocked')}
+            </div>
+          )}
         </div>
 
         {/* Findings - scrollable area */}
@@ -126,7 +144,7 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
               const dimLabel = DIMENSION_LABELS[dimension];
 
               return (
-                <div key={dimension} className="rounded-xlSecondary bg-backgroundSecondary overflow-hidden">
+                <div key={dimension} className="overflow-hidden rounded-xl bg-surface-raised/60">
                   <button
                     type="button"
                     onClick={() => toggleDimension(dimension)}
@@ -192,7 +210,7 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
             <button
               type="button"
               onClick={() => onAction('installDisabled')}
-              disabled={isLoading}
+              disabled={isLoading || blockedByPolicy}
               className="px-4 py-2 text-sm font-medium rounded-xl bg-action hover:bg-action-hover text-action-foreground transition-colors active:scale-[0.98] disabled:opacity-50"
             >
               {i18nService.t('securityInstallDisabled')}
@@ -200,7 +218,7 @@ const SkillSecurityReport: React.FC<SkillSecurityReportProps> = ({
             <button
               type="button"
               onClick={() => onAction('install')}
-              disabled={isLoading}
+              disabled={isLoading || blockedByPolicy}
               className="px-4 py-2 text-sm font-medium rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 transition-colors active:scale-[0.98] disabled:opacity-50"
             >
               {i18nService.t('securityInstallAnyway')}

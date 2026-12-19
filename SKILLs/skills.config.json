@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "description": "Default skill configuration for LobsterAI",
+  "description": "Default skill configuration for Cogwork",
   "defaults": {
     "docx": { "order": 10, "enabled": true, "alwaysEnabled": true },
     "web-search": { "order": 15, "enabled": true, "alwaysEnabled": true },
@@ -16,6 +16,7 @@
     "connector-github": { "enabled": false },
     "pkulaw": { "enabled": false },
     "baidu-drive": { "enabled": false },
-    "skill-creator": { "order": 300, "enabled": true, "alwaysEnabled": true }
+    "skill-creator": { "order": 300, "enabled": true, "alwaysEnabled": true },
+    "agent-creator": { "order": 310, "enabled": true, "alwaysEnabled": true }
   }
 }

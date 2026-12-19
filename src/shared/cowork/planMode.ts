@@ -1,8 +1,16 @@
 export const PLAN_MODE_PROMPT_MARKER = '# Plan Mode';
 export const PLAN_MODE_EXECUTION_OVERRIDE_MARKER = '# Plan Mode Execution Override';
+export const ASK_MODE_PROMPT_MARKER = '# Ask Mode';
 
 export const containsPlanModePrompt = (systemPrompt?: string): boolean =>
   Boolean(systemPrompt && /(?:^|\n)# Plan Mode(?:\r?\n|$)/.test(systemPrompt));
+
+export const containsAskModePrompt = (systemPrompt?: string): boolean =>
+  Boolean(systemPrompt && /(?:^|\n)# Ask Mode(?:\r?\n|$)/.test(systemPrompt));
+
+export const isReadOnlyCollaborationPrompt = (systemPrompt?: string): boolean => (
+  containsPlanModePrompt(systemPrompt) || containsAskModePrompt(systemPrompt)
+);
 
 export const isPlanImplementationApproval = (prompt: string): boolean => {
   const normalized = prompt.trim().replace(/\s+/g, ' ');

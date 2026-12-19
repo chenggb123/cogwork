@@ -259,8 +259,9 @@ const KitsPopover: React.FC<KitsPopoverProps> = ({
               >
                 <KitIcon
                   icon={kit.icon}
+                  seed={kit.id}
                   className="mt-[3px] h-8 w-8"
-                  fallbackClassName="rounded-lg bg-primary-muted text-primary"
+                  fallbackClassName="rounded-lg"
                   fallbackIconClassName="h-4 w-4"
                 />
                 <div className="flex-1 min-w-0">

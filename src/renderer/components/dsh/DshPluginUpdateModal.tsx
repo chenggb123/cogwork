@@ -23,6 +23,7 @@ import {
   SETTINGS_DESCRIPTION_TEXT,
   SETTINGS_META_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   mergeSettledUpdateSteps,
   PluginUpdateStepVisualState,
@@ -256,8 +257,8 @@ export const DshPluginUpdateModal: React.FC<DshPluginUpdateModalProps> = ({
       isOpen={target !== null}
       onClose={handleGuardedClose}
       onEscape={handleGuardedClose}
-      overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-      className="w-full max-w-lg rounded-2xl border border-border bg-surface shadow-modal"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`w-full max-w-lg overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">

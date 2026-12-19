@@ -73,13 +73,14 @@ export function getImConnectorChatChip(skillId: string, language: McpLanguage) {
 
 function resolveFeaturedConnector(server: McpFeaturedConnector): McpRegistryEntry | undefined {
   const bundled = bundledById.get(server.id);
-  if (!bundled) return;
-  if (bundled.oauthProvider) return bundled;
-  if (!('transportType' in server)) return;
+  if (!('transportType' in server)) return bundled?.oauthProvider ? bundled : undefined;
+  if (bundled?.oauthProvider) return bundled;
   // Older cached catalogs listed GitHub as a CLI skill.
-  if (server.id === 'connector-github' && server.transportType === 'skill') return bundled;
+  if (bundled && server.id === 'connector-github' && server.transportType === 'skill') return bundled;
   const [entry] = convertMarketplaceToRegistry([server]);
-  if (entry && entry.transportType === bundled.transportType && entry.connector?.auth === bundled.connector?.auth) {
+  if (!entry) return;
+  if (!bundled) return entry;
+  if (entry.transportType === bundled.transportType && entry.connector?.auth === bundled.connector?.auth) {
     return { ...entry, icon: bundled.icon };
   }
 }
@@ -103,7 +104,10 @@ export function selectMarketplaceRegistry(featured?: McpFeaturedConnector[], tes
     entries = [...selected.values()];
     // Catalogs published before listing controls implicitly pinned both managed providers.
     const legacy = featured.length > 0 && providers.every(server =>
-      server.enabled === undefined && server.sortOrder === undefined && !bundledById.get(server.id)?.oauthProvider);
+      server.enabled === undefined
+      && server.sortOrder === undefined
+      && bundledById.has(server.id)
+      && !bundledById.get(server.id)?.oauthProvider);
     if (!legacy) return entries;
   }
   const fallback = [neteaseMailEntry, ...entries];

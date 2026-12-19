@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · Skills Plaza</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/shared.css">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/desktop.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="catalog.css">
+</head>
+<body>
+  <div class="window-shell">
+    <div class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+        </div>
+      </div>
+      <div class="titlebar-main">
+        <div class="window-buttons" aria-hidden="true">
+          <span class="window-button" data-icon="minimize"></span>
+          <span class="window-button" data-icon="maximize"></span>
+          <span class="window-button close" data-icon="close"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav class="primary-nav">
+          <div class="nav-item new-task-nav">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+            <span>新建任务</span>
+            <span class="nav-note">Ctrl N</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="clock"></span>
+            <span>定时任务</span>
+          </div>
+          <div class="nav-item active">
+            <span data-icon="layers"></span>
+            <span>技能连接器</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="sparkle"></span>
+            <span>Bot</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="fileText"></span>
+            <span>我的文件</span>
+          </div>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <section class="sidebar-task-area" aria-label="任务列表">
+          <div class="task-section-head">
+            <span>最近</span>
+            <span class="task-section-actions">
+              <span class="mini-icon-button" data-icon="search"></span>
+              <span class="mini-icon-button" data-icon="filter"></span>
+            </span>
+          </div>
+          <div class="recent-list">
+            <div class="recent-row"><span class="title">询问专家设计方式</span><span class="time">1小时前</span></div>
+            <div class="recent-row"><span class="title">skill_2097880143023640576</span><span class="time">3小时前</span></div>
+            <div class="recent-row"><span class="title">滚动渐入动效术语</span><span class="time">昨天</span></div>
+            <div class="recent-row"><span class="title">为项目编写供应商投标书</span><span class="time">2天前</span></div>
+            <div class="recent-row"><span class="title">将网址链接生成二维码</span><span class="time">6天前</span></div>
+          </div>
+          <div class="show-more-row">查看更多 <span class="count">(98)</span></div>
+
+          <div class="task-section-divider"></div>
+
+          <div class="task-section-head">
+            <span>分组</span>
+            <span class="task-section-actions"><span class="mini-icon-button" data-icon="plus"></span></span>
+          </div>
+          <div class="group-list">
+            <div class="group-row expanded">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">维修大师</span>
+              <span data-icon="chevronDown" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-children">
+              <div class="group-task-row">
+                <span class="title">用智能体查询装备全生命周期</span>
+                <span class="date">9月4日</span>
+              </div>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">市场部周报</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">2026-08-14-21-00</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">图片生成项目</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-bottom-row">
+            <div class="profile-card">
+              <span class="avatar">程</span>
+              <span class="profile-copy">
+                <span class="profile-name">程关兵</span>
+                <span class="profile-dept">研发中心</span>
+              </span>
+            </div>
+            <div class="sidebar-bottom-actions">
+              <span class="sidebar-bottom-icon" data-icon="monitor" title="远程与设备"></span>
+              <span class="sidebar-bottom-icon" data-icon="settings" title="设置"></span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="catalog-main">
+        <div class="catalog-topbar">
+          <div class="catalog-tabs">
+            <span class="catalog-tab active"><span data-icon="layers" class="icon-sm"></span>技能广场</span>
+            <span class="catalog-tab"><span data-icon="link" class="icon-sm"></span>连接器广场</span>
+          </div>
+          <span class="catalog-topbar-meta"><span data-icon="check" class="icon-xs"></span>已安装 <strong>3</strong></span>
+        </div>
+
+        <div class="catalog-body">
+          <div class="catalog-container">
+            <div class="catalog-heading">
+              <div>
+                <h1>技能广场</h1>
+                <p>安装企业发布的技能与技能包，扩展当前工作区能力。</p>
+              </div>
+              <span class="catalog-visible-note"><span data-icon="eye" class="icon-sm"></span>仅显示你有权查看的 8 项资源</span>
+            </div>
+
+            <div class="catalog-toolbar">
+              <div class="segmented">
+                <span class="segmented-item active">全部 <span class="count">8</span></span>
+                <span class="segmented-item">技能 <span class="count">5</span></span>
+                <span class="segmented-item">技能包 <span class="count">3</span></span>
+              </div>
+              <div class="catalog-controls">
+                <div class="search-box">
+                  <span data-icon="search"></span>
+                  <input type="text" placeholder="搜索技能或技能包" aria-label="搜索技能或技能包">
+                </div>
+                <span class="select-field">最近更新 <span data-icon="chevronDown" class="icon-xs"></span></span>
+              </div>
+            </div>
+
+            <div class="catalog-grid">
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon skill"><span data-icon="database"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">企业知识库同步</div>
+                    <div class="catalog-card-meta"><span>技能</span><span class="sep">·</span><span>v1.4.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">从企业知识库检索制度、流程与项目资料，并为回答附带可核验引用。</p>
+                <div class="catalog-tags">
+                  <span class="catalog-tag">知识库</span><span class="catalog-tag">检索</span><span class="catalog-tag">引用</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status installed"><span class="dot"></span>已安装</span>
+                  <span class="catalog-card-action">管理</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon skill"><span data-icon="chart"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">周报生成器</div>
+                    <div class="catalog-card-meta"><span>技能</span><span class="sep">·</span><span>v1.0.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">汇总本周工作记录、任务进展与风险项，生成结构化周报草稿。</p>
+                <div class="catalog-tags">
+                  <span class="catalog-tag">办公</span><span class="catalog-tag">总结</span><span class="catalog-tag">汇报</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未安装</span>
+                  <span class="catalog-card-action"><span data-icon="download"></span>安装</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon skill"><span data-icon="fileText"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">合同条款审阅</div>
+                    <div class="catalog-card-meta"><span>技能</span><span class="sep">·</span><span>v1.3.0 → v1.4.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">识别合同中的关键义务、违约责任和风险条款，并输出修改建议。</p>
+                <div class="catalog-tags">
+                  <span class="catalog-tag">法务</span><span class="catalog-tag">合同</span><span class="catalog-tag">风险</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status update"><span class="dot"></span>可更新至 v1.4.0</span>
+                  <span class="catalog-card-action">更新</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon bundle"><span data-icon="layers"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">企业办公增强包</div>
+                    <div class="catalog-card-meta"><span>技能包</span><span class="sep">·</span><span>v2.1.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">一次安装表格处理、文档摘要、邮件起草和会议纪要四项常用办公技能。</p>
+                <div class="bundle-includes">
+                  <div class="bundle-mini-stack">
+                    <span class="bundle-mini">表</span><span class="bundle-mini">文</span><span class="bundle-mini">邮</span><span class="bundle-mini">会</span>
+                  </div>
+                  <span class="bundle-includes-text">含 4 个技能</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未安装</span>
+                  <span class="catalog-card-action primary"><span data-icon="download"></span>整包安装</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon bundle"><span data-icon="layers"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">研发交付包</div>
+                    <div class="catalog-card-meta"><span>技能包</span><span class="sep">·</span><span>v1.2.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">覆盖需求拆解、代码评审、测试用例和发布说明的研发交付技能组合。</p>
+                <div class="bundle-includes">
+                  <div class="bundle-mini-stack">
+                    <span class="bundle-mini">需</span><span class="bundle-mini">评</span><span class="bundle-mini">测</span><span class="bundle-mini">发</span>
+                  </div>
+                  <span class="bundle-includes-text">已安装 3/4</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status update"><span class="dot"></span>不完整 3/4</span>
+                  <span class="catalog-card-action">补齐安装</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon bundle"><span data-icon="layers"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">合规审查包</div>
+                    <div class="catalog-card-meta"><span>技能包</span><span class="sep">·</span><span>v1.0.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">面向数据合规、采购合规与对外宣传审查的审核规则和检查清单。</p>
+                <div class="bundle-includes">
+                  <div class="bundle-mini-stack">
+                    <span class="bundle-mini">数</span><span class="bundle-mini">采</span><span class="bundle-mini">宣</span>
+                  </div>
+                  <span class="bundle-includes-text">需连接 1 个连接器</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未安装</span>
+                  <span class="catalog-card-action">查看详情</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon skill"><span data-icon="chart"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">数据分析助手</div>
+                    <div class="catalog-card-meta"><span>技能</span><span class="sep">·</span><span>v1.1.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">读取表格与业务数据，完成指标拆解、趋势对比和异常原因分析。</p>
+                <div class="catalog-tags">
+                  <span class="catalog-tag">数据</span><span class="catalog-tag">分析</span><span class="catalog-tag">图表</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未安装</span>
+                  <span class="catalog-card-action"><span data-icon="download"></span>安装</span>
+                </div>
+              </article>
+
+              <article class="catalog-card">
+                <div class="catalog-card-header">
+                  <span class="catalog-card-icon skill"><span data-icon="message"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">客户访谈整理</div>
+                    <div class="catalog-card-meta"><span>技能</span><span class="sep">·</span><span>v1.0.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">整理访谈记录中的核心需求、痛点、原话证据与后续行动项。</p>
+                <div class="catalog-tags">
+                  <span class="catalog-tag">研究</span><span class="catalog-tag">访谈</span><span class="catalog-tag">总结</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未安装</span>
+                  <span class="catalog-card-action"><span data-icon="download"></span>安装</span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

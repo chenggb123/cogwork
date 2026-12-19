@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop Theme Study</title>
+  <style>
+    @font-face {
+      font-family: "IBM Plex Mono Local";
+      src: url("../../src/renderer/assets/fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "IBM Plex Mono Local";
+      src: url("../../src/renderer/assets/fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+    }
+
+    :root {
+      --window-w: 1440px;
+      --window-h: 900px;
+      --title-h: 44px;
+      --sidebar-w: 244px;
+      --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+      --content: 880px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+    }
+    button, input, textarea { font: inherit; }
+    svg { display: block; }
+    .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+
+    /* Theme A: 林线 Forestline — based on the supplied BitFun design system. */
+    html[data-theme="forestline"] {
+      color-scheme: light;
+      --font: "IBM Plex Mono Local", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+      --font-mono: "IBM Plex Mono Local", Consolas, monospace;
+      --canvas: #ffffff;
+      --sidebar: #f5f6f5;
+      --panel: #ffffff;
+      --soft: #f5f6f5;
+      --muted-surface: #eef0ef;
+      --code: #f7f8f7;
+      --ink: #171918;
+      --body: #363b38;
+      --muted: #686f6b;
+      --faint: #9ca29f;
+      --line: #e0e3e1;
+      --line-strong: #aeb4b0;
+      --accent: #285f47;
+      --accent-soft: #e5efe9;
+      --on-accent: #ffffff;
+      --warning: #b77826;
+      --danger: #c34a43;
+      --radius: 0px;
+      --radius-control: 0px;
+      --radius-card: 0px;
+      --shadow: none;
+      --selection: #eef0ef;
+      --hover: #e8ebe9;
+      --composer-bg: #ffffff;
+      --titlebar-border: #e0e3e1;
+      --button-bg: #171918;
+      --button-ink: #ffffff;
+      --button-hover: #285f47;
+      --focus: #285f47;
+      --tracking-title: -.025em;
+      --tracking-ui: .01em;
+      --title-weight: 400;
+      --strong-weight: 500;
+    }
+
+    /* Theme B: 静序 Still — based on the supplied OpenBitFun-inspired starter kit. */
+    html[data-theme="still"] {
+      color-scheme: light;
+      --canvas: #f8f8f9;
+      --sidebar: #f5f5f6;
+      --panel: #ffffff;
+      --soft: #f3f3f5;
+      --muted-surface: #ededee;
+      --code: #f4f4f6;
+      --ink: rgba(0, 0, 0, .84);
+      --body: rgba(0, 0, 0, .68);
+      --muted: #6a6a6a;
+      --faint: rgba(0, 0, 0, .38);
+      --line: rgba(16, 26, 39, .09);
+      --line-strong: rgba(16, 26, 39, .18);
+      --accent: #059cb0;
+      --accent-soft: rgba(5, 156, 176, .1);
+      --on-accent: #ffffff;
+      --warning: #a65d00;
+      --danger: #b4232b;
+      --radius: 10px;
+      --radius-control: 999px;
+      --radius-card: 16px;
+      --shadow: 0 1px 2px rgba(16, 26, 39, .05), 0 6px 20px rgba(16, 26, 39, .04);
+      --selection: #ededee;
+      --hover: rgba(0, 0, 0, .045);
+      --composer-bg: #ffffff;
+      --titlebar-border: transparent;
+      --button-bg: #303034;
+      --button-ink: #ffffff;
+      --button-hover: #404044;
+      --focus: #059cb0;
+      --tracking-title: -.022em;
+      --tracking-ui: 0;
+      --title-weight: 600;
+      --strong-weight: 600;
+    }
+
+    html[data-theme="forestline"][data-mode="dark"] {
+      color-scheme: dark;
+      --canvas: #101310;
+      --sidebar: #151916;
+      --panel: #151916;
+      --soft: #191e1a;
+      --muted-surface: #202621;
+      --code: #171c18;
+      --ink: #edf1ee;
+      --body: #cbd2cd;
+      --muted: #99a39c;
+      --faint: #7f8983;
+      --line: #343b37;
+      --line-strong: #55605a;
+      --accent: #67cb91;
+      --accent-soft: rgba(103, 203, 145, .12);
+      --on-accent: #0e1511;
+      --warning: #d99a48;
+      --danger: #e06b64;
+      --selection: #202621;
+      --hover: #252d28;
+      --composer-bg: #151916;
+      --titlebar-border: #292f2b;
+      --button-bg: #edf1ee;
+      --button-ink: #101310;
+      --button-hover: #67cb91;
+      --focus: #67cb91;
+    }
+
+    html[data-theme="still"][data-mode="dark"] {
+      color-scheme: dark;
+      --canvas: #0e0e10;
+      --sidebar: #121214;
+      --panel: #1c1c1f;
+      --soft: #252529;
+      --muted-surface: rgba(255, 255, 255, .075);
+      --code: #171719;
+      --ink: #e8e8e8;
+      --body: #b9b9bb;
+      --muted: #929296;
+      --faint: #6f6f73;
+      --line: rgba(255, 255, 255, .1);
+      --line-strong: rgba(255, 255, 255, .18);
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, .14);
+      --on-accent: #0e131b;
+      --warning: #ffa359;
+      --danger: #ef4444;
+      --shadow: 0 10px 32px rgba(0, 0, 0, .28);
+      --selection: rgba(255, 255, 255, .11);
+      --hover: rgba(255, 255, 255, .07);
+      --composer-bg: #1c1c1f;
+      --titlebar-border: transparent;
+      --button-bg: #e8e8e8;
+      --button-ink: #1c1c1f;
+      --button-hover: #ffffff;
+      --focus: #60a5fa;
+    }
+
+    body {
+      background: var(--canvas);
+      color: var(--body);
+      font-size: 13px;
+      letter-spacing: var(--tracking-ui);
+    }
+
+    .window {
+      width: var(--window-w);
+      height: var(--window-h);
+      display: grid;
+      grid-template-rows: var(--title-h) minmax(0, 1fr);
+      background: var(--canvas);
+      color: var(--body);
+    }
+
+    .titlebar {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr) auto;
+      align-items: center;
+      border-bottom: 1px solid var(--titlebar-border);
+      background: var(--canvas);
+      user-select: none;
+    }
+    .title-brand {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      border-right: 1px solid var(--line);
+      color: var(--ink);
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+    }
+    .brand-word {
+      font-size: 15px;
+      font-weight: var(--title-weight);
+      letter-spacing: var(--tracking-title);
+    }
+    .brand-word em { color: var(--accent); font-style: normal; }
+    html[data-theme="forestline"] .brand-mark {
+      clip-path: polygon(50% 0, 92% 24%, 92% 76%, 50% 100%, 8% 76%, 8% 24%);
+      background: var(--ink);
+      color: #fff;
+    }
+    html[data-theme="still"] .brand-mark {
+      border-radius: 7px;
+      background: var(--ink);
+      color: var(--canvas);
+    }
+    .brand-mark span { font-size: 11px; font-weight: 600; }
+    .title-utility {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-left: 14px;
+      color: var(--muted);
+    }
+    .title-spacer { flex: 1; }
+    .utility-button {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+    }
+    .title-actions {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+    }
+    .window-button {
+      width: 46px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+    }
+    .window-button.close:hover { background: #c42b1c; color: #fff; }
+
+    .shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    .sidebar {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      background: var(--sidebar);
+      border-right: 1px solid var(--line);
+    }
+    .sidebar-top {
+      display: grid;
+      gap: 2px;
+      padding: 12px 10px 10px;
+    }
+    .nav-item {
+      position: relative;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--body);
+      text-align: left;
+    }
+    .nav-item.primary {
+      background: var(--selection);
+      color: var(--ink);
+      font-weight: var(--strong-weight);
+    }
+    .nav-item .icon { flex: 0 0 auto; color: var(--muted); }
+    .nav-item.primary .icon { color: var(--ink); }
+    html[data-theme="forestline"] .nav-item.primary {
+      background: transparent;
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+    html[data-theme="still"] .nav-item.primary {
+      border-radius: 9px;
+      box-shadow: none;
+    }
+
+    .sidebar-section {
+      min-height: 0;
+      overflow: hidden;
+      padding: 8px 10px 0;
+      border-top: 1px solid var(--line);
+    }
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 30px;
+      padding: 0 8px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: var(--strong-weight);
+      letter-spacing: .04em;
+    }
+    .section-actions { display: flex; align-items: center; gap: 4px; }
+    .tiny-button {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+    }
+    .task-list { display: grid; gap: 2px; }
+    .task-row {
+      min-height: 34px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      padding: 0 9px;
+      border-radius: var(--radius);
+      color: var(--body);
+    }
+    .task-row.selected {
+      background: var(--selection);
+      color: var(--ink);
+    }
+    html[data-theme="forestline"] .task-row.selected {
+      background: var(--muted-surface);
+    }
+    .task-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .task-time { color: var(--faint); font-size: 10px; }
+    .more-row {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      padding: 0 9px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .project-row {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 9px;
+      color: var(--body);
+    }
+    .project-folder {
+      width: 14px;
+      height: 11px;
+      border: 1px solid currentColor;
+      border-radius: 1px;
+      position: relative;
+      opacity: .65;
+    }
+    .project-folder::before {
+      content: "";
+      position: absolute;
+      left: 1px;
+      top: -4px;
+      width: 6px;
+      height: 3px;
+      border: 1px solid currentColor;
+      border-bottom: 0;
+      background: var(--sidebar);
+    }
+
+    .sidebar-footer {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 12px 13px;
+      border-top: 1px solid var(--line);
+      background: var(--sidebar);
+    }
+    .avatar {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: var(--radius-control);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    html[data-theme="forestline"] .avatar {
+      border-radius: 0;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .profile-name { display: block; color: var(--ink); font-size: 12px; font-weight: var(--strong-weight); }
+    .profile-dept { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .footer-icon {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .main {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 52px minmax(0, 1fr) auto;
+      background: var(--canvas);
+    }
+    .conversation-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 26px;
+      border-bottom: 1px solid var(--line);
+      background: var(--canvas);
+    }
+    html[data-theme="still"] .conversation-header {
+      border-bottom-color: transparent;
+    }
+    .conversation-title {
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: var(--strong-weight);
+    }
+    .header-actions { display: flex; align-items: center; gap: 4px; }
+    .tab-button {
+      height: 30px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .tab-button.active {
+      background: var(--selection);
+      color: var(--ink);
+    }
+    html[data-theme="still"] .tab-button { border-radius: 999px; }
+    html[data-theme="forestline"] .tab-button.active {
+      background: transparent;
+      border-bottom: 1px solid var(--ink);
+      border-radius: 0;
+    }
+    .square-button {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    html[data-theme="still"] .square-button { border-radius: 8px; }
+
+    .conversation-scroll {
+      min-height: 0;
+      overflow: hidden;
+      padding: 28px 28px 18px;
+    }
+    .conversation {
+      width: min(100%, var(--content));
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+    .user-row { display: flex; justify-content: flex-end; }
+    .user-bubble {
+      max-width: 430px;
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      background: var(--soft);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    html[data-theme="forestline"] .user-bubble {
+      border-radius: 0;
+      background: var(--muted-surface);
+      border-color: transparent;
+    }
+    html[data-theme="still"] .user-bubble {
+      border-radius: 16px 16px 4px 16px;
+    }
+    .assistant {
+      display: grid;
+      gap: 13px;
+      color: var(--body);
+      line-height: 1.72;
+    }
+    .assistant h2 {
+      margin: 0;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: var(--strong-weight);
+      letter-spacing: var(--tracking-title);
+    }
+    .assistant p { margin: 0; }
+    .trace-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: fit-content;
+      padding: 3px 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .trace-row::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+    }
+    html[data-theme="still"] .trace-row::before { border-radius: 50%; }
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .result-card {
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    html[data-theme="forestline"] .result-card {
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      border-color: var(--line);
+      box-shadow: none;
+    }
+    .result-card strong {
+      display: block;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: var(--strong-weight);
+    }
+    .result-card p {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .answer-list {
+      display: grid;
+      gap: 9px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .answer-list li {
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+    }
+    .step-index {
+      display: grid;
+      place-items: center;
+      height: 22px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .answer-list strong { color: var(--ink); font-weight: var(--strong-weight); }
+    .meta-line {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--faint);
+      font-size: 10px;
+    }
+    .meta-line span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .status-dot {
+      width: 5px;
+      height: 5px;
+      background: var(--accent);
+    }
+    html[data-theme="still"] .status-dot { border-radius: 50%; }
+
+    .composer-area {
+      padding: 0 28px 20px;
+      background: linear-gradient(to bottom, transparent, var(--canvas) 25%);
+    }
+    .composer-wrap {
+      width: min(100%, var(--content));
+      margin: 0 auto;
+    }
+    .composer {
+      display: grid;
+      grid-template-rows: minmax(58px, auto) 44px;
+      min-height: 112px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-card);
+      background: var(--composer-bg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    html[data-theme="forestline"] .composer {
+      border-color: var(--line);
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+      box-shadow: none;
+    }
+    html[data-theme="still"] .composer { border-radius: 20px; }
+    .composer-input {
+      padding: 18px 18px 6px;
+      color: var(--faint);
+      font-size: 14px;
+    }
+    .composer-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px 8px 12px;
+    }
+    .composer-tool {
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    html[data-theme="still"] .composer-tool { border-radius: 999px; }
+    .composer-tool:hover { background: var(--hover); color: var(--ink); }
+    .toolbar-spacer { flex: 1; }
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      color: var(--ink);
+      font-size: 11px;
+    }
+    html[data-theme="still"] .model-pill { border-radius: 999px; }
+    .model-glyph {
+      width: 16px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 9px;
+      font-weight: 600;
+    }
+    html[data-theme="still"] .model-glyph { border-radius: 5px; }
+    .voice-button {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+    }
+    .send-button {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: var(--radius-control);
+      background: var(--button-bg);
+      color: var(--button-ink);
+    }
+    html[data-theme="forestline"] .send-button { border-radius: 0; }
+    .composer-caption {
+      margin-top: 7px;
+      color: var(--faint);
+      font-size: 10px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <svg class="sr" aria-hidden="true">
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 1.5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M8 13h.01M16 13h.01M9 18v2M15 18v2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5h6l2-2h9v13h-17z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.4-2.5 1a8 8 0 0 0-1.7-1L14.4 3h-4l-.3 3a8 8 0 0 0-1.7 1l-2.5-1-2 3.4 2 1.6a7 7 0 0 0 0 2l-2 1.6 2 3.4 2.5-1a8 8 0 0 0 1.7 1l.3 3h4l.3-3a8 8 0 0 0 1.7-1l2.5 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 10v4h3l4 3V7l-4 3H5z"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/></symbol>
+  </svg>
+
+  <div class="window">
+    <header class="titlebar">
+      <div class="title-brand">
+        <span class="brand-mark"><span>C</span></span>
+        <span class="brand-word">Cog<em>work</em></span>
+      </div>
+      <div class="title-utility">
+        <button class="utility-button" aria-label="收起"><svg class="icon"><use href="#i-panel"/></svg></button>
+        <button class="utility-button" aria-label="搜索"><svg class="icon"><use href="#i-search"/></svg></button>
+        <span class="title-spacer"></span>
+      </div>
+      <div class="title-actions" aria-hidden="true">
+        <span class="window-button">—</span>
+        <span class="window-button">□</span>
+        <span class="window-button close">×</span>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <button class="nav-item primary"><svg class="icon"><use href="#i-plus"/></svg>新建任务</button>
+          <button class="nav-item"><svg class="icon"><use href="#i-clock"/></svg>定时任务</button>
+          <button class="nav-item"><svg class="icon"><use href="#i-grid"/></svg>技能连接器</button>
+          <button class="nav-item"><svg class="icon"><use href="#i-bot"/></svg>智能体</button>
+          <button class="nav-item"><svg class="icon"><use href="#i-folder"/></svg>我的文件</button>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-title">
+            <span>最近</span>
+            <span class="section-actions">
+              <span class="tiny-button"><svg class="icon"><use href="#i-search"/></svg></span>
+              <span class="tiny-button"><svg class="icon"><use href="#i-more"/></svg></span>
+            </span>
+          </div>
+          <div class="task-list">
+            <div class="task-row selected"><span class="task-name">整理 24 小时内的项目进展</span><span class="task-time">刚刚</span></div>
+            <div class="task-row"><span class="task-name">分析客户反馈并形成摘要</span><span class="task-time">1 小时</span></div>
+            <div class="task-row"><span class="task-name">检查月度费用明细</span><span class="task-time">3 小时</span></div>
+            <div class="task-row"><span class="task-name">整理活动素材与字幕</span><span class="task-time">昨天</span></div>
+          </div>
+          <div class="more-row">查看更多 (10)</div>
+          <div class="section-title" style="margin-top:4px"><span>项目</span><span class="tiny-button"><svg class="icon"><use href="#i-plus"/></svg></span></div>
+          <div class="project-row"><span class="project-folder"></span><span>media</span></div>
+        </div>
+
+        <div></div>
+        <div class="sidebar-footer">
+          <span class="avatar">张</span>
+          <span><span class="profile-name">张三</span><span class="profile-dept">数字信息技术部</span></span>
+          <button class="footer-icon" aria-label="连接手机"><svg class="icon"><use href="#i-panel"/></svg></button>
+          <button class="footer-icon" aria-label="设置"><svg class="icon"><use href="#i-settings"/></svg></button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="conversation-header">
+          <span class="conversation-title">整理 24 小时内的项目进展</span>
+          <div class="header-actions">
+            <button class="tab-button active">对话</button>
+            <button class="tab-button">轨迹</button>
+            <button class="tab-button">统计</button>
+            <button class="square-button" aria-label="打开预览面板"><svg class="icon"><use href="#i-panel"/></svg></button>
+          </div>
+        </header>
+
+        <section class="conversation-scroll">
+          <div class="conversation">
+            <div class="user-row">
+              <div class="user-bubble">帮我整理一下过去 24 小时的项目进展，重点说明已完成和待确认事项。</div>
+            </div>
+
+            <article class="assistant">
+              <div class="trace-row">已读取 6 个会话与 3 份项目文件 · 2.4 秒</div>
+              <h2>过去 24 小时的进展已经整理完成</h2>
+              <p>整体推进顺利。核心工作集中在桌面端主题收敛和语音服务修复，目前有一项需要你确认。</p>
+
+              <div class="result-grid">
+                <div class="result-card">
+                  <strong>已完成</strong>
+                  <p>主题方案完成评估，语音识别错误分类和朗读首段延迟已优化。</p>
+                </div>
+                <div class="result-card">
+                  <strong>待确认</strong>
+                  <p>两套桌面主题的命名、首段速度与是否保留深色模式。</p>
+                </div>
+              </div>
+
+              <ul class="answer-list">
+                <li><span class="step-index">01</span><span><strong>项目推进：</strong>当前主线清晰，没有阻塞交付的风险。</span></li>
+                <li><span class="step-index">02</span><span><strong>需要关注：</strong>如继续开展桌面端主题改造，建议先确定唯一视觉方向。</span></li>
+                <li><span class="step-index">03</span><span><strong>下一步：</strong>确认主题后，只需替换语义令牌与高频控件，不改动当前布局。</span></li>
+              </ul>
+
+              <div class="meta-line">
+                <span>2026/12/17 13:20</span>
+                <span><i class="status-dot"></i>DeepSeek V4.1 Flash</span>
+                <span>129 积分</span>
+                <span>分叉</span>
+                <span>复制</span>
+                <span><svg class="icon" style="width:13px;height:13px"><use href="#i-volume"/></svg>朗读</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <div class="composer-area">
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="composer-input">分配一个任务或提问任何问题</div>
+              <div class="composer-toolbar">
+                <button class="composer-tool"><svg class="icon"><use href="#i-plus"/></svg></button>
+                <button class="composer-tool">工作区内修改⌄</button>
+                <button class="composer-tool">上下文 1%</button>
+                <span class="toolbar-spacer"></span>
+                <button class="model-pill"><span class="model-glyph">D</span>DeepSeek V4.1 Flash⌄</button>
+                <button class="voice-button" aria-label="语音输入"><svg class="icon"><use href="#i-mic"/></svg></button>
+                <button class="send-button" aria-label="发送"><svg class="icon"><use href="#i-send"/></svg></button>
+              </div>
+            </div>
+            <div class="composer-caption">内容由 AI 生成，仅供参考</div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const theme = params.get('theme') === 'still'
+      ? 'still'
+      : 'forestline';
+    document.documentElement.dataset.theme = theme;
+    if (params.get('mode') === 'dark') document.documentElement.dataset.mode = 'dark';
+  </script>
+</body>
+</html>

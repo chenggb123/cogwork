@@ -55,6 +55,15 @@ export interface McpTokenAuth {
   headers: Record<string, McpTokenHeaderBinding>;
 }
 
+/** Public PKCE client settings delivered by an enterprise connector catalog. */
+export interface McpOAuthPublicClientConfig {
+  clientId: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  registrationEndpoint?: string;
+  scopes: string[];
+}
+
 /** Validated install settings carried by a marketplace entry, beyond stdio command/env. */
 export interface McpMarketplaceConnector {
   /** Remote endpoint; may contain `${FIELD_KEY}` placeholders for tokenSchema fields. */
@@ -63,8 +72,11 @@ export interface McpMarketplaceConnector {
   auth?: typeof McpAuthMode.OAuth;
   tokenSchema?: McpTokenSchema;
   tokenAuth?: McpTokenAuth;
+  oauthConfig?: McpOAuthPublicClientConfig;
   /** Pre-fills the server's toolFilter.include. */
   allowedTools?: string[];
+  /** Desktop-approved npm CLI version for a known skill connector. */
+  cliVersion?: string;
   requestTimeoutMs?: number;
   connectionTimeoutMs?: number;
   examples_zh?: string[];
@@ -110,13 +122,16 @@ const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const FORBIDDEN_HEADER_NAMES = new Set(['host', 'content-length', 'connection', 'transfer-encoding']);
 // CR / LF / NUL would split or truncate an HTTP header.
 const HEADER_UNSAFE_CHARS_RE = /[\r\n\0]/;
+const CLI_VERSION_RE = /^[0-9][0-9A-Za-z._+-]{0,63}$/u;
 const REMOTE_TRANSPORTS = new Set(['sse', 'http']);
 const CONNECTOR_KEYS = [
   'url',
   'auth',
   'tokenSchema',
   'tokenAuth',
+  'oauthConfig',
   'allowedTools',
+  'cliVersion',
   'requestTimeoutMs',
   'connectionTimeoutMs',
   'examples_zh',
@@ -236,6 +251,45 @@ function parseTokenAuth(raw: unknown, fieldKeys: Set<string>): McpTokenAuth | st
   return { headers };
 }
 
+export function parseOAuthPublicClientConfig(raw: unknown): McpOAuthPublicClientConfig | string {
+  if (!isRecord(raw)) return 'oauthConfig must be an object';
+  if (raw.clientSecret !== undefined || raw.client_secret !== undefined) {
+    return 'oauthConfig cannot contain a client secret';
+  }
+  const clientId = optionalString(raw.clientId);
+  const authorizationEndpoint = optionalString(raw.authorizationEndpoint);
+  const tokenEndpoint = optionalString(raw.tokenEndpoint);
+  const registrationEndpoint = optionalString(raw.registrationEndpoint);
+  if (!clientId || clientId.length > 200) return 'oauthConfig.clientId is invalid';
+  if (!authorizationEndpoint || !isHttpUrl(authorizationEndpoint)) {
+    return 'oauthConfig.authorizationEndpoint must be an http(s) URL';
+  }
+  if (!tokenEndpoint || !isHttpUrl(tokenEndpoint)) {
+    return 'oauthConfig.tokenEndpoint must be an http(s) URL';
+  }
+  if (registrationEndpoint && !isHttpUrl(registrationEndpoint)) {
+    return 'oauthConfig.registrationEndpoint must be an http(s) URL';
+  }
+  if (raw.scopes !== undefined && !Array.isArray(raw.scopes)) {
+    return 'oauthConfig.scopes must be an array of strings';
+  }
+  const rawScopes = (raw.scopes ?? []) as unknown[];
+  if (rawScopes.some(scope => typeof scope !== 'string')) {
+    return 'oauthConfig.scopes must be an array of strings';
+  }
+  const scopes = [...new Set(rawScopes.map(scope => String(scope).trim()).filter(Boolean))];
+  if (scopes.length > 50 || scopes.some(scope => scope.length > 200)) {
+    return 'oauthConfig.scopes exceeds its limit';
+  }
+  return {
+    clientId,
+    authorizationEndpoint,
+    tokenEndpoint,
+    ...(registrationEndpoint ? { registrationEndpoint } : {}),
+    scopes,
+  };
+}
+
 /** Accepts only finite positive numbers, as OpenClaw's config schema does. */
 function parseTimeout(value: unknown, name: string): number | undefined | string {
   if (value === undefined) return undefined;
@@ -257,9 +311,11 @@ export function parseMcpMarketplaceConnector(
   raw: Record<string, unknown>,
   transportType: string,
 ): McpMarketplaceConnectorParseResult {
-  if (!CONNECTOR_KEYS.some(key => raw[key] !== undefined)) return { ok: true, connector: undefined };
-
   const isRemote = REMOTE_TRANSPORTS.has(transportType);
+  if (!CONNECTOR_KEYS.some(key => raw[key] !== undefined)) {
+    if (isRemote) return { ok: false, error: 'remote entries need a url' };
+    return { ok: true, connector: undefined };
+  }
   const connector: McpMarketplaceConnector = {};
 
   if (raw.auth !== undefined && raw.auth !== McpAuthMode.None) {
@@ -281,9 +337,17 @@ export function parseMcpMarketplaceConnector(
     if (typeof tokenAuth === 'string') return { ok: false, error: tokenAuth };
     connector.tokenAuth = tokenAuth;
   }
+  if (raw.oauthConfig !== undefined) {
+    const oauthConfig = parseOAuthPublicClientConfig(raw.oauthConfig);
+    if (typeof oauthConfig === 'string') return { ok: false, error: oauthConfig };
+    connector.oauthConfig = oauthConfig;
+  }
 
   if (connector.auth && (connector.tokenSchema || connector.tokenAuth)) {
     return { ok: false, error: 'OAuth entries cannot declare tokenSchema or tokenAuth' };
+  }
+  if (connector.oauthConfig && connector.auth !== McpAuthMode.OAuth) {
+    return { ok: false, error: 'oauthConfig requires auth "oauth"' };
   }
 
   if (raw.url !== undefined) {
@@ -317,6 +381,19 @@ export function parseMcpMarketplaceConnector(
       return { ok: false, error: 'allowedTools must be an array of strings' };
     }
     connector.allowedTools = cleanStringList(raw.allowedTools);
+  }
+  if (raw.cliVersion !== undefined) {
+    if (transportType !== 'skill') {
+      return { ok: false, error: 'cliVersion is only supported for skill connectors' };
+    }
+    if (typeof raw.cliVersion !== 'string') {
+      return { ok: false, error: 'cliVersion must be a string' };
+    }
+    const version = raw.cliVersion.trim().replace(/^v/iu, '');
+    if (!CLI_VERSION_RE.test(version)) {
+      return { ok: false, error: 'cliVersion is invalid' };
+    }
+    connector.cliVersion = version;
   }
 
   for (const key of ['requestTimeoutMs', 'connectionTimeoutMs'] as const) {

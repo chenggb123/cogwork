@@ -12,9 +12,14 @@ import { defaultConfig, getCustomProviderDefaultName, getProviderDisplayName, is
 import { getProviderIcon } from '../../providers/uiRegistry';
 import { i18nService } from '../../services/i18n';
 import { resolveProviderDiscoveryAvailability } from '../../services/providerModelDiscovery';
+import Modal from '../common/Modal';
 import EditIcon from '../icons/EditIcon';
 import { GitHubCopilotIcon } from '../icons/providers';
 import TrashIcon from '../icons/TrashIcon';
+import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import ThemedSelect from '../ui/ThemedSelect';
 import {
   ApiFormatOption,
@@ -87,6 +92,7 @@ type ProviderConnectionTestResult = {
 };
 
 export interface ModelSettingsSectionProps {
+  managementDisabled?: boolean;
   providers: ProvidersConfig;
   activeProvider: ProviderType;
   visibleProviders: ProvidersConfig;
@@ -235,6 +241,7 @@ export const DeleteProviderConfirmDialog: React.FC<DeleteProviderConfirmDialogPr
 };
 
 const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
+  managementDisabled = false,
   providers, activeProvider, visibleProviders,
   showApiKey, setShowApiKey,
   isImportingProviders, isExportingProviders,
@@ -346,7 +353,18 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
 
   return (
     <>
-          <div className="flex h-full">
+          {managementDisabled && (
+            <div
+              role="status"
+              className="mx-1 mb-3 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-700 dark:text-amber-300"
+            >
+              {i18nService.t('enterpriseCustomModelManagementDisabled')}
+            </div>
+          )}
+          <div
+            className={`flex h-full ${managementDisabled ? 'pointer-events-none opacity-60' : ''}`}
+            aria-disabled={managementDisabled || undefined}
+          >
             {/* Provider List - Left Side */}
             <div className="w-2/5 border-r border-border pr-3 flex flex-col min-h-0">
               <div className="shrink-0 space-y-2 pb-2">
@@ -382,8 +400,9 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                     type="text"
                     value={providerFilter}
                     onChange={(e) => setProviderFilter(e.target.value)}
+                    aria-label={i18nService.t('searchProviders')}
                     placeholder={i18nService.t('searchProviders')}
-                    className="block w-full rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset dark:border-claude-darkBorder border-claude-border border focus:border-claude-accent focus:ring-1 focus:ring-claude-accent/30 dark:text-claude-darkText text-claude-text pl-8 pr-7 py-1.5 text-xs"
+                    className="block w-full rounded-xl border border-border bg-surface-inset pl-8 pr-7 py-1.5 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                   />
                   {providerFilter && (
                     <button
@@ -598,7 +617,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   {!minimaxIsOAuthMode && (
                     <div className="min-h-[68px]">
                       <div className="flex items-center justify-between mb-1">
-                        <label htmlFor="minimax-apiKey" className="block text-xs font-medium dark:text-claude-darkText text-claude-text">
+                        <label htmlFor="minimax-apiKey" className="block text-xs font-medium text-foreground">
                           {i18nService.t('apiKey')}<span className="text-red-500 dark:text-red-400 ml-0.5">*</span>
                         </label>
                         {ProviderRegistry.get('minimax')?.apiKeyUrl && (
@@ -1148,7 +1167,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
               {/* Custom provider display name */}
               {isCustomProvider(activeProvider) && (
                 <div>
-                  <label htmlFor={`${activeProvider}-displayName`} className="block text-xs font-medium dark:text-claude-darkText text-claude-text mb-1">
+                  <label htmlFor={`${activeProvider}-displayName`} className="mb-1 block text-xs font-medium text-foreground">
                     {i18nService.t('customDisplayName')}
                   </label>
                   <input
@@ -1156,7 +1175,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                     id={`${activeProvider}-displayName`}
                     value={(providers[activeProvider] as ProviderConfig)?.displayName ?? ''}
                     onChange={(e) => handleProviderConfigChange(activeProvider, 'displayName', e.target.value)}
-                    className="block w-full rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset dark:border-claude-darkBorder border-claude-border border focus:border-claude-accent focus:ring-1 focus:ring-claude-accent/30 dark:text-claude-darkText text-claude-text px-3 py-2 text-xs"
+                    className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                     placeholder={i18nService.t('customDisplayNamePlaceholder')}
                   />
                 </div>
@@ -1169,7 +1188,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   {activeProvider !== 'qwen' && (
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label htmlFor={`${activeProvider}-apiKey`} className="block text-xs font-medium dark:text-claude-darkText text-claude-text">
+                        <label htmlFor={`${activeProvider}-apiKey`} className="block text-xs font-medium text-foreground">
                           {i18nService.t('apiKey')}<span className="text-red-500 dark:text-red-400 ml-0.5">*</span>
                         </label>
                         {ProviderRegistry.get(activeProvider)?.apiKeyUrl && (
@@ -1188,7 +1207,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                           id={`${activeProvider}-apiKey`}
                           value={providers[activeProvider].apiKey}
                           onChange={(e) => handleProviderConfigChange(activeProvider, 'apiKey', e.target.value)}
-                          className="block w-full rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset dark:border-claude-darkBorder border-claude-border border focus:border-claude-accent focus:ring-1 focus:ring-claude-accent/30 dark:text-claude-darkText text-claude-text px-3 py-2 pr-16 text-xs"
+                          className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 pr-16 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                           placeholder={i18nService.t('apiKeyPlaceholder')}
                         />
                         <div className="absolute right-2 inset-y-0 flex items-center gap-1">
@@ -1220,7 +1239,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   {activeProvider === 'qwen' && (
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label htmlFor="qwen-apiKey" className="block text-xs font-medium dark:text-claude-darkText text-claude-text">
+                        <label htmlFor="qwen-apiKey" className="block text-xs font-medium text-foreground">
                           API Key<span className="text-red-500 dark:text-red-400 ml-0.5">*</span>
                         </label>
                         {ProviderRegistry.get('qwen')?.apiKeyUrl && (
@@ -1239,7 +1258,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                           id="qwen-apiKey"
                           value={providers.qwen.apiKey}
                           onChange={(e) => handleProviderConfigChange('qwen', 'apiKey', e.target.value)}
-                          className="block w-full rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset dark:border-claude-darkBorder border-claude-border border focus:border-claude-accent focus:ring-1 focus:ring-claude-accent/30 dark:text-claude-darkText text-claude-text px-3 py-2 pr-16 text-xs"
+                          className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 pr-16 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                           placeholder={i18nService.t('apiKeyPlaceholder')}
                         />
                         <div className="absolute right-2 inset-y-0 flex items-center gap-1">
@@ -1271,7 +1290,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
 
               {activeProvider === ProviderName.Copilot && (
                 <div>
-                  <label className="block text-xs font-medium dark:text-claude-darkText text-claude-text mb-2">
+                  <label className="mb-2 block text-xs font-medium text-foreground">
                     {i18nService.t('githubCopilotAuth')}
                   </label>
 
@@ -1293,7 +1312,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   )}
 
                   {copilotAuthStatus === 'requesting' && (
-                    <div className="flex items-center gap-2 text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary">
+                    <div className="flex items-center gap-2 text-xs text-secondary">
                       <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -1304,12 +1323,12 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
 
                   {(copilotAuthStatus === 'awaiting_user' || copilotAuthStatus === 'polling') && (
                     <div className="space-y-3">
-                      <div className="p-3 rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset border border-claude-border dark:border-claude-darkBorder">
-                        <p className="text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary mb-2">
+                      <div className="rounded-xl border border-border bg-surface-inset p-3">
+                        <p className="mb-2 text-xs text-secondary">
                           {i18nService.t('githubCopilotEnterCode')}
                         </p>
                         <div className="flex items-center gap-2">
-                          <code className="text-lg font-mono font-bold tracking-widest dark:text-claude-darkText text-claude-text">
+                          <code className="text-lg font-mono font-bold tracking-widest text-foreground">
                             {copilotUserCode}
                           </code>
                           <button
@@ -1331,7 +1350,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                         </button>
                       </div>
                       <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-2 text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary">
+                        <div className="flex items-center gap-2 text-xs text-secondary">
                           <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24" fill="none">
                             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -1341,7 +1360,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                         <button
                           type="button"
                           onClick={handleCopilotCancelAuth}
-                          className="text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary hover:text-red-500 transition-colors"
+                          className="text-xs text-secondary transition-colors hover:text-red-500"
                         >
                           {i18nService.t('cancel')}
                         </button>
@@ -1350,10 +1369,10 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   )}
 
                   {copilotSignedIn && !copilotAuthInProgress && (
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset border border-claude-border dark:border-claude-darkBorder">
+                    <div className="flex items-center justify-between rounded-xl border border-border bg-surface-inset p-3">
                       <div className="flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full bg-green-500" />
-                        <span className="text-xs dark:text-claude-darkText text-claude-text">
+                        <span className="text-xs text-foreground">
                           {copilotGithubUser
                             ? `${i18nService.t('githubCopilotConnected')} @${copilotGithubUser}`
                             : i18nService.t('githubCopilotConnected')}
@@ -1362,7 +1381,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                       <button
                         type="button"
                         onClick={handleCopilotSignOut}
-                        className="text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary hover:text-red-500 transition-colors"
+                        className="text-xs text-secondary transition-colors hover:text-red-500"
                       >
                         {i18nService.t('githubCopilotSignOut')}
                       </button>
@@ -1395,7 +1414,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                     }
                     onChange={(e) => handleProviderConfigChange(activeProvider, 'baseUrl', e.target.value)}
                     disabled={isBaseUrlLocked}
-                    className={`block w-full rounded-xl bg-claude-surfaceInset dark:bg-claude-darkSurfaceInset dark:border-claude-darkBorder border-claude-border border focus:border-claude-accent focus:ring-1 focus:ring-claude-accent/30 dark:text-claude-darkText text-claude-text px-3 py-2 pr-8 text-xs ${isBaseUrlLocked ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    className={`block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 pr-8 text-xs text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 ${isBaseUrlLocked ? 'cursor-not-allowed opacity-50' : ''}`}
                     placeholder={
                       activeProvider === 'qwen'
                         ? 'https://dashscope.aliyuncs.com/apps/anthropic'
@@ -1694,7 +1713,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   title={providerRequiresApiKey(activeProvider) && !providers[activeProvider].apiKey
                     ? i18nService.t('testConnectionRequiresApiKey')
                     : undefined}
-                  className="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-xl border dark:border-claude-darkBorder border-claude-border dark:text-claude-darkText text-claude-text dark:hover:bg-claude-darkSurfaceHover hover:bg-claude-surfaceHover disabled:opacity-50 disabled:cursor-not-allowed transition-colors active:scale-[0.98]"
+                  className="inline-flex items-center rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <SignalIcon className="h-3.5 w-3.5 mr-1.5" />
                   {isTesting ? i18nService.t('testing') : i18nService.t('testConnection')}
@@ -1849,6 +1868,8 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                                     model.maxTokens,
                                   )}
                                   className="p-0.5 text-secondary hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                                  aria-label={`${i18nService.t('editModel')} ${model.name || model.id}`}
+                                  title={`${i18nService.t('editModel')} ${model.name || model.id}`}
                                 >
                                   <EditIcon className="h-3.5 w-3.5" />
                                 </button>
@@ -1856,6 +1877,8 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                                   type="button"
                                   onClick={() => handleDeleteModel(model.id)}
                                   className="p-0.5 text-secondary hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                  aria-label={`${i18nService.t('delete')} ${model.name || model.id}`}
+                                  title={`${i18nService.t('delete')} ${model.name || model.id}`}
                                 >
                                   <TrashIcon className="h-3.5 w-3.5" />
                                 </button>
@@ -1908,24 +1931,21 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
             </div>
           </div>
         {isTestResultModalOpen && testResult && (
-          <div
-            className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 px-4 rounded-2xl"
-            onClick={() => setIsTestResultModalOpen(false)}
+          <Modal
+            onClose={() => setIsTestResultModalOpen(false)}
+            onEscape={() => setIsTestResultModalOpen(false)}
+            ariaLabelledby="model-connection-test-result-title"
+            overlayClassName={`${MODAL_OVERLAY_NESTED_CLASS} backdrop-blur-[2px]`}
+            className={`modal-content w-full max-w-md p-4 ${MODAL_SURFACE_CLASS}`}
           >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={i18nService.t('connectionTestResult')}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-2xl bg-background border-border border shadow-modal p-4"
-            >
               <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-semibold text-foreground">
+                <h4 id="model-connection-test-result-title" className="text-sm font-semibold text-foreground">
                   {i18nService.t('connectionTestResult')}
                 </h4>
                 <button
                   type="button"
                   onClick={() => setIsTestResultModalOpen(false)}
+                  aria-label={i18nService.t('close')}
                   className="p-1 text-secondary hover:text-foreground rounded-md hover:bg-surface-raised"
                 >
                   <XMarkIcon className="h-4 w-4" />
@@ -1958,8 +1978,7 @@ const ModelSettingsSection: React.FC<ModelSettingsSectionProps> = ({
                   {i18nService.t('close')}
                 </button>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
     </>

@@ -1,4 +1,11 @@
-import type { DeliveryMode, RunDeliveryStatus, SessionTarget, TaskStatus, WakeMode } from './constants';
+import type {
+  DeliveryMode,
+  RunDeliveryStatus,
+  SessionReuseMode,
+  SessionTarget,
+  TaskStatus,
+  WakeMode,
+} from './constants';
 
 export interface ScheduleAt {
   kind: 'at';
@@ -65,6 +72,7 @@ export interface ScheduledTask {
   enabled: boolean;
   schedule: Schedule;
   sessionTarget: SessionTarget;
+  sessionMode?: SessionReuseMode;
   wakeMode: WakeMode;
   payload: ScheduledTaskPayload;
   delivery: ScheduledTaskDelivery;
@@ -108,6 +116,7 @@ export interface ScheduledTaskInput {
   enabled: boolean;
   schedule: Schedule;
   sessionTarget: SessionTarget;
+  sessionMode?: SessionReuseMode;
   wakeMode: WakeMode;
   payload: ScheduledTaskPayload;
   delivery?: ScheduledTaskDelivery;

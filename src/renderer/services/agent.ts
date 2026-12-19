@@ -54,8 +54,16 @@ interface SwitchAgentOptions {
 class AgentService {
   private watchingExternalChanges = false;
 
-  async upgradePreset(agentId: string, revision: number) {
-    const status = await window.electron.agents.upgradePreset(agentId, revision);
+  async upgradePreset(
+    agentId: string,
+    revision: number,
+    overwriteLocalModification = false,
+  ) {
+    const status = await window.electron.agents.upgradePreset(
+      agentId,
+      revision,
+      overwriteLocalModification,
+    );
     if (status === ExpertUpgradeStatus.Updated) await this.loadAgents();
     return status;
   }

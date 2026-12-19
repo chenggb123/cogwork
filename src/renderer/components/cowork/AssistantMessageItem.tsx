@@ -3,6 +3,7 @@ import './assistantMessageMeta.css';
 import { ClockIcon, EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSelector } from 'react-redux';
 
 import { stripAssistantImageDiagnostic } from '../../../shared/cowork/assistantImageDiagnostic';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../../../shared/cowork/goal';
 import { ModelPresetId, parseModelPresetId } from '../../../shared/modelPresets/constants';
 import { i18nService } from '../../services/i18n';
+import type { RootState } from '../../store';
 import type { CoworkMessage, CoworkMessageMetadata } from '../../types/cowork';
 import { formatMessageDateTime, formatMessageShortDateTime } from '../../utils/tokenFormat';
 import BalancedModelIcon from '../icons/BalancedModelIcon';
@@ -69,7 +71,8 @@ export const MessageMetaDetails: React.FC<{
   timestamp: number;
   turnMetadata?: CoworkMessageMetadata | null;
 }> = ({ timestamp, turnMetadata }) => {
-  const modelLabel = getMessageModelLabelParts(turnMetadata);
+  const availableModels = useSelector((state: RootState) => state.model.availableModels);
+  const modelLabel = getMessageModelLabelParts(turnMetadata, availableModels);
   const isBalancedPreset = parseModelPresetId(turnMetadata?.modelPresetId) === ModelPresetId.Balanced;
   return (
     <>
@@ -78,7 +81,7 @@ export const MessageMetaDetails: React.FC<{
         <span className="cowork-message-meta-short-date">{formatMessageShortDateTime(timestamp)}</span>
       </span>
       {modelLabel && (
-        <span className="inline-flex min-w-0 items-center gap-1 overflow-hidden" title={getMessageModelLabel(turnMetadata) ?? undefined}>
+        <span className="inline-flex min-w-0 items-center gap-1 overflow-hidden" title={getMessageModelLabel(turnMetadata, availableModels) ?? undefined}>
           {isBalancedPreset && <BalancedModelIcon className="h-3.5 w-3.5 shrink-0" />}
           {modelLabel.detail ? (
             <span className="flex min-w-0">
@@ -110,8 +113,9 @@ const CompactMetaOverflowButton: React.FC<{
   const [position, setPosition] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const availableModels = useSelector((state: RootState) => state.model.availableModels);
 
-  const fullModelLabel = getMessageModelLabel(turnMetadata);
+  const fullModelLabel = getMessageModelLabel(turnMetadata, availableModels);
   const isBalancedPreset = parseModelPresetId(turnMetadata?.modelPresetId) === ModelPresetId.Balanced;
 
   const updatePosition = useCallback(() => {

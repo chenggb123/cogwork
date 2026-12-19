@@ -30,6 +30,7 @@ import {
 } from '../../../shared/cowork/steer';
 import { stripNullChars } from '../../../shared/cowork/text';
 import { readMediaConfirmationState } from '../../../shared/media/confirmation';
+import { MediaToolName } from '../../../shared/media/toolNames';
 import {
   CoworkCollaborationMode,
   type CoworkCollaborationMode as CoworkCollaborationModeType,
@@ -204,6 +205,7 @@ const initialState: CoworkState = {
   permissionStates: {},
   config: {
     workingDirectory: '',
+    pinnedDirectories: [],
     systemPrompt: '',
     executionMode: 'local',
     agentEngine: 'dsh',
@@ -285,7 +287,7 @@ const buildRailIndexItemFromMessage = (
     timestamp: message.timestamp,
     preview: getCoworkRailPreview(
       message.content,
-      message.type === 'user' ? `Turn ${fallbackLabelIndex + 1}` : 'LobsterAI',
+      message.type === 'user' ? `Turn ${fallbackLabelIndex + 1}` : 'Cogwork',
       COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH,
     ),
     contentLen: message.content.length,
@@ -377,10 +379,7 @@ const removeLoadedDetachedTailMessages = (
   }
 };
 
-const MediaGenerationToolName = {
-  Image: 'lobsterai_image_generate',
-  Video: 'lobsterai_video_generate',
-} as const;
+const MediaGenerationToolName = MediaToolName;
 
 const MediaGenerationActionName = {
   Status: 'status',
@@ -525,6 +524,8 @@ const toSessionSummary = (session: CoworkSession): CoworkSessionSummary => ({
   pinOrder: session.pinOrder ?? null,
   cwd: session.cwd,
   agentId: session.agentId,
+  imPlatform: session.imPlatform ?? null,
+  source: session.source ?? null,
   parentSessionId: session.parentSessionId ?? null,
   parentSessionTitle: session.parentSessionTitle ?? null,
   forkedAt: session.forkedAt ?? null,
@@ -1392,6 +1393,20 @@ const coworkSlice = createSlice({
       }
     },
 
+    setSessionUnread(state, action: PayloadAction<{ sessionId: string; unread: boolean }>) {
+      const { sessionId, unread } = action.payload;
+      if (!unread) {
+        markSessionRead(state, sessionId);
+        return;
+      }
+      if (!state.unreadSessionIds.includes(sessionId)) {
+        state.unreadSessionIds.push(sessionId);
+      }
+      if (!state.completedUnreadSessionIds.includes(sessionId)) {
+        state.completedUnreadSessionIds.push(sessionId);
+      }
+    },
+
     updateSessionTitle(state, action: PayloadAction<{ sessionId: string; title: string }>) {
       const { sessionId, title } = action.payload;
       const sessionIndex = state.sessions.findIndex(s => s.id === sessionId);
@@ -1791,6 +1806,7 @@ export const {
   setRemoteManaged,
   setOpenClawRepairing,
   updateSessionPinned,
+  setSessionUnread,
   updateSessionTitle,
   updateCurrentSessionModelOverride,
   updateCurrentSessionRecoveryTokens,

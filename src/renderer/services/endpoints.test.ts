@@ -2,138 +2,50 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { configService } from './config';
 import {
-  getClientBannerTargetUrl,
-  getEnterpriseBillingUrl,
-  getEnterpriseMemberProfileUrl,
-  getEnterpriseOverviewUrl,
-  getEnterpriseRechargeUrl,
-  getEnterpriseUsageUrl,
-  getPortalCreditsDetailUrl,
-  getPortalCreditsResetActivityUrl,
-  getPortalInvitationUrl,
-  getPortalPricingUrl,
-  getPortalProfileUrl,
-  getPortalRechargeUrl,
-  getPortalSubscriptionTrialUrl,
+  configureRendererEndpoints,
+  getMobileAppEntry,
   MobileAppEntryKind,
-  PortalPricingKeyfrom,
   resolveMobileAppEntry,
 } from './endpoints';
 
-const mockTestMode = (testMode: boolean) => {
-  vi.spyOn(configService, 'getConfig').mockReturnValue({
-    app: { testMode },
-  } as ReturnType<typeof configService.getConfig>);
-};
-
 afterEach(() => {
   vi.restoreAllMocks();
+  configureRendererEndpoints(null);
 });
 
-test('portal account urls use production base when test mode is disabled', () => {
-  mockTestMode(false);
-
-  expect(getPortalProfileUrl()).toBe('https://lobsterai.youdao.com/portal#/profile');
-  expect(getPortalCreditsDetailUrl()).toBe('https://lobsterai.youdao.com/portal#/profile/detail');
-  expect(getPortalRechargeUrl()).toBe('https://lobsterai.youdao.com/portal#/');
-  expect(getPortalInvitationUrl()).toBe('https://lobsterai.youdao.com/portal#/invitation');
-  expect(getPortalCreditsResetActivityUrl()).toBe('https://lobsterai.youdao.com/portal#/profile?activity=credits_reset');
-  expect(getPortalCreditsResetActivityUrl('credits_final_reward_2026_07')).toBe(
-    'https://lobsterai.youdao.com/portal#/profile?activity=credits_reset&campaignCode=credits_final_reward_2026_07',
-  );
+test('test mode still reads the app preference', () => {
+  vi.spyOn(configService, 'getConfig').mockReturnValue({
+    app: { testMode: true },
+  } as ReturnType<typeof configService.getConfig>);
+  expect(configService.getConfig().app?.testMode).toBe(true);
 });
 
-test('portal account urls use test base when test mode is enabled', () => {
-  mockTestMode(true);
-
-  expect(getPortalProfileUrl()).toBe('https://lobsterai.inner.youdao.com/portal#/profile');
-  expect(getPortalCreditsDetailUrl()).toBe('https://lobsterai.inner.youdao.com/portal#/profile/detail');
-  expect(getPortalRechargeUrl()).toBe('https://lobsterai.inner.youdao.com/portal#/');
-  expect(getPortalInvitationUrl()).toBe('https://lobsterai.inner.youdao.com/portal#/invitation');
-  expect(getPortalCreditsResetActivityUrl()).toBe('https://lobsterai.inner.youdao.com/portal#/profile?activity=credits_reset');
-});
-
-test('portal pricing url can include html share keyfrom', () => {
-  mockTestMode(false);
-
-  expect(getPortalPricingUrl(PortalPricingKeyfrom.HtmlShare)).toBe(
-    'https://lobsterai.youdao.com/portal#/pricing?keyfrom=html_share',
-  );
-});
-
-test('portal pricing url can carry a publishing attribution trace', () => {
-  mockTestMode(false);
-
-  expect(getPortalPricingUrl(
-    PortalPricingKeyfrom.SiteDeployment,
-    { traceId: 'attempt-123' },
-  )).toBe(
-    'https://lobsterai.youdao.com/portal#/pricing?keyfrom=site_deployment&trace_id=attempt-123',
-  );
-});
-
-test('enterprise console urls use the selected enterprise context', () => {
-  mockTestMode(false);
-
-  expect(getEnterpriseMemberProfileUrl(1001)).toBe(
-    'https://lobsterai.youdao.com/portal#/enterprise/profile/1001',
-  );
-  expect(getEnterpriseOverviewUrl(1001)).toBe(
-    'https://lobsterai.youdao.com/portal#/enterprise/console/1001/overview',
-  );
-  expect(getEnterpriseUsageUrl(1001)).toBe(
-    'https://lobsterai.youdao.com/portal#/enterprise/console/1001/usage',
-  );
-  expect(getEnterpriseBillingUrl(1001)).toBe(
-    'https://lobsterai.youdao.com/portal#/enterprise/console/1001/billing',
-  );
-  expect(getEnterpriseRechargeUrl(1001)).toBe(
-    'https://lobsterai.youdao.com/portal#/enterprise/console/1001/recharge',
-  );
-});
-
-
-test('trial popup targets the penny slide and opens checkout in both environments', () => {
-  for (const testMode of [false, true]) {
-    mockTestMode(testMode);
-    const url = new URL(getPortalSubscriptionTrialUrl('trial/2026', { checkout: true }));
-    expect(url.hostname).toBe(testMode ? 'lobsterai.inner.youdao.com' : 'lobsterai.youdao.com');
-    const route = new URL(url.hash.slice(1), url.origin);
-    expect(route.searchParams.get('banner')).toBe('penny');
-    expect(route.searchParams.get('trialCampaign')).toBe('trial/2026');
-    expect(route.searchParams.get('trialCheckout')).toBe('1');
-    expect(getPortalSubscriptionTrialUrl('trial/2026')).not.toContain('trialCheckout');
-    expect(route.searchParams.get('tab')).toBe('subscription');
-  }
-});
-
-test('penny sidebar links retain attribution and select the subscription banner', () => {
-  expect(getClientBannerTargetUrl(
-    'https://lobsterai.youdao.com/portal#/pricing?tab=boost&keyfrom=sidebar',
-    '限时 ¥0.01 解锁 1000 积分',
-  )).toBe('https://lobsterai.youdao.com/portal#/pricing?tab=subscription&keyfrom=sidebar&banner=penny');
-  expect(getClientBannerTargetUrl(
-    'https://lobsterai.inner.youdao.com/portal?trialCampaign=fall&from=client',
-    '体验活动',
-  )).toBe('https://lobsterai.inner.youdao.com/portal?trialCampaign=fall&from=client&banner=penny&tab=subscription');
-});
-
-test('unrelated banners keep their configured destinations', () => {
-  for (const url of [
-    'https://lobsterai.youdao.com/portal#/invitation',
-    'https://example.com/?trialCampaign=fall',
-    'https://lobsterai.youdao.com/portal#/?tab=boost',
-  ]) expect(getClientBannerTargetUrl(url, '充值加赠')).toBe(url);
-});
-
-test('mobile QR entry uses the app landing page only when a valid https url is configured', () => {
-  const officialSite = { kind: MobileAppEntryKind.OfficialSite, url: 'https://lobsterai.youdao.com/' };
-  expect(resolveMobileAppEntry('')).toEqual(officialSite);
-  expect(resolveMobileAppEntry('   ')).toEqual(officialSite);
-  expect(resolveMobileAppEntry('not a url')).toEqual(officialSite);
-  expect(resolveMobileAppEntry('http://lobsterai.youdao.com/app')).toEqual(officialSite);
-  expect(resolveMobileAppEntry(' https://lobsterai.youdao.com/app ')).toEqual({
+test('mobile QR entry accepts an explicit self-hosted HTTP(S) URL only', () => {
+  expect(resolveMobileAppEntry('')).toBeNull();
+  expect(resolveMobileAppEntry('not a url')).toBeNull();
+  expect(resolveMobileAppEntry('file:///tmp/app')).toBeNull();
+  expect(resolveMobileAppEntry('https://user:pass@example.com/app')).toBeNull();
+  expect(resolveMobileAppEntry(' http://10.0.0.8:7801/download ')).toEqual({
     kind: MobileAppEntryKind.AppDownload,
-    url: 'https://lobsterai.youdao.com/app',
+    url: 'http://10.0.0.8:7801/download',
   });
+});
+
+test('renderer endpoints derive the mobile entry from enterprise config with no public fallback', () => {
+  configureRendererEndpoints(null);
+  expect(getMobileAppEntry()).toBeNull();
+
+  configureRendererEndpoints({
+    server: { baseUrl: 'https://cogwork.corp.example.com/' },
+  });
+  expect(getMobileAppEntry()).toEqual({
+    kind: MobileAppEntryKind.AppDownload,
+    url: 'https://cogwork.corp.example.com/download',
+  });
+
+  configureRendererEndpoints({
+    server: { baseUrl: 'https://cogwork.corp.example.com' },
+    mobileAppUrl: 'https://apps.corp.example.com/cogwork',
+  });
+  expect(getMobileAppEntry()?.url).toBe('https://apps.corp.example.com/cogwork');
 });

@@ -3,6 +3,7 @@ import {
   BuildingOffice2Icon,
   ChartBarIcon,
   ChevronRightIcon,
+  KeyIcon,
   QuestionMarkCircleIcon,
 } from '@heroicons/react/24/outline';
 import {
@@ -24,15 +25,14 @@ import type {
   EnterpriseAccountIdentity,
 } from '../../../../shared/enterpriseAccount/types';
 import { FeedbackUiEvent } from '../../../../shared/feedback/constants';
+import AccountAvatar from '../../../components/AccountAvatar';
 import { AccountConnectionNotice } from '../../../components/AccountConnectionNotice';
 import { getAccountConnectionState } from '../../../components/accountConnectionState';
 import { getAccountMenuDisplayName } from '../../../components/accountMenuState';
+import EnterprisePasswordChangeModal from '../../../components/enterpriseAccount/EnterprisePasswordChangeModal';
 import LogoutConfirmDialog from '../../../components/LogoutConfirmDialog';
 import { authService } from '../../../services/auth';
-import {
-  getEnterpriseMemberProfileUrl,
-  getEnterpriseOverviewUrl,
-} from '../../../services/endpoints';
+import { getEnterpriseConsoleRouteUrl } from '../../../services/enterpriseConsole';
 import { i18nService } from '../../../services/i18n';
 import type { RootState } from '../../../store';
 import { resolveEnterpriseAdminIdentities } from '../administrativeIdentities';
@@ -79,11 +79,16 @@ export const EnterpriseAccountMenu = ({
   const accountName = getAccountMenuDisplayName({
     fallback: context.enterpriseName,
     userNickname: user?.nickname,
+    userDisplayName: user?.displayName,
+    userName: user?.name,
     userPhone: user?.phone,
   });
+  const departmentName = user?.departmentName?.trim()
+    || i18nService.t('directoryUnassignedDepartment');
   const [identities, setIdentities] = useState<EnterpriseAccountIdentity[]>([]);
   const [showEnterpriseFlyout, setShowEnterpriseFlyout] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [passwordChangeOpen, setPasswordChangeOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [enterpriseFlyoutPosition, setEnterpriseFlyoutPosition] = useState<{
     left: number;
@@ -280,10 +285,17 @@ export const EnterpriseAccountMenu = ({
   };
 
   const openEnterpriseIdentity = async (identity: EnterpriseAccountIdentity) => {
+    const localConsoleUrl = await getEnterpriseConsoleRouteUrl('overview');
+    if (!localConsoleUrl) return;
     await openPortalUrl(
-      getEnterpriseOverviewUrl(identity.enterpriseId),
+      localConsoleUrl,
       `opening enterprise ${identity.enterpriseId} from administrator identity list`,
     );
+  };
+
+  const openMemberUsage = async () => {
+    onClose();
+    window.dispatchEvent(new CustomEvent('app:open-enterprise-quota-settings'));
   };
 
   const handleEnterpriseManagementBlur = (event: FocusEvent<HTMLDivElement>) => {
@@ -360,8 +372,20 @@ export const EnterpriseAccountMenu = ({
     <>
       <div className="absolute bottom-full left-[-0.5rem] z-50 mb-1 max-h-[calc(100vh-3rem)] w-[15.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-border bg-surface shadow-popover popover-enter">
         <div className="border-b border-border px-4 py-3">
-          <div className="truncate text-sm font-medium text-foreground">
-            {accountName}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AccountAvatar
+              name={accountName}
+              src={user?.avatarUrl}
+              className="h-8 w-8 text-xs"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium text-foreground">
+                {accountName}
+              </div>
+              {user && (
+                <div className="mt-0.5 truncate text-xs text-secondary">{departmentName}</div>
+              )}
+            </div>
           </div>
           {connectionState && (
             <AccountConnectionNotice state={connectionState} className="mt-2 w-full text-xs" />
@@ -432,12 +456,14 @@ export const EnterpriseAccountMenu = ({
             </div>
           ) : null}
           <MenuAction
+            icon={<KeyIcon className={actionIconClassName} />}
+            label={i18nService.t('enterpriseAccountChangePassword')}
+            onClick={() => setPasswordChangeOpen(true)}
+          />
+          <MenuAction
             icon={<ChartBarIcon className={actionIconClassName} />}
             label={i18nService.t('authUsageOverview')}
-            onClick={() => openPortalUrl(
-              getEnterpriseMemberProfileUrl(context.enterpriseId),
-              'opening usage overview from enterprise account menu',
-            )}
+            onClick={openMemberUsage}
           />
         </div>
 
@@ -461,6 +487,13 @@ export const EnterpriseAccountMenu = ({
         </div>
       </div>
       {enterpriseFlyout}
+      <EnterprisePasswordChangeModal
+        open={passwordChangeOpen}
+        onClose={() => {
+          setPasswordChangeOpen(false);
+          onClose();
+        }}
+      />
       {logoutConfirmOpen && (
         <LogoutConfirmDialog
           isLoggingOut={loggingOut}

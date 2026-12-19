@@ -102,6 +102,7 @@ export interface ImCommandRouterDeps {
     context: ImCommandExecutionContext,
   ) => Promise<void>;
   getPermissionPreset?: (sessionId?: string) => DshPermissionPreset;
+  isPermissionPresetAllowed?: (preset: DshPermissionPreset) => boolean;
   setPermissionPreset?: (
     preset: DshPermissionPreset,
     sessionId: string,
@@ -803,13 +804,18 @@ export class ImCommandRouter {
       const current = this.deps.getPermissionPreset
         ? this.deps.getPermissionPreset(session?.id)
         : (session?.permissionPreset ?? DshPermissionPreset.WorkspaceWrite);
+      const fullAccessAllowed = this.deps.isPermissionPresetAllowed?.(
+        DshPermissionPreset.FullAccess,
+      ) !== false;
       const replyText = [
         t('imCommandPermissionCurrent', { current: formatPermissionPresetLabel(current) }),
         '',
         t('imCommandPermissionListHeader'),
         `- ${t('imCommandPermissionOptionReadOnly')}`,
         `- ${t('imCommandPermissionOptionWorkspaceWrite')}`,
-        `- ${t('imCommandPermissionOptionFullAccess')}`,
+        fullAccessAllowed
+          ? `- ${t('imCommandPermissionOptionFullAccess')}`
+          : `- ${t('imCommandPermissionOptionFullAccess')} (${t('imCommandPermissionDisabledByPolicy')})`,
         '',
         t('imCommandPermissionHint'),
       ].join('\n');
@@ -820,6 +826,13 @@ export class ImCommandRouter {
     if (!preset) {
       return {
         replyText: t('imCommandPermissionInvalid', { value: parsed.args }),
+        sessionId: session?.id ?? null,
+      };
+    }
+
+    if (this.deps.isPermissionPresetAllowed && !this.deps.isPermissionPresetAllowed(preset)) {
+      return {
+        replyText: t('imCommandPermissionForbidden'),
         sessionId: session?.id ?? null,
       };
     }

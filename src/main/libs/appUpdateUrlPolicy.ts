@@ -18,7 +18,7 @@ export type WindowsInstallerUrlPolicyResult =
   | { trusted: true; url: URL }
   | { trusted: false; reason: WindowsInstallerUrlPolicyFailure };
 
-export const WINDOWS_INSTALLER_URL_POLICY_VERSION = 2 as const;
+export const WINDOWS_INSTALLER_URL_POLICY_VERSION = 3 as const;
 
 export interface WindowsInstallerUrlPolicyReceipt {
   policyVersion: typeof WINDOWS_INSTALLER_URL_POLICY_VERSION;
@@ -30,6 +30,12 @@ export interface WindowsInstallerUrlPolicyReceipt {
   inputOrigin: string;
   finalOrigin: string;
 }
+
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+const isLoopbackHttpUrl = (url: URL): boolean => (
+  url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname)
+);
 
 /**
  * Enforce the transport-level policy that is stable across CDN changes.
@@ -46,7 +52,8 @@ export function validateWindowsInstallerUrl(
     return { trusted: false, reason: WindowsInstallerUrlPolicyFailure.InvalidUrl };
   }
 
-  if (url.protocol !== 'https:') {
+  const loopbackHttp = isLoopbackHttpUrl(url);
+  if (url.protocol !== 'https:' && !loopbackHttp) {
     return { trusted: false, reason: WindowsInstallerUrlPolicyFailure.InsecureProtocol };
   }
   if (url.username || url.password) {
@@ -56,8 +63,9 @@ export function validateWindowsInstallerUrl(
     return { trusted: false, reason: WindowsInstallerUrlPolicyFailure.FragmentPresent };
   }
 
-  // WHATWG URL normalizes an explicit :443 to the default empty port.
-  if (url.port) {
+  // Public deployments must stay on the HTTPS default port. A self-hosted
+  // loopback deployment can use HTTP on its local service port.
+  if (!loopbackHttp && url.port) {
     return { trusted: false, reason: WindowsInstallerUrlPolicyFailure.UnapprovedPort };
   }
   if (path.posix.extname(url.pathname).toLowerCase() !== '.exe') {
@@ -67,15 +75,22 @@ export function validateWindowsInstallerUrl(
   return { trusted: true, url };
 }
 
-/** Validate a canonical origin previously emitted by URL.origin. */
+/**
+ * Validate a canonical origin previously emitted by URL.origin.
+ *
+ * The exported name is retained for compatibility. In addition to public
+ * HTTPS origins, a self-hosted deployment may serve installers from loopback
+ * HTTP so local enterprise setups can use the same update flow.
+ */
 export function isSecureWindowsInstallerOrigin(rawOrigin: string): boolean {
   try {
     const url = new URL(rawOrigin);
+    const loopbackHttp = isLoopbackHttpUrl(url);
     return (
-      url.protocol === 'https:'
+      (url.protocol === 'https:' || loopbackHttp)
       && !url.username
       && !url.password
-      && !url.port
+      && (loopbackHttp || !url.port)
       && !url.search
       && !url.hash
       && url.pathname === '/'

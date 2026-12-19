@@ -6,6 +6,7 @@ import {
 } from '../../services/browserLoginSession';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { i18nService } from '../../services/i18n';
+import { emitErrorToast } from '../../utils/toast';
 
 const COPIED_FEEDBACK_MS = 2_000;
 
@@ -43,7 +44,7 @@ export const useCopyLoginLink = (source: string): {
       return;
     }
     writeLoginLinkLog('warn', `login link copy failed source=${source}`);
-    window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('copyFailed') }));
+    emitErrorToast(i18nService.t('copyFailed'));
   }, [source]);
 
   return { copied, copy };

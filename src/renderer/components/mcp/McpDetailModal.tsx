@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { i18nService } from '../../services/i18n';
 import { MANAGEMENT_BODY_TEXT, MANAGEMENT_META_TEXT, MANAGEMENT_TITLE_TEXT } from '../common/managementTypography';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { McpIconTile } from './McpCard';
 
 export interface McpDetailStat {
@@ -57,8 +58,9 @@ const McpDetailModal: React.FC<McpDetailModalProps> = ({
   <Modal
     onClose={onClose}
     onEscape={onClose}
-    overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-    className="mx-4 flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl border border-border bg-surface shadow-2xl"
+    ariaLabel={title}
+    overlayClassName={MODAL_OVERLAY_CLASS}
+    className={`modal-content flex max-h-[85vh] w-full max-w-md flex-col ${MODAL_SURFACE_CLASS}`}
   >
     <div className="relative flex-shrink-0 px-6 pb-4 pt-6">
       <button

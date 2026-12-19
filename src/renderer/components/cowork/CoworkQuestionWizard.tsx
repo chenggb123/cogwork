@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { i18nService } from '../../services/i18n';
 import type { CoworkPermissionRequest, CoworkPermissionResult } from '../../types/cowork';
+import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface CoworkQuestionWizardProps {
   permission: CoworkPermissionRequest;
@@ -332,11 +334,17 @@ const CoworkQuestionWizard: React.FC<CoworkQuestionWizardProps> = ({
   );
 
   return (
-    <div className={`fixed inset-0 z-50 items-center justify-center modal-backdrop ${hidden ? 'hidden' : 'flex'}`}>
-      <div className="modal-content w-full max-w-xl mx-4 bg-surface rounded-2xl shadow-modal overflow-hidden">
+    <Modal
+      isOpen={!hidden}
+      onClose={() => undefined}
+      onEscape={handleDeny}
+      ariaLabelledby="cowork-question-wizard-title"
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content w-full max-w-xl overflow-hidden ${MODAL_SURFACE_CLASS}`}
+    >
         {/* Header */}
         <div className="flex items-center gap-1 px-6 pt-4">
-          <h2 className="flex-1 text-sm font-medium text-secondary">
+          <h2 id="cowork-question-wizard-title" className="flex-1 text-sm font-medium text-secondary">
             {i18nService.t('coworkQuestionWizardTitle')}
           </h2>
           {totalSteps > 1 && (
@@ -528,8 +536,7 @@ const CoworkQuestionWizard: React.FC<CoworkQuestionWizardProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

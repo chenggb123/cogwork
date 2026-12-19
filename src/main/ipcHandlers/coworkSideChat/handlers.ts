@@ -10,6 +10,9 @@ import {
   type CoworkSideChatSendRequest,
   type CoworkSideChatStopRequest,
 } from '../../../shared/cowork/sideChat';
+import type { EnterpriseSensitiveDataApproval } from '../../../shared/enterpriseAccount/sensitiveDataPolicy';
+import type { EnterpriseSensitiveDataSegmentsGuardResult } from '../../enterpriseAccount/sensitiveDataSubmissionGuard';
+import { EnterpriseSensitiveDataSubmissionCode } from '../../enterpriseAccount/sensitiveDataSubmissionGuard';
 import { t } from '../../i18n';
 import type { DshSideChatManager } from '../../libs/dsh/dshSideChatManager';
 
@@ -20,6 +23,11 @@ export interface CoworkSideChatHandlerDeps {
   ensureEngineReady: (parentSessionId: string) => Promise<{ ready: boolean; error?: string }>;
   onSessionsChanged?: (sessionIds: string[]) => void;
   getAllWindows?: () => Array<Pick<BrowserWindow, 'isDestroyed' | 'webContents'>>;
+  prepareSensitiveData?: (input: {
+    segments: string[];
+    scope: string;
+    approval?: EnterpriseSensitiveDataApproval;
+  }) => EnterpriseSensitiveDataSegmentsGuardResult;
 }
 
 function broadcast(
@@ -159,6 +167,54 @@ export function registerCoworkSideChatHandlers(deps: CoworkSideChatHandlerDeps):
           return { success: false, error: 'parentSessionId and sideChatId are required' };
         }
         const check = captureSideChat(sideChatId, parentSessionId);
+        const prompt = typeof options.prompt === 'string' ? options.prompt : '';
+        const selectedTextSnippets = Array.isArray(options.selectedTextSnippets)
+          ? options.selectedTextSnippets
+          : undefined;
+        const sensitiveSegments = [
+          prompt,
+          ...(selectedTextSnippets ?? []).map(snippet => snippet.text),
+        ];
+        const sensitiveDataGuard = deps.prepareSensitiveData?.({
+          segments: sensitiveSegments,
+          scope: `side-chat:${parentSessionId}:${sideChatId}:${options.submissionId ?? ''}`,
+          approval: options.enterpriseSensitiveDataApproval,
+        });
+        if (sensitiveDataGuard?.status === 'challenge') {
+          return {
+            success: false,
+            code: sensitiveDataGuard.code,
+            error: t('enterpriseSensitiveDataConfirmationRequired'),
+            enterpriseSensitiveData: sensitiveDataGuard.challenge,
+          };
+        }
+        if (sensitiveDataGuard?.status === 'blocked') {
+          return {
+            success: false,
+            code: sensitiveDataGuard.code,
+            error: t(
+              sensitiveDataGuard.code === EnterpriseSensitiveDataSubmissionCode.ApprovalInvalid
+                ? 'enterpriseSensitiveDataApprovalInvalid'
+                : 'enterpriseSensitiveDataBlocked',
+            ),
+            enterpriseSensitiveData: {
+              matches: sensitiveDataGuard.matches.map(({ ruleId, displayName, count }) => ({
+                ruleId,
+                displayName,
+                count,
+              })),
+              allowedActions: sensitiveDataGuard.allowedActions,
+            },
+          };
+        }
+        const guardedSegments = sensitiveDataGuard?.status === 'allow'
+          ? sensitiveDataGuard.segments
+          : sensitiveSegments;
+        const guardedPrompt = guardedSegments[0] ?? prompt;
+        const guardedSelectedTextSnippets = selectedTextSnippets?.map((snippet, index) => ({
+          ...snippet,
+          text: guardedSegments[index + 1] ?? snippet.text,
+        }));
         const readiness = await ensureEngineReady(parentSessionId);
         check();
         if (!readiness.ready) {
@@ -167,9 +223,11 @@ export function registerCoworkSideChatHandlers(deps: CoworkSideChatHandlerDeps):
         await getSideChatManager().sendMessage({
           parentSessionId,
           sideChatId,
-          prompt: typeof options.prompt === 'string' ? options.prompt : '',
-          displayPrompt: typeof options.displayPrompt === 'string' ? options.displayPrompt : undefined,
-          selectedTextSnippets: Array.isArray(options.selectedTextSnippets) ? options.selectedTextSnippets : undefined,
+          prompt: guardedPrompt,
+          displayPrompt: guardedPrompt !== prompt
+            ? guardedPrompt
+            : typeof options.displayPrompt === 'string' ? options.displayPrompt : undefined,
+          selectedTextSnippets: guardedSelectedTextSnippets,
           imageAttachments: Array.isArray(options.imageAttachments) ? options.imageAttachments : undefined,
           stagedAttachments: Array.isArray(options.stagedAttachments) ? options.stagedAttachments : undefined,
           modelOverride: typeof options.modelOverride === 'string' ? options.modelOverride : undefined,

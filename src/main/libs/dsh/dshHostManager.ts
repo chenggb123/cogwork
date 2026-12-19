@@ -274,6 +274,7 @@ interface DshBridgeTool {
 
 export interface DshBridgeApprovalEvaluateRequest {
   pwshArgumentsAttested?: boolean;
+  effectiveWorkdir?: string;
   remoteRequestId?: string;
   toolName: string;
   args: unknown;
@@ -319,6 +320,25 @@ export type DshBridgeApprovalDecision =
 export type DshBridgeApprovalEvaluator = (
   request: DshBridgeApprovalEvaluateRequest,
 ) => Promise<DshBridgeApprovalDecision> | DshBridgeApprovalDecision;
+
+export interface DshBridgeRuntimeResultEvaluateRequest {
+  toolName: string;
+  content: string;
+  callId?: string;
+  sessionId?: string;
+  agentId: string;
+  coworkSessionId?: string;
+  signal?: AbortSignal;
+}
+
+export interface DshBridgeRuntimeResultDecision {
+  kind: 'accept' | 'block';
+  reason?: string;
+}
+
+export type DshBridgeRuntimeResultEvaluator = (
+  request: DshBridgeRuntimeResultEvaluateRequest,
+) => Promise<DshBridgeRuntimeResultDecision> | DshBridgeRuntimeResultDecision;
 
 export type DshBridgeChannelEventHandler = (payload: Record<string, unknown>) => Promise<unknown> | unknown;
 
@@ -392,6 +412,8 @@ export interface DshHostManagerOptions {
   npmBinDir?: string | null;
   /** Optional callback resolving Electron/bundled runtime PATH and env additions at spawn time. */
   resolveChildEnvAdditions?: () => DshChildEnvAdditions;
+  /** Optional enterprise policy check; false forces full access down to workspace write. */
+  isFullAccessAllowed?: () => boolean;
   /** Optional stable instance ID sent via `X-LobsterAI-Instance`. */
   instanceId?: string;
   /** Search routing policy passed to `@lobsterai/dsh-bundle`. */
@@ -674,6 +696,7 @@ export class DshHostManager extends EventEmitter {
   private readonly bridgeTools = new Map<string, DshBridgeTool>();
   private fallbackBridgeTool: DshBridgeTool | null = null;
   private approvalEvaluator: DshBridgeApprovalEvaluator | null = null;
+  private runtimeResultEvaluator: DshBridgeRuntimeResultEvaluator | null = null;
   private channelEventHandler: DshBridgeChannelEventHandler | null = null;
   private subagentBindingHandler: DshBridgeSubagentBindingHandler | null = null;
   private webSearchHandler: DshBridgeWebSearchHandler | null = null;
@@ -795,6 +818,10 @@ export class DshHostManager extends EventEmitter {
 
   setApprovalEvaluator(evaluator: DshBridgeApprovalEvaluator | null): void {
     this.approvalEvaluator = evaluator;
+  }
+
+  setRuntimeResultEvaluator(evaluator: DshBridgeRuntimeResultEvaluator | null): void {
+    this.runtimeResultEvaluator = evaluator;
   }
 
   setChannelEventHandler(handler: DshBridgeChannelEventHandler | null): void {
@@ -1089,12 +1116,18 @@ export class DshHostManager extends EventEmitter {
   }
 
   async bindSessionContext(context: DshHostSessionContext): Promise<Record<string, unknown>> {
+    const permissionPreset = context.permissionPreset
+      ? this.clampPermissionPreset(context.permissionPreset)
+      : undefined;
+    const normalizedContext = permissionPreset && permissionPreset !== context.permissionPreset
+      ? { ...context, permissionPreset }
+      : context;
     if (context.unbind) {
       this.lastSessionPermissionPresets.delete(context.sessionId);
-    } else if (context.permissionPresetExplicit && context.permissionPreset) {
-      this.lastSessionPermissionPresets.set(context.sessionId, context.permissionPreset);
+    } else if (normalizedContext.permissionPresetExplicit && permissionPreset) {
+      this.lastSessionPermissionPresets.set(context.sessionId, permissionPreset);
     }
-    return this.getClient().callOps(DshOpsAction.BindSessionContext, context);
+    return this.getClient().callOps(DshOpsAction.BindSessionContext, normalizedContext);
   }
 
   async deleteSessionFiles(sessionId: string): Promise<Record<string, unknown>> {
@@ -1148,16 +1181,49 @@ export class DshHostManager extends EventEmitter {
     checkAccess?: () => void,
   ): Promise<Record<string, unknown>> {
     checkAccess?.();
+    const effectivePreset = this.clampPermissionPreset(preset);
     if (sessionId) {
-      this.lastSessionPermissionPresets.set(sessionId, preset);
+      this.lastSessionPermissionPresets.set(sessionId, effectivePreset);
     } else {
-      this.lastPermissionPreset = preset;
+      this.lastPermissionPreset = effectivePreset;
     }
-    if (!this.isReady() && !this.hasLiveHost()) return { deferred: true, preset };
+    if (!this.isReady() && !this.hasLiveHost()) return { deferred: true, preset: effectivePreset };
     return this.getClient().callOps(DshOpsAction.SetPermissionPreset, {
-      preset,
+      preset: effectivePreset,
       ...(sessionId ? { sessionId } : {}),
     }, AbortSignal.timeout(5000), checkAccess);
+  }
+
+  private clampPermissionPreset(preset: DshPermissionPreset): DshPermissionPreset {
+    if (
+      preset === DshPermissionPreset.FullAccess
+      && this.options.isFullAccessAllowed?.() === false
+    ) {
+      return DshPermissionPreset.WorkspaceWrite;
+    }
+    return preset;
+  }
+
+  async enforceFullAccessPolicy(): Promise<void> {
+    if (this.options.isFullAccessAllowed?.() !== false) return;
+    this.lastPermissionPreset = this.clampPermissionPreset(this.lastPermissionPreset);
+    const sessions: string[] = [];
+    for (const [sessionId, preset] of this.lastSessionPermissionPresets.entries()) {
+      if (preset !== DshPermissionPreset.FullAccess) continue;
+      this.lastSessionPermissionPresets.set(sessionId, DshPermissionPreset.WorkspaceWrite);
+      sessions.push(sessionId);
+    }
+    if (!this.isReady() && !this.hasLiveHost()) return;
+    const client = this.getClient();
+    await client.callOps(DshOpsAction.SetPermissionPreset, {
+      preset: this.lastPermissionPreset,
+    }, AbortSignal.timeout(5000));
+    for (const sessionId of sessions) {
+      await client.callOps(DshOpsAction.SetPermissionPreset, {
+        preset: DshPermissionPreset.WorkspaceWrite,
+        sessionId,
+      }, AbortSignal.timeout(5000));
+    }
   }
 
   consumeApprovalCallContext(callId: string): DshApprovalCallContext | null {
@@ -1338,11 +1404,11 @@ export class DshHostManager extends EventEmitter {
       });
     }
     await client.callOps(DshOpsAction.SetPermissionPreset, {
-      preset: this.lastPermissionPreset,
+      preset: this.clampPermissionPreset(this.lastPermissionPreset),
     });
     for (const [sessionId, sessionPreset] of this.lastSessionPermissionPresets.entries()) {
       await client.callOps(DshOpsAction.SetPermissionPreset, {
-        preset: sessionPreset,
+        preset: this.clampPermissionPreset(sessionPreset),
         sessionId,
       });
     }
@@ -1695,6 +1761,14 @@ export class DshHostManager extends EventEmitter {
           || rawPreset === DshPermissionPreset.FullAccess
             ? rawPreset
             : undefined;
+        if (
+          permissionPreset === DshPermissionPreset.FullAccess
+          && this.options.isFullAccessAllowed?.() === false
+        ) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ kind: 'deny', reason: 'Full access is disabled by enterprise policy.' }));
+          return;
+        }
         // Children inherit the boundary from the original registered root.
         let policySession = typeof body.sessionId === 'string' ? body.sessionId : undefined;
         for (let depth = 0; policySession && depth < 4; depth++) {
@@ -1702,7 +1776,8 @@ export class DshHostManager extends EventEmitter {
           if (!parent) break;
           policySession = parent;
         }
-        const desired = policySession ? this.lastSessionPermissionPresets.get(policySession) : undefined;
+        const rawDesired = policySession ? this.lastSessionPermissionPresets.get(policySession) : undefined;
+        const desired = rawDesired ? this.clampPermissionPreset(rawDesired) : undefined;
         if (desired && desired !== permissionPreset) {
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ kind: 'deny', reason: 'Session permission update is pending.' }));
@@ -1732,6 +1807,9 @@ export class DshHostManager extends EventEmitter {
         }
         const decision = await this.approvalEvaluator({
           pwshArgumentsAttested: body.pwshArgumentsAttested === true,
+          effectiveWorkdir: typeof body.effectiveWorkdir === 'string' && body.effectiveWorkdir.trim()
+            ? body.effectiveWorkdir
+            : undefined,
           remoteRequestId: typeof body.remoteRequestId === 'string' ? body.remoteRequestId : undefined,
           toolName,
           args: body.args,
@@ -1744,6 +1822,40 @@ export class DshHostManager extends EventEmitter {
         });
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(decision));
+        return;
+      }
+
+      if (pathname === '/dsh-bridge/runtime-result-evaluate') {
+        if (!this.runtimeResultEvaluator) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ kind: 'accept' }));
+          return;
+        }
+        const controller = new AbortController();
+        const onDisconnect = () => controller.abort();
+        res.once('close', onDisconnect);
+        res.setHeader('content-type', 'application/json');
+        const keepalive = setInterval(() => {
+          if (!res.destroyed) res.write(' ');
+        }, BRIDGE_KEEPALIVE_MS);
+        keepalive.unref();
+        try {
+          const decision = await this.runtimeResultEvaluator({
+            toolName: String(body.toolName ?? ''),
+            content: typeof body.content === 'string' ? body.content.slice(0, 64_000) : '',
+            callId: typeof body.callId === 'string' ? body.callId : undefined,
+            sessionId: typeof body.sessionId === 'string' ? body.sessionId : undefined,
+            agentId: typeof body.agentId === 'string' && body.agentId ? body.agentId : 'main',
+            coworkSessionId: typeof body.coworkSessionId === 'string'
+              ? body.coworkSessionId
+              : undefined,
+            signal: controller.signal,
+          });
+          if (!res.destroyed) res.end(JSON.stringify(decision));
+        } finally {
+          clearInterval(keepalive);
+          res.off('close', onDisconnect);
+        }
         return;
       }
 
@@ -1803,7 +1915,7 @@ export class DshHostManager extends EventEmitter {
         }
         if (!this.webSearchHandler) {
           res.writeHead(503, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: 'LobsterAI in-app web search handler is not registered' }));
+          res.end(JSON.stringify({ error: 'Cogwork in-app web search handler is not registered' }));
           return;
         }
         const maxResults = typeof body.maxResults === 'number' && Number.isFinite(body.maxResults)

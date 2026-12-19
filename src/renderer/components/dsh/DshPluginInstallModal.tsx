@@ -32,6 +32,7 @@ import {
   SETTINGS_DESCRIPTION_TEXT,
   SETTINGS_META_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { DshInstallTerminalBlock } from './DshInstallTerminalBlock';
 import {
   appendInstallLogChunk,
@@ -755,8 +756,8 @@ export const DshPluginInstallModal: React.FC<DshPluginInstallModalProps> = ({
         isOpen={isOpen}
         onClose={handleBackdropOrEscape}
         onEscape={handleBackdropOrEscape}
-        overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-        className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-modal"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}
       >
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-base font-semibold text-foreground">
@@ -815,8 +816,8 @@ export const DshPluginInstallModal: React.FC<DshPluginInstallModalProps> = ({
           isOpen={isOpen}
           onClose={handleBackdropOrEscape}
           onEscape={handleBackdropOrEscape}
-          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-          className="flex max-h-[min(780px,90vh)] w-full max-w-[540px] flex-col rounded-2xl border border-border bg-surface shadow-modal"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`flex max-h-[min(780px,90vh)] w-full max-w-[540px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
           {/* Header */}
           <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-2">
@@ -1156,7 +1157,7 @@ export const DshPluginInstallModal: React.FC<DshPluginInstallModalProps> = ({
     );
   }
 
-  // Screen C: Web-only / Theme Compatibility Preview Confirmation (LobsterAI guard)
+  // Screen C: Web-only / Theme Compatibility Preview Confirmation (Cogwork guard)
   if (phase === InstallModalPhase.Preview && inspection) {
     const isWebOnlyWarning = isWebOnlyOrThemeInspection(inspection);
     return (
@@ -1164,8 +1165,8 @@ export const DshPluginInstallModal: React.FC<DshPluginInstallModalProps> = ({
         isOpen={isOpen}
         onClose={handleBackdropOrEscape}
         onEscape={handleBackdropOrEscape}
-        overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-        className="w-full max-w-[540px] rounded-2xl border border-border bg-surface p-6 shadow-modal"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`w-full max-w-[540px] p-6 ${MODAL_SURFACE_CLASS}`}
       >
         <div className="flex items-center justify-between gap-3">
           <button
@@ -1300,8 +1301,8 @@ export const DshPluginInstallModal: React.FC<DshPluginInstallModalProps> = ({
       isOpen={isOpen}
       onClose={handleBackdropOrEscape}
       onEscape={handleBackdropOrEscape}
-      overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-      className="flex max-h-[min(780px,90vh)] w-full max-w-[540px] flex-col rounded-2xl border border-border bg-surface shadow-modal"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`flex max-h-[min(780px,90vh)] w-full max-w-[540px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       {/* Wizard Top Bar */}
       <div className="flex items-center justify-between gap-3 px-6 pt-5 pb-2">

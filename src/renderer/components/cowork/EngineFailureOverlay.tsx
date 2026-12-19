@@ -7,7 +7,9 @@ import { i18nService } from '../../services/i18n';
 import { LogReporterAction, reportYdAnalyzer } from '../../services/logReporter';
 import { resolveOpenClawLoopbackRepairMessage, resolveOpenClawRepairError } from '../../services/openclawRepair';
 import type { OpenClawEngineStatus } from '../../types/cowork';
+import Modal from '../common/Modal';
 import type { SettingsOpenOptions } from '../Settings';
+import { MODAL_OVERLAY_BLOCKING_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface EngineFailureOverlayProps {
   onRequestAppSettings?: (options?: SettingsOpenOptions) => void;
@@ -169,6 +171,14 @@ const EngineFailureOverlay: React.FC<EngineFailureOverlayProps> = ({
   const shortLabelKey = isConfigStalled ? 'coworkOpenClawConfigStalledShort'
     : isLoopbackBlocked ? 'coworkOpenClawLoopbackBlockedShort' : 'coworkOpenClawErrorShort';
   const detail = gatewayRepairError || (isConfigStalled ? status.configApplyStalled?.detail : status.message);
+  const handleDefer = () => {
+    if (isConfigStalled) {
+      setIsStallExpanded(false);
+      setGatewayRepairError(null);
+    } else {
+      setIsDeferred(true);
+    }
+  };
 
   if (isCollapsed) {
     return (
@@ -202,13 +212,14 @@ const EngineFailureOverlay: React.FC<EngineFailureOverlayProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm animate-fade-in">
-      <div
-        className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl animate-fade-in-up"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="openclaw-gateway-failure-title"
-      >
+    <Modal
+      onClose={handleDefer}
+      onEscape={handleDefer}
+      role="alertdialog"
+      ariaLabelledby="openclaw-gateway-failure-title"
+      overlayClassName={MODAL_OVERLAY_BLOCKING_CLASS}
+      className={`modal-content w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}
+    >
         <div className="flex flex-col items-center text-center">
           <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400">
             <ExclamationTriangleIcon className="h-6 w-6" />
@@ -263,21 +274,13 @@ const EngineFailureOverlay: React.FC<EngineFailureOverlayProps> = ({
           )}
           <button
             type="button"
-            onClick={() => {
-              if (isConfigStalled) {
-                setIsStallExpanded(false);
-                setGatewayRepairError(null);
-              } else {
-                setIsDeferred(true);
-              }
-            }}
+            onClick={handleDefer}
             className="text-xs text-secondary underline-offset-2 transition-colors hover:text-foreground hover:underline"
           >
             {i18nService.t('coworkOpenClawErrorDefer')}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

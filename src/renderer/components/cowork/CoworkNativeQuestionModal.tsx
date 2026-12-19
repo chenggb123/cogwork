@@ -8,6 +8,12 @@ import {
 } from '../../../shared/cowork/openclawQuestion';
 import { i18nService } from '../../services/i18n';
 import type { CoworkPermissionRequest, CoworkPermissionResult } from '../../types/cowork';
+import Modal from '../common/Modal';
+import {
+  FIELD_ERROR_CLASS,
+  MODAL_OVERLAY_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import { stripQuestionRecommendation } from './questionOptionLabel';
 
 interface CoworkNativeQuestionModalProps {
@@ -53,18 +59,21 @@ export default function CoworkNativeQuestionModal({
   const cancel = () => void respond({ behavior: 'deny', message: t('cancel') });
 
   return (
-    <div className={`fixed inset-0 z-50 items-center justify-center modal-backdrop ${hidden ? 'hidden' : 'flex'}`}>
+    <Modal
+      isOpen={!hidden}
+      onClose={() => undefined}
+      onEscape={cancel}
+      escapeDisabled={submitting}
+      ariaLabelledby={titleId}
+      ariaBusy={submitting}
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content w-full max-w-xl overflow-hidden ${MODAL_SURFACE_CLASS}`}
+    >
       <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="modal-content w-full max-w-xl mx-4 bg-surface rounded-2xl shadow-modal overflow-hidden"
+        className="block"
         onSubmit={(event) => {
           event.preventDefault();
           if (complete) void respond({ behavior: 'allow', updatedInput: { answers } });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') { event.stopPropagation(); cancel(); }
         }}
       >
         <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
@@ -121,7 +130,7 @@ export default function CoworkNativeQuestionModal({
                     value={other[question.questionId] ?? ''}
                     placeholder={t('coworkNativeQuestionAnswer')}
                     rows={2}
-                    className="mt-2 w-full rounded-lg border border-border bg-background p-3 text-sm text-foreground focus:outline-none focus:border-primary"
+                    className="mt-2 w-full rounded-xl border border-border bg-surface-inset p-3 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                     onChange={(event) => {
                       setOther((previous) => ({ ...previous, [question.questionId]: event.target.value }));
                       if (!question.multiSelect) setSelected((previous) => ({ ...previous, [question.questionId]: [] }));
@@ -131,13 +140,13 @@ export default function CoworkNativeQuestionModal({
               )}
             </fieldset>
           ))}
-          {(failed || !record) && <p role="alert" className="text-sm text-red-500">{t('coworkNativeQuestionSubmitFailed')}</p>}
+          {(failed || !record) && <p role="alert" className={FIELD_ERROR_CLASS}>{t('coworkNativeQuestionSubmitFailed')}</p>}
         </div>
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border">
           <button type="button" onClick={cancel} disabled={submitting} className="px-4 py-2 text-sm rounded-lg text-secondary hover:bg-surface-raised disabled:opacity-50">{t('cancel')}</button>
           <button type="submit" disabled={!complete || submitting} className="px-4 py-2 text-sm rounded-lg bg-action hover:bg-action-hover text-action-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed">{t('coworkConfirmSelection')}</button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

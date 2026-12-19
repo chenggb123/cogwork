@@ -12,6 +12,7 @@ import {
 import { type CoworkTurnUsage, type CoworkTurnUsageAnchor, CoworkTurnUsageStatus, TurnUsageModelType } from '../../../shared/cowork/llmTurnUsage';
 import { isDshSubagentSpawn, SubagentToolName } from '../../../shared/cowork/subagent';
 import { MediaTaskStatus, TERMINAL_MEDIA_TASK_STATUSES } from '../../../shared/media/constants';
+import { MediaToolName, normalizeMediaToolName } from '../../../shared/media/toolNames';
 import { parseModelPresetId, parseModelPresetModelId } from '../../../shared/modelPresets/constants';
 import { hasToolResultMediaAssets, normalizeFilePathForDedup } from '../../services/artifactParser';
 import { i18nService } from '../../services/i18n';
@@ -118,7 +119,7 @@ export const getTurnTrailingReplyMessageIds = (turn: ConversationTurn): string[]
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-export const COWORK_DETAIL_CONTENT_CLASS = 'mx-auto w-full max-w-[760px]';
+export const COWORK_DETAIL_CONTENT_CLASS = 'cowork-detail-content';
 export const COWORK_DETAIL_GUTTER_CLASS = 'px-6 sm:px-8 lg:px-10';
 
 const TOOL_USE_ERROR_TAG_PATTERN = /^<tool_use_error>([\s\S]*?)<\/tool_use_error>$/i;
@@ -1034,6 +1035,35 @@ export interface MessageModelLabelParts {
   detail: string | null;
 }
 
+export interface MessageModelDisplayOption {
+  id: string;
+  name?: string;
+  providerKey?: string;
+  openClawProviderId?: string;
+  isServerModel?: boolean;
+}
+
+/** Resolve the administrator-configured model name from the loaded catalog. */
+export const resolveModelDisplayName = (
+  modelId: string | null | undefined,
+  availableModels: readonly MessageModelDisplayOption[] = [],
+): string | null => {
+  const trimmed = typeof modelId === 'string' ? modelId.trim() : '';
+  if (!trimmed) return null;
+  const bareId = trimmed.split('/').pop() || trimmed;
+  const prefix = trimmed.includes('/') ? trimmed.slice(0, trimmed.indexOf('/')).toLowerCase() : null;
+  const matches = availableModels.filter(model => model.id === trimmed || model.id === bareId);
+  const preferred = (prefix
+    ? matches.find(model => (
+      model.providerKey?.toLowerCase() === prefix
+      || model.openClawProviderId?.toLowerCase() === prefix
+    ))
+    : undefined)
+    ?? matches.find(model => model.isServerModel)
+    ?? matches[0];
+  return preferred?.name?.trim() || null;
+};
+
 const concreteModelId = (value: unknown): string | undefined => {
   const id = typeof value === 'string' ? value.trim() : '';
   return id && !parseModelPresetModelId(id) ? id : undefined;
@@ -1048,15 +1078,24 @@ const readMessageModel = (metadata?: CoworkMessageMetadata | null) => {
   return { presetId, modelId };
 };
 
-export const getMessageModelLabelParts = (metadata?: CoworkMessageMetadata | null): MessageModelLabelParts | null => {
+export const getMessageModelLabelParts = (
+  metadata?: CoworkMessageMetadata | null,
+  availableModels: readonly MessageModelDisplayOption[] = [],
+): MessageModelLabelParts | null => {
   const { presetId, modelId } = readMessageModel(metadata);
-  const label = modelId ? formatModelDisplayName(modelId.split('/').pop() || modelId) : null;
+  const label = modelId
+    ? resolveModelDisplayName(modelId, availableModels)
+      ?? formatModelDisplayName(modelId.split('/').pop() || modelId)
+    : null;
   if (presetId) return { name: modelPresetName(presetId), detail: label };
   return label ? { name: label, detail: null } : null;
 };
 
-export const getMessageModelLabel = (metadata?: CoworkMessageMetadata | null): string | null => {
-  const parts = getMessageModelLabelParts(metadata);
+export const getMessageModelLabel = (
+  metadata?: CoworkMessageMetadata | null,
+  availableModels: readonly MessageModelDisplayOption[] = [],
+): string | null => {
+  const parts = getMessageModelLabelParts(metadata, availableModels);
   if (!parts) return null;
   return parts.detail ? `${parts.name}（${parts.detail}）` : parts.name;
 };
@@ -1271,8 +1310,7 @@ export const getMediaCompletionDisplayText = (
 export const isMediaStatusPoll = (group: ToolGroupItem): boolean => {
   const toolName = group.toolUse.metadata?.toolName;
   if (!toolName) return false;
-  const normalized = normalizeToolName(toolName);
-  if (normalized !== 'lobsteraivideogenerate' && normalized !== 'lobsteraiimagegenerate') return false;
+  if (!normalizeMediaToolName(toolName)) return false;
   const input = group.toolUse.metadata?.toolInput as Record<string, unknown> | undefined;
   return input?.action === 'status' && typeof input?.taskId === 'string';
 };
@@ -1321,8 +1359,7 @@ const getMediaPollCount = (group: ToolGroupItem): number | undefined => {
 export const isMediaGenerateRunning = (group: ToolGroupItem): boolean => {
   const toolName = group.toolUse.metadata?.toolName;
   if (!toolName) return false;
-  const normalized = normalizeToolName(toolName);
-  if (normalized !== 'lobsteraivideogenerate') return false;
+  if (normalizeMediaToolName(toolName) !== MediaToolName.Video) return false;
   const input = group.toolUse.metadata?.toolInput as Record<string, unknown> | undefined;
   const action = input?.action;
   if (action !== 'generate' && action !== undefined) return false;
@@ -1985,7 +2022,7 @@ export const getActivityCurrentActionText = (item: ConsolidatedItem): string => 
       ? item.group.toolUse.metadata?.toolName
       : null;
   if (typeof mediaToolName === 'string') {
-    const isVideo = normalizeToolName(mediaToolName) === 'lobsteraivideogenerate';
+    const isVideo = normalizeMediaToolName(mediaToolName) === MediaToolName.Video;
     return i18nService.t(isVideo ? 'mediaGeneratingVideo' : 'mediaGeneratingImage');
   }
   if (item.type === 'tool_group') {
@@ -2246,7 +2283,7 @@ export const getActivityLiveStatusText = (item: ConsolidatedItem): string => {
   }
   if (item.type === 'media_polling_group') {
     return i18nService.t(
-      normalizeToolName(item.group.toolName) === 'lobsteraivideogenerate' ? 'mediaGeneratingVideo' : 'mediaGeneratingImage',
+      normalizeMediaToolName(item.group.toolName) === MediaToolName.Video ? 'mediaGeneratingVideo' : 'mediaGeneratingImage',
     );
   }
   if (item.type !== 'tool_group') {
@@ -2255,10 +2292,11 @@ export const getActivityLiveStatusText = (item: ConsolidatedItem): string => {
   const rawName = item.group.toolUse.metadata?.toolName;
   const toolName = typeof rawName === 'string' ? rawName : undefined;
   const normalized = toolName ? normalizeToolName(toolName) : '';
-  if (normalized === 'lobsteraivideogenerate') {
+  const mediaToolName = normalizeMediaToolName(toolName);
+  if (mediaToolName === MediaToolName.Video) {
     return i18nService.t(parseMediaStreamingInfo(item.group).taskId ? 'mediaGeneratingVideo' : 'mediaTaskPreparing');
   }
-  if (normalized === 'lobsteraiimagegenerate') {
+  if (mediaToolName === MediaToolName.Image) {
     return i18nService.t(parseMediaStreamingInfo(item.group).taskId ? 'mediaGeneratingImage' : 'mediaTaskPreparing');
   }
   const toolInput = item.group.toolUse.metadata?.toolInput;
@@ -2298,7 +2336,6 @@ export const getActivityLiveStatusText = (item: ConsolidatedItem): string => {
   return i18nService.t('coworkActivityStatusTool');
 };
 
-const MEDIA_GENERATE_TOOL_NAMES = new Set(['lobsteraivideogenerate', 'lobsteraiimagegenerate']);
 const SUBAGENT_TOOL_NAMES = new Set(['sessionsspawn', 'sessionsyield', ...SUBAGENT_IO_TOOL_NAMES]);
 
 /** Which icon a step line leads with. */
@@ -2320,7 +2357,7 @@ export const getActivityStepKind = (item: ConsolidatedItem): ActivityStepKind =>
   ) {
     return ActivityStepKind.Web;
   }
-  if (MEDIA_GENERATE_TOOL_NAMES.has(normalized) || IMAGE_VIEW_TOOL_NAMES.has(normalized)) return ActivityStepKind.Media;
+  if (normalizeMediaToolName(toolName) || IMAGE_VIEW_TOOL_NAMES.has(normalized)) return ActivityStepKind.Media;
   if (SUBAGENT_TOOL_NAMES.has(normalized)) return ActivityStepKind.Agent;
   if (isPlanToolName(toolName)) return ActivityStepKind.Todo;
   if (isCronToolName(toolName)) return ActivityStepKind.Schedule;
@@ -2353,7 +2390,7 @@ export const getActivityStepDoneLabel = (item: ConsolidatedItem): string => {
   }
   if (item.type === 'media_polling_group') {
     return i18nService.t(
-      normalizeToolName(item.group.toolName) === 'lobsteraivideogenerate' ? 'coworkActivityDoneVideo' : 'coworkActivityDoneImage',
+      normalizeMediaToolName(item.group.toolName) === MediaToolName.Video ? 'coworkActivityDoneVideo' : 'coworkActivityDoneImage',
     );
   }
   if (item.type !== 'tool_group') {
@@ -2362,8 +2399,9 @@ export const getActivityStepDoneLabel = (item: ConsolidatedItem): string => {
   const rawName = item.group.toolUse.metadata?.toolName;
   const toolName = typeof rawName === 'string' ? rawName : undefined;
   const normalized = toolName ? normalizeToolName(toolName) : '';
-  if (normalized === 'lobsteraivideogenerate') return i18nService.t('coworkActivityDoneVideo');
-  if (normalized === 'lobsteraiimagegenerate') return i18nService.t('coworkActivityDoneImage');
+  const mediaToolName = normalizeMediaToolName(toolName);
+  if (mediaToolName === MediaToolName.Video) return i18nService.t('coworkActivityDoneVideo');
+  if (mediaToolName === MediaToolName.Image) return i18nService.t('coworkActivityDoneImage');
   if (normalized === 'sessionsspawn') return i18nService.t('coworkActivityDoneSpawnSubagent');
   if (normalized === 'sessionsyield') return i18nService.t('coworkToolWaitingSubagents');
   const toolInput = item.group.toolUse.metadata?.toolInput;

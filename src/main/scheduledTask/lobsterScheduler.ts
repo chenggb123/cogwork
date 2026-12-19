@@ -13,6 +13,7 @@ import {
   PayloadKind,
   RunDeliveryStatus,
   ScheduleKind,
+  SessionReuseMode,
   SessionTarget,
   TaskStatus,
   WakeMode,
@@ -105,6 +106,7 @@ interface TaskRow {
   enabled: number;
   schedule_json: string;
   session_target: string;
+  session_mode: string | null;
   wake_mode: string;
   payload_json: string;
   delivery_json: string;
@@ -591,6 +593,7 @@ export class LobsterScheduler extends EventEmitter {
         enabled INTEGER NOT NULL DEFAULT 1,
         schedule_json TEXT NOT NULL,
         session_target TEXT NOT NULL DEFAULT 'isolated',
+        session_mode TEXT NOT NULL DEFAULT 'reuse',
         wake_mode TEXT NOT NULL DEFAULT 'now',
         payload_json TEXT NOT NULL,
         delivery_json TEXT NOT NULL,
@@ -625,6 +628,9 @@ export class LobsterScheduler extends EventEmitter {
       const columns = this.db.pragma('table_info(lobster_scheduled_tasks)') as { name: string }[];
       if (!columns.some(column => column.name === 'creation_guard_version')) {
         this.db.exec('ALTER TABLE lobster_scheduled_tasks ADD COLUMN creation_guard_version INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!columns.some(column => column.name === 'session_mode')) {
+        this.db.exec("ALTER TABLE lobster_scheduled_tasks ADD COLUMN session_mode TEXT NOT NULL DEFAULT 'reuse'");
       }
     })();
   }
@@ -782,9 +788,9 @@ export class LobsterScheduler extends EventEmitter {
       this.db
         .prepare(`
           INSERT INTO lobster_scheduled_tasks (
-            id, name, description, enabled, schedule_json, session_target, wake_mode,
+            id, name, description, enabled, schedule_json, session_target, session_mode, wake_mode,
             payload_json, delivery_json, agent_id, session_key, state_json, created_at, updated_at, creation_guard_version
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         `)
         .run(
           id,
@@ -793,6 +799,7 @@ export class LobsterScheduler extends EventEmitter {
           input.enabled ? 1 : 0,
           JSON.stringify(input.schedule),
           input.sessionTarget ?? SessionTarget.Isolated,
+          input.sessionMode ?? SessionReuseMode.Reuse,
           input.wakeMode ?? WakeMode.Now,
           JSON.stringify(input.payload),
           JSON.stringify(delivery),
@@ -839,7 +846,7 @@ export class LobsterScheduler extends EventEmitter {
       .prepare(`
         UPDATE lobster_scheduled_tasks
         SET name = ?, description = ?, enabled = ?, schedule_json = ?, session_target = ?,
-            wake_mode = ?, payload_json = ?, delivery_json = ?, agent_id = ?, session_key = ?,
+            session_mode = ?, wake_mode = ?, payload_json = ?, delivery_json = ?, agent_id = ?, session_key = ?,
             state_json = ?, updated_at = ?
         WHERE id = ?
       `)
@@ -849,6 +856,7 @@ export class LobsterScheduler extends EventEmitter {
         nextEnabled ? 1 : 0,
         JSON.stringify(nextSchedule),
         patch.sessionTarget ?? existing.sessionTarget,
+        patch.sessionMode ?? existing.sessionMode ?? SessionReuseMode.Reuse,
         patch.wakeMode ?? existing.wakeMode,
         JSON.stringify(nextPayload),
         JSON.stringify(patch.delivery ?? existing.delivery),
@@ -1361,6 +1369,7 @@ export class LobsterScheduler extends EventEmitter {
       enabled: row.enabled === 1,
       schedule: JSON.parse(row.schedule_json) as Schedule,
       sessionTarget: row.session_target as SessionTarget,
+      sessionMode: (row.session_mode as SessionReuseMode | null) ?? SessionReuseMode.Reuse,
       wakeMode: row.wake_mode as WakeMode,
       payload: JSON.parse(row.payload_json) as ScheduledTaskPayload,
       delivery: JSON.parse(row.delivery_json) as ScheduledTaskDelivery,

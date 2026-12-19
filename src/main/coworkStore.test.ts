@@ -2113,6 +2113,27 @@ test('getConfig defaults OpenClaw heartbeat to disabled when config is missing',
   expect(config.openClawHeartbeatEnabled).toBe(false);
 });
 
+test('persists normalized pinned working directories independently', () => {
+  store.setConfig({
+    pinnedDirectories: [
+      ' /tmp/project-a ',
+      '/tmp/project-a/',
+      '/tmp/project-b',
+      '',
+      '/tmp/project-a',
+    ],
+  });
+
+  expect(store.getConfig().pinnedDirectories).toEqual([
+    '/tmp/project-a',
+    '/tmp/project-b',
+  ]);
+  expect(new CoworkStore(db).getConfig().pinnedDirectories).toEqual([
+    '/tmp/project-a',
+    '/tmp/project-b',
+  ]);
+});
+
 test('getConfig returns the stored executionMode instead of forcing local', () => {
   // #735: executionMode is written by setConfig but used to be hardcoded back to 'local'.
   expect(store.getConfig().executionMode).toBe('local');

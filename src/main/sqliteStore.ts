@@ -171,6 +171,7 @@ export class SqliteStore {
         context_window_override INTEGER,
         context_window_owner_key TEXT,
         thinking_level TEXT NOT NULL DEFAULT '',
+        memory_enabled INTEGER NOT NULL DEFAULT 1,
         execution_mode TEXT,
         permission_preset TEXT,
         parent_session_id TEXT,
@@ -795,6 +796,10 @@ export class SqliteStore {
         this.db.exec("ALTER TABLE agents ADD COLUMN working_directory TEXT NOT NULL DEFAULT '';");
         this.didRunMigration = true;
       }
+      if (!agentColNames.includes('memory_enabled')) {
+        this.db.exec('ALTER TABLE agents ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1;');
+        this.didRunMigration = true;
+      }
       if (!agentColNames.includes('pinned')) {
         this.db.exec('ALTER TABLE agents ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;');
         this.didRunMigration = true;
@@ -857,7 +862,9 @@ export class SqliteStore {
           .run(AgentId.Main, DefaultAgentProfile.Name, existingSystemPrompt, DefaultAgentAvatarIcon, now, now);
       } else {
         const normalizedName = mainAgent.name.trim();
-        const shouldUpgradeName = !normalizedName || normalizedName.toLowerCase() === LegacyAgentName.Main;
+        const shouldUpgradeName = !normalizedName
+          || normalizedName.toLowerCase() === LegacyAgentName.Main
+          || normalizedName === LegacyAgentName.LobsterAI;
         if (shouldUpgradeName) {
           withTrustedAgentWrite(this.db, () => this.db
             .prepare('UPDATE agents SET name = ?, updated_at = ? WHERE id = ?')

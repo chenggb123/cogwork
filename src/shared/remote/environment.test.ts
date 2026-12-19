@@ -3,26 +3,24 @@ import { describe, expect, it } from 'vitest';
 import { legacyRemoteEnvironments, RemoteEnvironment, sameRemoteEnvironment } from './environment';
 
 describe('remote client modes', () => {
-  it('recognizes historical test addresses without merging production', () => {
-    for (const address of legacyRemoteEnvironments(RemoteEnvironment.Test, 'http://127.0.0.1:8080')) {
-      if (!address.startsWith('https://')) continue;
-      expect(sameRemoteEnvironment(address, RemoteEnvironment.Test)).toBe(true);
-      expect(sameRemoteEnvironment(address, RemoteEnvironment.Production)).toBe(false);
-    }
-    expect(sameRemoteEnvironment('https://lobsterai-server.youdao.com/', RemoteEnvironment.Production)).toBe(true);
+  it('keeps test and production identities distinct', () => {
     expect(sameRemoteEnvironment(RemoteEnvironment.Test, RemoteEnvironment.Production)).toBe(false);
+    expect(sameRemoteEnvironment('https://cogwork.corp.example.com/', 'https://cogwork.corp.example.com'))
+      .toBe(true);
   });
 
-  it('migrates the current development address without treating it as a new mode', () => {
+  it('migrates only the configured self-hosted address', () => {
     expect(legacyRemoteEnvironments(RemoteEnvironment.Test, 'http://127.0.0.1:8080/'))
-      .toContain('http://127.0.0.1:8080');
-    expect(legacyRemoteEnvironments(RemoteEnvironment.Test, 'https://lobsterai-server.youdao.com'))
-      .not.toContain('https://lobsterai-server.youdao.com');
+      .toEqual(['http://127.0.0.1:8080', RemoteEnvironment.Test]);
+    expect(legacyRemoteEnvironments(
+      RemoteEnvironment.Test,
+      'https://cogwork.corp.example.com',
+    )).toEqual(['https://cogwork.corp.example.com', RemoteEnvironment.Test]);
   });
 
   it('requires exact identity for unclassified historical signed scopes', () => {
     expect(sameRemoteEnvironment('https://unknown.example', 'https://unknown.example')).toBe(true);
-    expect(sameRemoteEnvironment('https://unknown.example', 'https://unknown.example/')).toBe(false);
+    expect(sameRemoteEnvironment('https://unknown.example', 'https://unknown.example/')).toBe(true);
     expect(sameRemoteEnvironment('https://unknown.example', RemoteEnvironment.Test)).toBe(false);
   });
 });

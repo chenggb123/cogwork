@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 
-import { LogReporterEndpoint } from '../../shared/analytics/constants';
 import { isAnalyticsEndpointUrl, sanitizeUrlForLog, SENSITIVE_LOG_KEY_PATTERN, serializeForLog } from './sanitizeForLog';
 
 // ---------------------------------------------------------------------------
@@ -143,10 +142,10 @@ describe('serializeForLog', () => {
 describe('sanitizeUrlForLog', () => {
   test('removes query values and fragments from valid URLs', () => {
     const result = sanitizeUrlForLog(
-      'https://rlogs.youdao.com/rlog.php?action=lobsterai_app_started&log_Usid=user-1#result',
+      'https://analytics.corp.example.com/events?action=app_started&userId=user-1#result',
     );
 
-    expect(result).toBe('https://rlogs.youdao.com/rlog.php?[redacted]#[redacted]');
+    expect(result).toBe('https://analytics.corp.example.com/events?[redacted]#[redacted]');
     expect(result).not.toContain('user-1');
     expect(result).not.toContain('lobsterai_app_started');
   });
@@ -157,24 +156,11 @@ describe('sanitizeUrlForLog', () => {
 });
 
 // ---------------------------------------------------------------------------
-// isAnalyticsEndpointUrl — api:fetch skips its traffic log for these
+// isAnalyticsEndpointUrl
 // ---------------------------------------------------------------------------
 describe('isAnalyticsEndpointUrl', () => {
-  test('matches the analyzer endpoint regardless of query or fragment', () => {
-    expect(isAnalyticsEndpointUrl(LogReporterEndpoint.YoudaoAnalyzer)).toBe(true);
-    expect(isAnalyticsEndpointUrl(`${LogReporterEndpoint.YoudaoAnalyzer}?_npid=wisdom&action=lobsterai_app_started&uts=1`)).toBe(true);
-    expect(isAnalyticsEndpointUrl(`${LogReporterEndpoint.YoudaoAnalyzer}#x`)).toBe(true);
-  });
-
-  test('does not match other hosts, paths, or schemes', () => {
-    expect(isAnalyticsEndpointUrl('https://lobsterai-server.youdao.com/api/user/profile-summary?uuid=1')).toBe(false);
-    expect(isAnalyticsEndpointUrl('https://rlogs.youdao.com/other.php')).toBe(false);
-    expect(isAnalyticsEndpointUrl('http://rlogs.youdao.com/rlog.php')).toBe(false);
-    expect(isAnalyticsEndpointUrl('https://rlogs.youdao.com.evil.example/rlog.php')).toBe(false);
-  });
-
-  test('returns false for unparsable input', () => {
+  test('hosted analyzer suppression is retired', () => {
+    expect(isAnalyticsEndpointUrl('https://example.com/events')).toBe(false);
     expect(isAnalyticsEndpointUrl('not a url')).toBe(false);
-    expect(isAnalyticsEndpointUrl('')).toBe(false);
   });
 });

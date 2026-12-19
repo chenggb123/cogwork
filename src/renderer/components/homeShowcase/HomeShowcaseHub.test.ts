@@ -77,7 +77,7 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     }
   });
 
-  test('renders single-row 5 cards in exact order: Data, Deep Research, Website, Image, Explore More', () => {
+  test('renders five prompt cards with descriptions in exact order: Data, Deep Research, Website, Image, Explore More', () => {
     i18nService.setLanguage('zh', { persist: false });
     const html = renderWithStore(
       React.createElement(HomeShowcaseHub, {
@@ -107,11 +107,14 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     expect(html).toContain('创建网站');
     expect(html).toContain('图像创作');
     expect(html).toContain('探索更多');
-    // Primary cards use scalable text-sm typography, 24px icons, and crisp input-level borders.
-    expect(html).toContain('min-h-[112px]');
-    expect(html).toContain('border-border-input');
-    expect(html).toContain('line-clamp-2 w-full text-sm font-medium leading-snug text-foreground');
-    expect(html).toContain('h-6 w-6');
+    // Primary actions use prompt cards with concise intent descriptions and existing theme tokens.
+    expect(html).toContain('min-h-[96px]');
+    expect(html).toContain('min-w-0 truncate text-sm font-semibold leading-[18px] text-foreground');
+    expect(html).toContain('min-w-0 truncate text-[11px] font-medium leading-[15px] text-muted');
+    expect(html).toContain('h-[17px] w-[17px]');
+    expect(html).toContain('表格、报表与洞察');
+    expect(html).not.toContain('rounded-[20px] border border-border bg-surface-raised/65');
+    expect(html).not.toContain('min-h-[112px]');
     expect(html).not.toContain('text-[13.5px]');
     // Slides and Docs are housed inside Explore More, not in the primary 5-card row.
     expect(html).not.toContain('data-home-category-card="pptx"');
@@ -134,7 +137,6 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     expect(html).toContain('<img ');
     expect(html).toContain('data-personal-bill.jpg');
     expect(html).toContain('text-xs font-medium leading-5 text-foreground');
-    expect(html).not.toContain('text-[13px]');
   });
 
   test('renders multi-category Explore More discovery bar featuring Slides and Document Writing', () => {
@@ -159,18 +161,38 @@ describe('HomeShowcaseHub single-row Manus layout & cover image gallery', () => 
     expect(html).toContain('data-showcase-example="doc-contract-review"');
   });
 
+  test('renders standalone inspiration discovery with search, favorites and per-case favorite controls', () => {
+    i18nService.setLanguage('zh', { persist: false });
+    const html = renderWithStore(
+      React.createElement(HomeShowcaseHub, {
+        standalone: true,
+        selectedCategoryId: HOME_SHOWCASE_EXPLORE_MORE_ID,
+        onCategorySelect: vi.fn(),
+        onDraftReady: vi.fn(),
+      }),
+    );
+    expect(html).toContain('data-inspiration-discovery="true"');
+    expect(html).toContain(`placeholder="${i18nService.t('inspirationSearchPlaceholder')}"`);
+    expect(html).toContain(i18nService.t('inspirationFavoritesOnly'));
+    expect(html).toContain(`aria-label="${i18nService.t('inspirationAddFavorite')}"`);
+    expect(html).toContain('type="search"');
+  });
+
   test('renders RemixExampleDialog with full cover image preview and dual remix CTAs', () => {
     i18nService.setLanguage('zh', { persist: false });
     const example = getBuiltinShowcaseExamples(HomeShowcaseCategoryId.DeepResearch)[0];
     const html = renderToStaticMarkup(
       React.createElement(RemixExampleDialog, {
         example,
+        favorite: true,
+        onToggleFavorite: vi.fn(),
         onClose: vi.fn(),
         onApply: vi.fn(async () => true),
       }),
     );
 
     expect(html).toContain(`data-home-showcase-dialog="${example.id}"`);
+    expect(html).toContain(`aria-label="${i18nService.t('inspirationRemoveFavorite')}"`);
     expect(html).toContain('research-appliance-buy.jpg');
     expect(html).toContain('用示例直接试做');
     expect(html).toContain('用我的内容做同款');

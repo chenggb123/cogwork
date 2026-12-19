@@ -20,6 +20,7 @@ final class StorageMaintenance {
 
     init(support: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
          temporary: URL = FileManager.default.temporaryDirectory) {
+        AppStoragePaths.migrateLegacyApplicationSupportDirectory(base: support)
         self.support = support.resolvingSymlinksInPath()
         self.temporary = temporary.resolvingSymlinksInPath()
     }
@@ -36,7 +37,9 @@ final class StorageMaintenance {
     func perform(_ kind: Kind, remove: Bool, now: Date = Date()) -> Report {
         var report = Report()
         if kind != .temporary {
-            let remote = support.appendingPathComponent("LobsterAI/Remote", isDirectory: true)
+            let remote = support
+                .appendingPathComponent(AppStoragePaths.applicationDirectoryName, isDirectory: true)
+                .appendingPathComponent("Remote", isDirectory: true)
             for name in ["ArtifactCache", "InputAttachmentCache"] {
                 visit(remote.appendingPathComponent(name), depth: 0, expectedDepth: name == "ArtifactCache" ? 4 : 5,
                       remove: remove, report: &report)

@@ -1,4 +1,6 @@
 import type { DshProgressiveCapability } from '../dshEngine/hostConstants';
+import type { ModelThinkingLevel } from '../providers/modelThinking';
+import type { AgentModelSelectionMode, SubagentCollaborationMode } from './constants';
 
 export const ExpertUiEvent = {
   OpenPlaza: 'experts:open-plaza',
@@ -6,6 +8,18 @@ export const ExpertUiEvent = {
 } as const;
 
 export const ExpertCatalogSchemaVersion = 1;
+
+export const ExpertType = {
+  Agent: 'agent',
+  Team: 'team',
+} as const;
+export type ExpertType = typeof ExpertType[keyof typeof ExpertType];
+
+export const ExpertOrigin = {
+  Enterprise: 'enterprise',
+  Builtin: 'builtin',
+} as const;
+export type ExpertOrigin = typeof ExpertOrigin[keyof typeof ExpertOrigin];
 
 export const ExpertScenarioAccent = {
   Teal: 'teal', Orange: 'orange', Indigo: 'indigo', Stone: 'stone', Amber: 'amber',
@@ -16,6 +30,11 @@ export type ExpertScenarioAccent = typeof ExpertScenarioAccent[keyof typeof Expe
 export interface LocalizedExpertText {
   zh: string;
   en: string;
+}
+
+export interface ExpertTeamMember {
+  name: LocalizedExpertText;
+  role?: LocalizedExpertText;
 }
 
 export interface PresetAgent {
@@ -36,7 +55,19 @@ export interface PresetAgent {
   starterPrompts: LocalizedExpertText[];
   isNew?: boolean;
   revision?: number;
+  expertType?: ExpertType;
+  teamMembers?: ExpertTeamMember[];
+  modelSelectionMode?: AgentModelSelectionMode;
+  model?: string;
+  thinkingLevel?: ModelThinkingLevel | '';
+  subagentCollaborationMode?: SubagentCollaborationMode;
+  memoryEnabled?: boolean;
+  version?: string;
+  origin?: ExpertOrigin;
   installed?: boolean;
+  minClientVersion?: string | null;
+  blockedVersions?: string[];
+  allowLocalModify?: boolean;
 }
 
 export function hasExpertUpdate(installed: number | undefined, published: number | undefined): boolean {
@@ -49,12 +80,16 @@ export function expertReminderRevision(installed?: number, published?: number, d
 }
 
 export const ExpertUpgradeStatus = {
-  Updated: 'updated', Busy: 'busy', Unavailable: 'unavailable',
+  Updated: 'updated',
+  Busy: 'busy',
+  LocalChanges: 'local_changes',
+  Unavailable: 'unavailable',
 } as const;
 export type ExpertUpgradeStatus = typeof ExpertUpgradeStatus[keyof typeof ExpertUpgradeStatus];
 
 export interface ExpertCategoryDefinition {
   id: string;
+  parentId?: string;
   label: LocalizedExpertText;
 }
 

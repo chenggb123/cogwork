@@ -28,6 +28,7 @@ import {
   SETTINGS_ITEM_TITLE_TEXT,
   SETTINGS_META_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 export interface DshAdvancedRuntimeModeModalProps {
   isOpen: boolean;
@@ -183,8 +184,8 @@ export const DshAdvancedRuntimeModeModal: React.FC<DshAdvancedRuntimeModeModalPr
           }
           onClose();
         }}
-        overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-        className="w-full max-w-md rounded-2xl border border-border bg-surface p-5 shadow-modal"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`w-full max-w-md p-5 ${MODAL_SURFACE_CLASS}`}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">

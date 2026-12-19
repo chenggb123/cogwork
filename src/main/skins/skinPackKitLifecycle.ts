@@ -1,19 +1,8 @@
 import type { InstalledKitRecord } from '../../shared/kit/constants';
 import { KitStoreKey } from '../../shared/kit/constants';
+import { SkinPackKitId } from '../../shared/skin/kit';
 import {
-  SkinPackKitBundle,
-  SkinPackKitId,
-  SkinPackSkillId,
-} from '../../shared/skin/kit';
-import {
-  buildInstalledSkinPackKitRecord,
-  buildSkinPackMarketplaceKit,
-} from './skinPackKit';
-import {
-  installSkinCreatorSkillToUserRoot,
-  isSkinPackKitInstalled,
   removeSkinCreatorSkillFromUserRoot,
-  resolveBundledSkinCreatorSkillDir,
 } from './skinPackSkillResources';
 
 type InstalledKitsMap = Record<string, InstalledKitRecord>;
@@ -78,15 +67,21 @@ function appendToStoreResponse(
     ? JSON.parse(rawValue) as Record<string, unknown>
     : rawValue as Record<string, unknown>;
   const kits = Array.isArray(value.kits) ? value.kits : [];
-  const builtInKits = [
-    buildSkinPackMarketplaceKit(),
-    ...additionalBuiltInKits,
-  ];
+  // The AI skin designer is retired in the enterprise build. Remove stale
+  // catalog entries surfaced by older manifests and expose only supported
+  // built-in kits (for example Computer Use).
+  const builtInKits = additionalBuiltInKits.filter((kit) => {
+    const id = kit && typeof kit === 'object' ? (kit as Record<string, unknown>).id : undefined;
+    return id !== SkinPackKitId.BuiltIn;
+  });
   const builtInKitIds = new Set(builtInKits.map(kit => kit.id));
   const withoutDuplicate = kits.filter((kit) => (
     !kit
     || typeof kit !== 'object'
-    || !builtInKitIds.has((kit as Record<string, unknown>).id)
+    || (
+      (kit as Record<string, unknown>).id !== SkinPackKitId.BuiltIn
+      && !builtInKitIds.has((kit as Record<string, unknown>).id as string)
+    )
   ));
   const nextValue = {
     ...value,
@@ -144,40 +139,7 @@ export function createSkinPackKitLifecycle(
     if (request.kitId !== SkinPackKitId.BuiltIn) {
       return undefined;
     }
-    if (request.bundleUrl !== SkinPackKitBundle.BuiltIn) {
-      throw new Error('AI Skin Designer kit bundle URL does not match the built-in catalog entry');
-    }
-
-    return withPausedSkillWatcher(async (skillManager) => {
-      const sourceDir = deps.resolveSkinCreatorSourceDir
-        ? deps.resolveSkinCreatorSourceDir()
-        : resolveBundledSkinCreatorSkillDir();
-      const store = deps.getStore();
-      const skillsRoot = skillManager.getSkillsRoot();
-      if (sourceDir && !isSkinPackKitInstalled(store)) {
-        removeSkinCreatorSkillFromUserRoot(skillsRoot, store, sourceDir);
-      }
-      const installed = installSkinCreatorSkillToUserRoot(skillsRoot, sourceDir);
-      if (!installed) {
-        throw new Error('Bundled AI Skin Creator skill is unavailable');
-      }
-      skillManager.setSkillEnabled(SkinPackSkillId.BuiltIn, true);
-
-      const installedMap = store.get<InstalledKitsMap>(KitStoreKey.Installed) ?? {};
-      installedMap[SkinPackKitId.BuiltIn] = buildInstalledSkinPackKitRecord();
-      store.set(KitStoreKey.Installed, installedMap);
-
-      const syncResult = await deps.syncOpenClawConfig({
-        reason: 'ai-skin-designer-kit-installed',
-        expectedImpact: 'sync',
-      });
-      if (!syncResult.success) {
-        throw new Error(syncResult.error || 'OpenClaw config sync failed after AI Skin Designer install');
-      }
-
-      console.log(`[SkinPackKit] Kit installed with managed skill: ${SkinPackSkillId.BuiltIn}`);
-      return { success: true, skillIds: [SkinPackSkillId.BuiltIn] };
-    });
+    throw new Error('AI skin generation is not available in the enterprise build');
   };
 
   const uninstallIfHandled = async (

@@ -16,6 +16,10 @@ import {
 import { remoteSettingsService } from '../../services/remoteSettings';
 import Modal from '../common/Modal';
 import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
+import {
   isCloudSyncEnabled,
   isRemoteControlEnabled,
   isRemoteOnline,
@@ -648,12 +652,18 @@ const CloudSyncSettingsCard: React.FC<CloudSyncSettingsCardProps> = ({
 
       <Modal
         isOpen={confirmDisableOpen}
-        onClose={() => setConfirmDisableOpen(false)}
-        onEscape={() => setConfirmDisableOpen(false)}
-        overlayClassName="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4"
-        className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl"
+        onClose={() => {
+          if (!busy) setConfirmDisableOpen(false);
+        }}
+        onEscape={() => {
+          if (!busy) setConfirmDisableOpen(false);
+        }}
+        escapeDisabled={busy}
+        role="alertdialog"
+        ariaLabelledby="cloud-sync-disable-confirm-title"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`modal-content w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}
       >
-        <div role="dialog" aria-modal="true" aria-labelledby="cloud-sync-disable-confirm-title">
           <h3 id="cloud-sync-disable-confirm-title" className="text-base font-medium text-foreground">
             {t('cloudSyncDisableWithRemoteTitle')}
           </h3>
@@ -677,7 +687,6 @@ const CloudSyncSettingsCard: React.FC<CloudSyncSettingsCardProps> = ({
               {t('cloudSyncDisableConfirm')}
             </button>
           </div>
-        </div>
       </Modal>
     </>
   );

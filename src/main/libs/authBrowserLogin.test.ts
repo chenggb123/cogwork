@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { AuthLoginFailureReason } from '../../shared/auth/constants';
-import { openBrowserLogin } from './authBrowserLogin';
+import { openBrowserLogin, shouldReturnToPortalAfterLogin } from './authBrowserLogin';
 import type { AuthLocalCallback } from './authLocalCallbackServer';
 
 const BASE_URL = 'https://lobsterai.youdao.com/portal#/login';
@@ -53,6 +53,25 @@ describe('openBrowserLogin', () => {
     expect(openedUrl).toContain('redirect_uri=http%3A%2F%2F127.0.0.1%3A43210%2Fauth%2Fcallback');
     expect(openedUrl).toContain('state=test-state');
     expect(result).toEqual({ success: true, redirectUrl: openedUrl });
+  });
+
+  test('does not bounce enterprise login back to the server-rendered login page', async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const enterpriseLoginUrl = 'http://127.0.0.1:7801/login';
+
+    expect(shouldReturnToPortalAfterLogin(BASE_URL)).toBe(true);
+    expect(shouldReturnToPortalAfterLogin(enterpriseLoginUrl)).toBe(false);
+
+    await openBrowserLogin({
+      baseUrl: enterpriseLoginUrl,
+      openExternal,
+      startLocalCallback,
+    });
+
+    const openedUrl = openExternal.mock.calls[0][0] as string;
+    const redirectUri = new URL(new URL(openedUrl).searchParams.get('redirect_uri') as string);
+    expect(`${redirectUri.origin}${redirectUri.pathname}`).toBe(localCallback.redirectUri);
+    expect(redirectUri.searchParams.has('return_to')).toBe(false);
   });
 
   test('uses the deep link login URL when the callback server cannot start', async () => {

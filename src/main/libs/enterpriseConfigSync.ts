@@ -3,14 +3,46 @@ import fs from 'fs';
 import path from 'path';
 
 import { OPENCLAW_PLUGIN_INDEX_MANAGED_KEYS } from '../../shared/openclawEngine/constants';
+import { LocalResourceKind } from '../../shared/resources/localInstances';
 import type { IMStore } from '../im/imStore';
 import type { PopoInstanceConfig } from '../im/types';
+import { LocalResourceStore } from '../resources/localResourceStore';
 import type { SqliteStore } from '../sqliteStore';
+import { refreshEnterpriseEndpoints } from './endpoints';
+import { sanitizeEnterpriseEndpointConfig } from './enterpriseEndpoints';
 import { OpenClawAgentOwnership } from './openclawAgentModels';
 import { withRequiredOpenClawSessionStoreOwner } from './openclawSessionStoreOwner';
 import { safelyReplaceTextFileSync } from './safeFileReplace';
 
 export type EnterpriseUIAction = 'hide' | 'disable' | 'readonly';
+
+/**
+ * Enterprise server this client talks to.
+ *
+ * `baseUrl` replaces the hosted LobsterAI backend for auth exchange/refresh,
+ * quota, model catalog and the model proxy. It must be an absolute http(s) URL
+ * without credentials, query or hash; a path prefix is allowed for reverse
+ * proxy deployments.
+ */
+export type EnterpriseServerConfig = {
+  baseUrl?: string;
+};
+
+/**
+ * Store catalogs served by the enterprise management console. Each URL must
+ * answer with the same payload envelope the desktop client already parses, so
+ * the client keeps its existing store browsing and installation flows.
+ */
+export type EnterpriseCatalogConfig = {
+  /** Skill marketplace: `{ data: { value: { marketplace, marketTags, localSkill } } }`. */
+  skills?: string;
+  /** Kit marketplace: `{ data: { value: { kits } } }`. */
+  kits?: string;
+  /** Expert store manifest: `{ schemaVersion, version, catalogUrl, sha256 }`. */
+  experts?: string;
+  /** MCP marketplace: `{ data: { value } }`. */
+  mcp?: string;
+};
 
 export type EnterpriseManifest = {
   version: string;
@@ -23,6 +55,25 @@ export type EnterpriseManifest = {
    * Installs are slower but generate zero AV-configuration events.
    */
   disableDefenderExclusion?: boolean;
+  /** Self-hosted backend replacing the hosted one. */
+  server?: EnterpriseServerConfig;
+  /** Self-hosted admin console root; defaults to `<server.baseUrl>/admin/app`. */
+  adminConsoleUrl?: string;
+  /** Store catalogs replaced with the enterprise console's catalogs. */
+  catalogs?: EnterpriseCatalogConfig;
+  /**
+   * Extra CDN domains whose skill `.zip` downloads may skip the client static
+   * scan. Bare lowercase hostnames; hosted defaults always stay trusted.
+   */
+  trustedSkillDomains?: string[];
+  /**
+   * Enterprise update feed. Replaces the hosted update check so a private
+   * deployment never offers the public build over itself.
+   */
+  update?: {
+    feedUrl?: string;
+    manualFeedUrl?: string;
+  };
   sync: {
     openclaw: boolean;
     skills: boolean | 'merge' | 'overwrite';
@@ -326,6 +377,44 @@ export function syncEnterpriseConfig(
   }
 
   console.log(`[Enterprise] detected enterprise config: ${manifest.name} v${manifest.version}`);
+
+  // Endpoint overrides are validated before they are persisted: an invalid
+  // value must never silently reroute auth, quota or model traffic.
+  const sanitizedEndpoints = sanitizeEnterpriseEndpointConfig(manifest);
+  for (const warning of sanitizedEndpoints.warnings) {
+    console.warn(`[Enterprise] ignoring invalid endpoint config: ${warning}`);
+  }
+  if (sanitizedEndpoints.server) {
+    manifest.server = sanitizedEndpoints.server;
+    console.log(`[Enterprise] server base url: ${sanitizedEndpoints.server.baseUrl}`);
+  } else {
+    delete manifest.server;
+  }
+  if (sanitizedEndpoints.catalogs) {
+    manifest.catalogs = sanitizedEndpoints.catalogs;
+    console.log(`[Enterprise] catalogs: ${JSON.stringify(sanitizedEndpoints.catalogs)}`);
+  } else {
+    delete manifest.catalogs;
+  }
+  if (sanitizedEndpoints.adminConsoleUrl) {
+    manifest.adminConsoleUrl = sanitizedEndpoints.adminConsoleUrl;
+    console.log(`[Enterprise] admin console: ${sanitizedEndpoints.adminConsoleUrl}`);
+  } else {
+    delete manifest.adminConsoleUrl;
+  }
+  if (sanitizedEndpoints.update) {
+    manifest.update = sanitizedEndpoints.update;
+    console.log(`[Enterprise] update feed: ${JSON.stringify(sanitizedEndpoints.update)}`);
+  } else {
+    delete manifest.update;
+  }
+  if (sanitizedEndpoints.trustedSkillDomains) {
+    manifest.trustedSkillDomains = sanitizedEndpoints.trustedSkillDomains;
+    console.log(`[Enterprise] trusted skill domains: ${sanitizedEndpoints.trustedSkillDomains.join(', ')}`);
+  } else {
+    delete manifest.trustedSkillDomains;
+  }
+
   try {
     console.log(`[Enterprise] manifest: ${JSON.stringify(manifest, null, 2)}`);
   } catch { /* ignore serialization errors */ }
@@ -336,6 +425,7 @@ export function syncEnterpriseConfig(
   const versionChanged = previousManifest?.version !== manifest.version;
 
   store.set('enterprise_config', manifest);
+  refreshEnterpriseEndpoints(store);
 
   if (manifest.autoAcceptPrivacy) {
     store.set('privacy_agreed', true);
@@ -370,7 +460,7 @@ export function syncEnterpriseConfig(
 
     if (manifest.sync.mcp) {
       const mcpMode = manifest.sync.mcp === 'overwrite' ? 'overwrite' : 'merge';
-      syncMcpServers(configPath, mcpUpsertByName, mcpClearAll, mcpMode);
+      syncMcpServers(configPath, store, mcpUpsertByName, mcpClearAll, mcpMode);
     }
   } else {
     // Agents: force mode always copies, default mode only copies missing files
@@ -854,20 +944,6 @@ function syncSkills(configPath: string, store: SqliteStore, mode: 'merge' | 'ove
     fs.mkdirSync(userDataSkillsDir, { recursive: true });
   }
 
-  // In overwrite mode, remove all existing non-bundled skills first
-  if (mode === 'overwrite') {
-    const existingEntries = fs.readdirSync(userDataSkillsDir, { withFileTypes: true });
-    for (const entry of existingEntries) {
-      if (!entry.isDirectory()) continue;
-      const dirPath = path.join(userDataSkillsDir, entry.name);
-      try {
-        fs.rmSync(dirPath, { recursive: true, force: true });
-      } catch (error) {
-        console.warn(`[Enterprise] failed to remove existing skill "${entry.name}":`, error);
-      }
-    }
-  }
-
   const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
   const skillNames: string[] = [];
 
@@ -876,7 +952,12 @@ function syncSkills(configPath: string, store: SqliteStore, mode: 'merge' | 'ove
     const src = path.join(skillsDir, entry.name);
     const dest = path.join(userDataSkillsDir, entry.name);
     try {
-      copyDirRecursive(src, dest);
+      // Legacy config packages are a compatibility path only. Never delete or
+      // overwrite a local skill: enterprise updates flow through the template
+      // catalog and local instance registry.
+      if (!fs.existsSync(dest)) {
+        copyDirRecursive(src, dest);
+      }
       skillNames.push(entry.name);
     } catch (error) {
       console.warn(`[Enterprise] failed to copy skill "${entry.name}":`, error);
@@ -885,19 +966,28 @@ function syncSkills(configPath: string, store: SqliteStore, mode: 'merge' | 'ove
 
   if (skillNames.length > 0) {
     try {
-      const existing = mode === 'overwrite'
-        ? {} as Record<string, { enabled: boolean }>
-        : (store.get<Record<string, { enabled: boolean }>>('skills_state') ?? {});
+      const existing = store.get<Record<string, { enabled: boolean }>>('skills_state') ?? {};
       for (const name of skillNames) {
         existing[name] = { enabled: true };
       }
       store.set('skills_state', existing);
+      const localStore = new LocalResourceStore(store);
+      for (const name of skillNames) {
+        if (!localStore.get(LocalResourceKind.Skill, name)) {
+          localStore.registerInstalled({
+            kind: LocalResourceKind.Skill,
+            id: name,
+            installedVersion: '0.0.0',
+            installPath: path.join(userDataSkillsDir, name),
+          });
+        }
+      }
     } catch (error) {
-      console.warn('[Enterprise] failed to update skills_state:', error);
+      console.warn('[Enterprise] failed to register legacy skills:', error);
     }
   }
 
-  console.log(`[Enterprise] synced ${skillNames.length} skill(s) (mode: ${mode})`);
+  console.log(`[Enterprise] merged ${skillNames.length} compatibility skill(s) (mode: ${mode})`);
 }
 
 function copyDirRecursive(src: string, dest: string): void {
@@ -916,7 +1006,7 @@ function copyDirRecursive(src: string, dest: string): void {
   }
 }
 
-function syncAgents(configPath: string, workspaceDir: string | undefined, force: boolean): void {
+function syncAgents(configPath: string, workspaceDir: string | undefined, _force: boolean): void {
   const agentsDir = path.join(configPath, 'agents');
   if (!fs.existsSync(agentsDir)) {
     console.log('[Enterprise] no agents/ directory found, skipping agents sync');
@@ -940,9 +1030,9 @@ function syncAgents(configPath: string, workspaceDir: string | undefined, force:
   for (const entry of entries) {
     const src = path.join(agentsDir, entry.name);
     const dest = path.join(targetDir, entry.name);
-    // Default: only copy if target does not exist (preserve user modifications)
-    // Force: always overwrite
-    if (!force && fs.existsSync(dest)) continue;
+    // Always preserve existing local workspace content. Legacy package sync
+    // only fills missing files; template upgrades use the local instance flow.
+    if (fs.existsSync(dest)) continue;
     try {
       if (entry.isDirectory()) {
         copyDirRecursive(src, dest);
@@ -960,8 +1050,9 @@ function syncAgents(configPath: string, workspaceDir: string | undefined, force:
 
 function syncMcpServers(
   configPath: string,
+  store: SqliteStore,
   upsertByName: (server: { name: string; description: string; transportType: string; command?: string; args?: string[]; env?: Record<string, string> }) => void,
-  clearAll: () => void,
+  _clearAll: () => void,
   mode: 'merge' | 'overwrite',
 ): void {
   const mcpPath = path.join(configPath, 'mcp', 'servers.json');
@@ -986,10 +1077,6 @@ function syncMcpServers(
       return;
     }
 
-    if (mode === 'overwrite') {
-      clearAll();
-    }
-
     let syncedCount = 0;
     for (const server of servers) {
       if (!server.name) {
@@ -1005,12 +1092,37 @@ function syncMcpServers(
           args: server.args,
           env: server.env,
         });
+        try {
+          const row = store.getDatabase().prepare(
+            'SELECT id, config_json FROM mcp_servers WHERE name = ? LIMIT 1',
+          ).get(server.name) as { id: string; config_json: string } | undefined;
+          if (row) {
+            const localStore = new LocalResourceStore(store);
+            if (!localStore.get(LocalResourceKind.Connector, row.id)) {
+              let installPath = server.command || '';
+              try {
+                const config = JSON.parse(row.config_json) as { url?: string; command?: string };
+                installPath = config.url || config.command || installPath;
+              } catch {
+                // Keep the command as the local identifier.
+              }
+              localStore.registerInstalled({
+                kind: LocalResourceKind.Connector,
+                id: row.id,
+                installedVersion: '0.0.0',
+                installPath,
+              });
+            }
+          }
+        } catch (error) {
+          console.warn(`[Enterprise] failed to register legacy MCP server "${server.name}":`, error);
+        }
         syncedCount++;
       } catch (error) {
         console.warn(`[Enterprise] failed to upsert MCP server "${server.name}":`, error);
       }
     }
-    console.log(`[Enterprise] synced ${syncedCount} MCP server(s) (mode: ${mode})`);
+    console.log(`[Enterprise] merged ${syncedCount} compatibility MCP server(s) (mode: ${mode})`);
   } catch (error) {
     console.error('[Enterprise] failed to sync MCP servers:', error);
   }

@@ -8,6 +8,7 @@ import type {
   ScheduledTaskRunEvent,
   ScheduledTaskStatusEvent,
 } from '../../scheduledTask/types';
+import { type ToastEventDetail,ToastTone } from '../components/Toast';
 import { store } from '../store';
 import { captureAccountContext } from '../store/accountSessionBoundary';
 import {
@@ -30,8 +31,9 @@ import {
 } from '../store/slices/scheduledTaskSlice';
 import { i18nService } from './i18n';
 
-function showToast(message: string): void {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+function showToast(message: string, tone?: ToastTone): void {
+  const detail: string | ToastEventDetail = tone ? { message, tone } : message;
+  window.dispatchEvent(new CustomEvent('app:showToast', { detail }));
 }
 
 function hasTaskDataAnomaly(task: ScheduledTask): boolean {
@@ -57,7 +59,7 @@ function checkTasksForAnomalies(tasks: ScheduledTask[]): void {
 
   const name = anomalous[0].name;
   const msg = i18nService.t('scheduledTasksDataAnomalyWarning').replace('{name}', name);
-  showToast(msg);
+  showToast(msg, ToastTone.Warning);
 }
 
 function describeRunFilter(filter?: RunFilter): Record<string, string | undefined> | null {
@@ -168,7 +170,7 @@ export class ScheduledTaskService {
           const msg = i18nService
             .t('scheduledTasksDataAnomalyWarning')
             .replace('{name}', result.task.name);
-          showToast(msg);
+          showToast(msg, ToastTone.Warning);
         }
         store.dispatch(addTask(result.task));
         return result.task.id;
@@ -219,7 +221,7 @@ export class ScheduledTaskService {
     } catch (err: unknown) {
       if (!current()) return;
       const message = err instanceof Error ? err.message : String(err);
-      showToast(`${i18nService.t('scheduledTasksDeleteFailed')}: ${message}`);
+      showToast(`${i18nService.t('scheduledTasksDeleteFailed')}: ${message}`, ToastTone.Error);
       store.dispatch(setError(message));
       throw err;
     }
@@ -252,7 +254,7 @@ export class ScheduledTaskService {
         store.dispatch(updateTask(previous));
       }
       const message = err instanceof Error ? err.message : String(err);
-      showToast(`${i18nService.t('scheduledTasksToggleFailed')}: ${message}`);
+      showToast(`${i18nService.t('scheduledTasksToggleFailed')}: ${message}`, ToastTone.Error);
       store.dispatch(setError(message));
       throw err;
     }
@@ -278,11 +280,12 @@ export class ScheduledTaskService {
         name
           ? i18nService.t('scheduledTasksRunStartedToast').replace('{name}', name)
           : i18nService.t('scheduledTasksRunStartedToastGeneric'),
+        ToastTone.Success,
       );
     } catch (err: unknown) {
       if (!current()) return;
       const message = err instanceof Error ? err.message : String(err);
-      showToast(`${i18nService.t('scheduledTasksRunFailed')}: ${message}`);
+      showToast(`${i18nService.t('scheduledTasksRunFailed')}: ${message}`, ToastTone.Error);
       store.dispatch(setError(message));
       // Roll back the optimistic running state.
       void this.loadTasks();

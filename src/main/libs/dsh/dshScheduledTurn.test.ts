@@ -12,10 +12,12 @@ import {
   DeliveryMode,
   PayloadKind,
   RunDeliveryStatus,
+  SessionReuseMode,
   SessionTarget,
   WakeMode,
 } from '../../../scheduledTask/constants';
 import type { ScheduledTask } from '../../../scheduledTask/types';
+import { buildManagedSessionKey } from '../../../shared/cowork/managedSessionKey';
 import {
   deliverScheduledTaskWebhook,
   executeDshScheduledTask,
@@ -309,6 +311,108 @@ describe('executeDshScheduledTask', () => {
       cwd: workingDirectory, modelOverride: undefined,
     });
     expect(getDefaultCwd).not.toHaveBeenCalled();
+  });
+
+  test('runs a linked task inside the selected conversation', async () => {
+    const runtime = new Runtime();
+    runtime.startSession.mockImplementation(async (sessionId: string) => {
+      queueMicrotask(() => runtime.emit('complete', sessionId));
+    });
+    const prepareScheduledTaskSession = vi.fn(() => 'cw-unused');
+    const prepareLinkedScheduledTaskSession = vi.fn(() => ({
+      sessionId: 'cw-linked',
+      agentId: 'agent-linked',
+      cwd: '/tmp/linked',
+    }));
+    const getScheduledRunSummary = vi.fn(() => 'Linked reply');
+    const task = makeTask({
+      sessionTarget: SessionTarget.Main,
+      sessionKey: buildManagedSessionKey('cw-linked', 'agent-linked'),
+      agentId: 'agent-ops',
+    });
+
+    const result = await executeDshScheduledTask(
+      {
+        hostManager: { isReady: () => true, start: vi.fn(async () => undefined) },
+        runtimeAdapter: runtime,
+        coworkStore: {
+          prepareScheduledTaskSession,
+          prepareLinkedScheduledTaskSession,
+          getScheduledRunSummary,
+        },
+        getDefaultCwd: () => '/tmp/default',
+      },
+      task,
+      new AbortController().signal,
+      'run-linked',
+    );
+
+    expect(prepareLinkedScheduledTaskSession).toHaveBeenCalledWith({
+      sessionId: 'cw-linked',
+      fallbackAgentId: 'agent-linked',
+      modelOverride: 'openai/gpt-4o-mini',
+      actor: null,
+    });
+    expect(prepareScheduledTaskSession).not.toHaveBeenCalled();
+    expect(runtime.startSession).toHaveBeenCalledWith('cw-linked', 'Check status', {
+      agentId: 'agent-linked',
+      autoApprove: true,
+      requestId: 'run-linked',
+    });
+    expect(getScheduledRunSummary).toHaveBeenCalledWith('cw-linked', 'run-linked');
+    expect(result).toEqual({
+      sessionId: 'cw-linked',
+      summary: 'Linked reply',
+      deliveryStatus: RunDeliveryStatus.NotRequested,
+      deliveryError: null,
+    });
+  });
+
+  test('creates a fresh task conversation for each run in fresh session mode', async () => {
+    const runtime = new Runtime();
+    runtime.startSession.mockImplementation(async (sessionId: string) => {
+      queueMicrotask(() => runtime.emit('complete', sessionId));
+    });
+    const prepareScheduledTaskSession = vi.fn()
+      .mockReturnValueOnce('cw-fresh-1')
+      .mockReturnValueOnce('cw-fresh-2');
+    const task = makeTask({ sessionMode: SessionReuseMode.NewEachRun });
+
+    const deps = {
+      hostManager: { isReady: () => true, start: vi.fn(async () => undefined) },
+      runtimeAdapter: runtime,
+      coworkStore: {
+        prepareScheduledTaskSession,
+        getScheduledRunSummary: () => '',
+      },
+      getDefaultCwd: () => '/tmp/ops',
+    };
+    const first = await executeDshScheduledTask(
+      deps,
+      task,
+      new AbortController().signal,
+      'run-fresh-1',
+    );
+    const second = await executeDshScheduledTask(
+      deps,
+      task,
+      new AbortController().signal,
+      'run-fresh-2',
+    );
+
+    expect(prepareScheduledTaskSession).toHaveBeenCalledTimes(2);
+    expect(prepareScheduledTaskSession).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      taskId: task.id,
+      fresh: true,
+    }));
+    expect(prepareScheduledTaskSession).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      taskId: task.id,
+      fresh: true,
+    }));
+    expect(runtime.startSession.mock.calls[0]?.[0]).toBe('cw-fresh-1');
+    expect(runtime.startSession.mock.calls[1]?.[0]).toBe('cw-fresh-2');
+    expect(first.sessionId).toBe('cw-fresh-1');
+    expect(second.sessionId).toBe('cw-fresh-2');
   });
 
   test('fails before starting a turn when the bound workspace is missing, relative, or obstructed by a file', async () => {

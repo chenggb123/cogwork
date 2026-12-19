@@ -189,7 +189,7 @@ function MessageCard({ presentation, actionsAvailable = false, onAction }: Netea
         {outcome ? <p className="flex items-center gap-2 text-sm text-secondary"><CheckIcon className="h-4 w-4" aria-hidden="true" />{t(outcome === NeteaseMailOutcome.Cancelled ? 'neteaseMailCancelled' : 'neteaseMailSubmitted')}</p> : <>
           {(expired || incomplete || !actionsAvailable) && <p className="mb-3 text-xs leading-5 text-secondary">{t(expired ? 'neteaseMailExpired' : incomplete ? 'neteaseMailConfirmationIncomplete' : 'neteaseMailSendPending')}</p>}
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void act(NeteaseMailAction.Confirm)} disabled={disabled} className={`${buttonClass} bg-primary text-white hover:brightness-95`}>
+            <button type="button" onClick={() => void act(NeteaseMailAction.Confirm)} disabled={disabled} className={`${buttonClass} bg-action text-action-foreground hover:bg-action-hover`}>
               {busy ? t('neteaseMailSubmitting') : sendLabel}
             </button>
             <button type="button" onClick={() => void act(NeteaseMailAction.Cancel)} disabled={cancelDisabled} className={`${buttonClass} border border-border text-secondary hover:bg-surface-raised`}>{t('neteaseMailCancel')}</button>

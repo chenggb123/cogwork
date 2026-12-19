@@ -41,7 +41,7 @@ describe('applyTypographyPreferences', () => {
     }
   });
 
-  test('keeps sidebar tasks matched with compact nav at 14px and meta at integer 12px for the default UI size', () => {
+  test('keeps sidebar labels at 14px and meta at integer 12px for the Codex-like default UI size', () => {
     const { mockDocument, properties } = createMockDocument();
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
@@ -54,6 +54,10 @@ describe('applyTypographyPreferences', () => {
       codeFontSize: FontPreferences.CodeFontSizeDefault,
     });
 
+    expect(properties.get('--lobster-ui-font-size')).toBe('14px');
+    expect(properties.get('--lobster-code-font-size')).toBe('13px');
+    expect(properties.get('--lobster-text-sm')).toBe('14px');
+    expect(properties.get('--lobster-text-markdown')).toBe('14px');
     expect(properties.get('--lobster-text-sidebarCompact')).toBe('14px');
     expect(properties.get('--lobster-text-sidebarTask')).toBe('14px');
     expect(properties.get('--lobster-text-sidebarMeta')).toBe('12px');
@@ -77,8 +81,8 @@ describe('applyTypographyPreferences', () => {
       codeFontSize: FontPreferences.CodeFontSizeDefault,
     });
 
-    expect(properties.get('--lobster-text-sidebarCompact')).toBe('13px');
-    expect(properties.get('--lobster-text-sidebarTask')).toBe('13px');
+    expect(properties.get('--lobster-text-sidebarCompact')).toBe('14px');
+    expect(properties.get('--lobster-text-sidebarTask')).toBe('14px');
     expect(properties.get('--lobster-text-sidebarMeta')).toBe('12px');
   });
 
@@ -99,8 +103,8 @@ describe('applyTypographyPreferences', () => {
     expect(properties.get('--lobster-code-font-size')).toBe('24px');
     expect(properties.get('--lobster-text-sm')).toBe('20px');
     expect(properties.get('--lobster-text-markdown')).toBe('20px');
-    expect(properties.get('--lobster-text-sidebarCompact')).toBe('19px');
-    expect(properties.get('--lobster-text-sidebarTask')).toBe('19px');
+    expect(properties.get('--lobster-text-sidebarCompact')).toBe('20px');
+    expect(properties.get('--lobster-text-sidebarTask')).toBe('20px');
     expect(properties.get('--lobster-text-sidebarMeta')).toBe('16px');
   });
 });

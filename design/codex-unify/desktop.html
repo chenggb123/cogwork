@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1600, initial-scale=1" />
+    <title>Cogwork Desktop — Unified Direction</title>
+    <link rel="stylesheet" href="./shared.css" />
+  </head>
+  <body>
+    <div class="desktop-app">
+      <header class="window-bar">
+        <div class="window-brand">
+          <div class="brand-mark">C</div>
+          <div class="window-brand-name">Cogwork</div>
+        </div>
+        <div class="window-drag">工作台 / 分析 Q3 销售数据</div>
+        <div class="window-controls">
+          <div class="window-control"><i data-icon="minimize" class="icon-sm"></i></div>
+          <div class="window-control"><i data-icon="maximize" class="icon-sm"></i></div>
+          <div class="window-control close"><i data-icon="close" class="icon-sm"></i></div>
+        </div>
+      </header>
+
+      <div class="desktop-body">
+        <aside class="desktop-sidebar">
+          <div class="new-task-button">
+            <i data-icon="plus" class="icon-sm"></i>
+            <span>新建任务</span>
+            <span class="kbd">Ctrl N</span>
+          </div>
+          <div class="desktop-search">
+            <i data-icon="search" class="icon-sm"></i>
+            <span>搜索会话</span>
+            <span class="kbd">Ctrl K</span>
+          </div>
+
+          <nav class="desktop-nav">
+            <a class="nav-item" href="#">
+              <i data-icon="calendar"></i>
+              <span>定时任务</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="layers"></i>
+              <span>资源中心</span>
+              <span class="nav-badge">95</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="folder"></i>
+              <span>文件与产物</span>
+            </a>
+          </nav>
+
+          <div class="desktop-section-head">
+            <span>最近会话</span>
+            <i data-icon="more" class="icon-sm"></i>
+          </div>
+
+          <div class="thread active">
+            <div class="thread-icon"><i data-icon="chart" class="icon-sm"></i></div>
+            <div class="thread-copy">
+              <div class="thread-title">Q3 销售数据分析</div>
+              <div class="thread-preview">生成交互式销售看板</div>
+            </div>
+            <div class="thread-time">刚刚</div>
+          </div>
+          <div class="thread">
+            <div class="thread-icon"><i data-icon="calendar" class="icon-sm"></i></div>
+            <div class="thread-copy">
+              <div class="thread-title">周报自动整理</div>
+              <div class="thread-preview">已更新 12 月第 2 周报告</div>
+            </div>
+            <div class="thread-time">2 小时</div>
+          </div>
+          <div class="thread">
+            <div class="thread-icon"><i data-icon="fileText" class="icon-sm"></i></div>
+            <div class="thread-copy">
+              <div class="thread-title">合同条款审阅</div>
+              <div class="thread-preview">识别出 7 处风险条款</div>
+            </div>
+            <div class="thread-time">昨天</div>
+          </div>
+          <div class="thread">
+            <div class="thread-icon"><i data-icon="message" class="icon-sm"></i></div>
+            <div class="thread-copy">
+              <div class="thread-title">客户反馈归纳</div>
+              <div class="thread-preview">整理 148 条反馈并分类</div>
+            </div>
+            <div class="thread-time">12月13日</div>
+          </div>
+          <div class="thread">
+            <div class="thread-icon"><i data-icon="layers" class="icon-sm"></i></div>
+            <div class="thread-copy">
+              <div class="thread-title">产品发布清单</div>
+              <div class="thread-preview">生成发布流程与验收项</div>
+            </div>
+            <div class="thread-time">12月12日</div>
+          </div>
+
+          <div class="desktop-sidebar-footer">
+            <div class="sidebar-footer">
+              <div class="avatar">陈</div>
+              <div class="user-copy">
+                <div class="user-name">陈管理员</div>
+                <div class="user-role">示例企业 · 企业工作区</div>
+              </div>
+              <i data-icon="settings" class="icon-sm"></i>
+            </div>
+          </div>
+        </aside>
+
+        <main class="desktop-main">
+          <section class="session-pane">
+            <header class="session-topbar">
+              <div class="session-title-wrap">
+                <div class="session-title">分析 Q3 销售数据</div>
+                <div class="session-status">
+                  <span class="status-dot"></span>
+                  已完成
+                </div>
+              </div>
+              <div class="session-actions">
+                <button class="icon-button" type="button" aria-label="打开侧栏">
+                  <i data-icon="panel"></i>
+                </button>
+                <button class="icon-button" type="button" aria-label="分享">
+                  <i data-icon="share"></i>
+                </button>
+                <button class="icon-button" type="button" aria-label="更多">
+                  <i data-icon="more"></i>
+                </button>
+              </div>
+            </header>
+
+            <div class="conversation">
+              <div class="message-user">
+                帮我分析 sales_q3.xlsx 里的 Q3 销售数据，做一个可视化看板，并总结增长的主要原因。
+              </div>
+
+              <div class="assistant-row">
+                <div class="assistant-mark">C</div>
+                <div class="assistant-body">
+                  <div class="assistant-name">Cogwork</div>
+                  <div class="run-summary">
+                    <i data-icon="terminal" class="icon-xs"></i>
+                    <span>已运行 4 个步骤 · 32 秒</span>
+                    <i data-icon="chevronDown" class="icon-xs"></i>
+                  </div>
+                  <div class="assistant-text">
+                    <p>已完成 Q3 销售数据分析，并在右侧生成了可交互看板。</p>
+                    <p><strong>核心结论</strong></p>
+                    <ul class="result-list">
+                      <li>总营收 <strong>¥4,862 万</strong>，环比增长 23.4%，增长主要集中在 8 月下旬。</li>
+                      <li>直营渠道贡献了主要增量，占新增营收的 41%。</li>
+                      <li>会员日带动客单价提升，Top 3 商品组合优惠效果最明显。</li>
+                    </ul>
+                    <p>建议 Q4 将会员日扩展到天猫和京东，并为表现最好的商品配置组合优惠。</p>
+                  </div>
+                  <div class="artifact-link">
+                    <div class="artifact-link-icon"><i data-icon="chart" class="icon-sm"></i></div>
+                    <div class="artifact-link-copy">
+                      <div class="artifact-link-title">sales-dashboard.html</div>
+                      <div class="artifact-link-meta">网页产物 · 128 KB · 刚刚生成</div>
+                    </div>
+                    <button class="btn small" type="button">打开</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-wrap">
+              <div class="composer">
+                <div class="composer-placeholder">继续追问，或输入 / 调用技能…</div>
+                <div class="composer-toolbar">
+                  <button class="icon-button" type="button" aria-label="添加附件">
+                    <i data-icon="plus"></i>
+                  </button>
+                  <div class="composer-chip selected">
+                    <i data-icon="sparkle" class="icon-xs"></i>
+                    技能 2
+                  </div>
+                  <div class="composer-chip">
+                    <i data-icon="paperclip" class="icon-xs"></i>
+                    文件
+                  </div>
+                  <div class="composer-spacer"></div>
+                  <div class="composer-chip selected">
+                    自动选择模型
+                    <i data-icon="chevronDown" class="icon-xs"></i>
+                  </div>
+                  <button class="icon-button" type="button" aria-label="语音输入">
+                    <i data-icon="mic"></i>
+                  </button>
+                  <button class="send-button" type="button" aria-label="发送">
+                    <i data-icon="arrowUp" class="icon-sm"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="artifact-pane">
+            <header class="artifact-topbar">
+              <div class="artifact-tabs">
+                <div class="artifact-tab active">
+                  <i data-icon="eye" class="icon-sm"></i>
+                  预览
+                </div>
+                <div class="artifact-tab">
+                  <i data-icon="fileText" class="icon-sm"></i>
+                  文件
+                </div>
+                <div class="artifact-tab">
+                  <i data-icon="terminal" class="icon-sm"></i>
+                  终端
+                </div>
+              </div>
+              <div class="artifact-actions">
+                <button class="icon-button" type="button" aria-label="在浏览器中打开">
+                  <i data-icon="external"></i>
+                </button>
+                <button class="icon-button" type="button" aria-label="更多">
+                  <i data-icon="more"></i>
+                </button>
+              </div>
+            </header>
+
+            <div class="artifact-canvas-wrap">
+              <div class="preview-frame">
+                <div class="preview-header">
+                  <div>
+                    <div class="preview-title">Q3 销售概览</div>
+                    <div class="preview-period">数据来源：sales_q3.xlsx · 2026.07 — 2026.09</div>
+                  </div>
+                  <button class="btn small" type="button">
+                    <i data-icon="download" class="icon-sm"></i>
+                    导出
+                  </button>
+                </div>
+
+                <div class="preview-body">
+                  <div class="mini-metrics">
+                    <div class="mini-metric">
+                      <div class="mini-label">总营收</div>
+                      <div class="mini-value">¥4,862 万</div>
+                      <div class="mini-trend">↑ 23.4% 环比</div>
+                    </div>
+                    <div class="mini-metric">
+                      <div class="mini-label">订单数</div>
+                      <div class="mini-value">128,430</div>
+                      <div class="mini-trend">↑ 18.1% 环比</div>
+                    </div>
+                    <div class="mini-metric">
+                      <div class="mini-label">客单价</div>
+                      <div class="mini-value">¥378</div>
+                      <div class="mini-trend">↑ 4.5% 环比</div>
+                    </div>
+                    <div class="mini-metric">
+                      <div class="mini-label">复购率</div>
+                      <div class="mini-value">36.2%</div>
+                      <div class="mini-trend">↑ 3.1 pt 环比</div>
+                    </div>
+                  </div>
+
+                  <div class="chart-card">
+                    <div class="chart-head">
+                      <div>
+                        <div class="chart-title">周营收趋势</div>
+                        <div class="chart-subtitle">单位：万元</div>
+                      </div>
+                      <div class="chart-legend">
+                        <span class="legend-dot"></span>
+                        Q3 实际
+                      </div>
+                    </div>
+                    <svg class="chart-svg" viewBox="0 0 500 220" role="img" aria-label="周营收趋势图">
+                      <line class="chart-grid-line" x1="20" y1="20" x2="486" y2="20"></line>
+                      <line class="chart-grid-line" x1="20" y1="65" x2="486" y2="65"></line>
+                      <line class="chart-grid-line" x1="20" y1="110" x2="486" y2="110"></line>
+                      <line class="chart-grid-line" x1="20" y1="155" x2="486" y2="155"></line>
+                      <line class="chart-grid-line" x1="20" y1="200" x2="486" y2="200"></line>
+                      <path class="chart-area" d="M20 176 L70 165 L120 150 L170 137 L220 120 L270 108 L320 87 L370 75 L420 53 L476 34 L476 200 L20 200 Z"></path>
+                      <polyline class="chart-line" points="20,176 70,165 120,150 170,137 220,120 270,108 320,87 370,75 420,53 476,34"></polyline>
+                      <circle cx="476" cy="34" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"></circle>
+                      <text class="chart-label" x="20" y="216">W1</text>
+                      <text class="chart-label" x="110" y="216">W3</text>
+                      <text class="chart-label" x="200" y="216">W5</text>
+                      <text class="chart-label" x="290" y="216">W7</text>
+                      <text class="chart-label" x="380" y="216">W9</text>
+                      <text class="chart-label" x="452" y="216">W11</text>
+                    </svg>
+                  </div>
+
+                  <div class="channels">
+                    <div class="chart-title">渠道贡献</div>
+                    <div class="channel-row">
+                      <span>线上直营</span>
+                      <div class="channel-track"><span style="width: 88%"></span></div>
+                      <span class="channel-value">38%</span>
+                    </div>
+                    <div class="channel-row">
+                      <span>天猫</span>
+                      <div class="channel-track"><span style="width: 68%"></span></div>
+                      <span class="channel-value">24%</span>
+                    </div>
+                    <div class="channel-row">
+                      <span>京东</span>
+                      <div class="channel-track"><span style="width: 52%"></span></div>
+                      <span class="channel-value">18%</span>
+                    </div>
+                    <div class="channel-row">
+                      <span>线下门店</span>
+                      <div class="channel-track"><span style="width: 39%"></span></div>
+                      <span class="channel-value">13%</span>
+                    </div>
+                  </div>
+
+                  <div class="insight-card">
+                    <div class="insight-icon"><i data-icon="sparkle" class="icon-sm"></i></div>
+                    <div>
+                      <div class="insight-title">增长建议</div>
+                      <div class="insight-text">将会员日扩展至天猫和京东，预计可带来 8–12% 的新增营收。</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </main>
+      </div>
+    </div>
+    <script src="./icons.js"></script>
+    <script>
+      if (new URLSearchParams(window.location.search).get('theme') === 'dark') {
+        document.body.classList.add('theme-dark');
+      }
+    </script>
+  </body>
+</html>

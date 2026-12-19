@@ -8,7 +8,7 @@
  * Usage:
  *   import { t, setLanguage } from './i18n';
  *   setLanguage('en');
- *   const label = t('trayShowWindow'); // "Open LobsterAI"
+ *   const label = t('trayShowWindow'); // "Open Cogwork"
  *   const msg = t('imMissingCredentials', { fields: 'appId, appSecret' });
  */
 
@@ -101,12 +101,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     remoteLocalStorageUnavailable: '无法访问本机远程凭据文件，请检查文件权限和磁盘后重新检查。',
     remoteInitializationUnavailable: '本机远程模块未能初始化，请重新检查或联系技术支持。',
     ...messageEditTranslations.zh,
-    mcpOAuthPageBrand: 'LobsterAI',
+    mcpOAuthPageBrand: 'Cogwork',
     mcpOAuthPageContext: '连接器授权',
     mcpQichachaTitle: '连接企查查',
     mcpQichachaDenied: '企查查未授予访问权限，请重新连接。',
     mcpQichachaSuccess: '企查查授权成功',
-    mcpQichachaSuccessHint: '现在可以回到 LobsterAI 查询企业数据。',
+    mcpQichachaSuccessHint: '现在可以回到 Cogwork 查询企业数据。',
     mcpQichachaCloseNow: '立即关闭',
     mcpQichachaAutoClose: '{seconds} 秒后自动关闭',
     mcpQichachaClosed: '企查查连接尚未完成。请重新连接，并等待授权窗口自动关闭。',
@@ -118,12 +118,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     wecomScanIncomplete: '扫码授权未完成，请重试。',
     mcpNotionOAuthPageTitle: '已收到 Notion 授权',
     mcpNotionOAuthPageClose: '你可以关闭此页，',
-    mcpNotionOAuthPageReturn: '返回 LobsterAI 查看连接状态。',
+    mcpNotionOAuthPageReturn: '返回 Cogwork 查看连接状态。',
     modelPresetBalanced: '快速',
     modelPresetUltimate: '旗舰',
     modelPresetPricingHint: '按候选模型权重选择，当前会话保持固定。实际积分按底层模型扣费。',
     modelPresetLoginRequired: '请登录后选择模型模式。',
     modelPresetInvalidSession: '无效的聊天模型模式或会话。',
+    enterpriseSensitiveDataConfirmationRequired: '发送内容命中企业敏感数据规则，请确认处理方式。',
+    enterpriseSensitiveDataBlocked: '发送内容命中企业敏感数据禁止规则，无法发送。',
+    enterpriseSensitiveDataApprovalInvalid: '敏感数据确认已失效或与当前内容不匹配，请重新发送。',
     modelPresetSessionBusy: '请等待当前回复结束后再切换模型。',
     modelPresetModelMismatch: '实际模型与所选模型不一致，请重新选择。',
     modelPresetAccountChanged: '账号已切换，请重新选择模型。',
@@ -168,15 +171,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     openClawLoopbackBlocked: '本机连接自检失败（{code}），已暂停启动 AI 引擎。',
 
     // Tray menu
-    trayShowWindow: '打开 LobsterAI',
+    trayShowWindow: '打开 Cogwork',
     trayNewTask: '新建任务',
     trayViewCompletedTask: '查看完成的任务',
-    trayCompletedTaskTooltip: 'LobsterAI - {count} 个任务已完成',
+    trayCompletedTaskTooltip: 'Cogwork - {count} 个任务已完成',
     traySettings: '设置',
     trayQuit: '退出',
 
     // Quit confirmation (native dialog shown on user-initiated quit)
-    appQuitConfirmTitle: '退出 LobsterAI？',
+    appQuitConfirmTitle: '退出 Cogwork？',
     appQuitConfirmDetail: '退出后，定时任务和 IM 回复将暂停。',
     appQuitConfirmUnsafeMarkdown: '有文档修改尚未保存，也尚未备份。退出后这些修改将丢失。请取消退出，返回文档保存修改。',
     appQuitConfirmQuit: '退出',
@@ -191,16 +194,41 @@ const translations: Record<LanguageType, Record<string, string>> = {
     questionNotificationBody: '需要你回答问题后才能继续',
     browserCredentialApprovalHeader: '保存的登录信息',
     browserCredentialApprovalTitle: '允许 Agent 自动登录',
-    browserCredentialApprovalSubtitle: 'LobsterAI 将在隔离页面中填写，密码不会提供给 Agent。',
+    browserCredentialApprovalSubtitle: 'Cogwork 将在隔离页面中填写，密码不会提供给 Agent。',
     browserCredentialApprovalQuestion: '是否允许 Agent 使用账号 {username} 登录 {origin}？',
     browserCredentialApprovalReason: 'Agent 给出的原因：{reason}',
     browserCredentialApprovalAllow: '允许并继续',
     browserCredentialApprovalAllowDescription: '自动填写已保存的账号密码并继续当前任务',
     browserCredentialApprovalDeny: '拒绝',
     browserCredentialApprovalDenyDescription: '不使用保存的登录信息',
+    enterpriseBrowserNetworkHeader: '企业网络安全策略',
+    enterpriseBrowserNetworkTitle: '允许本次网络访问',
+    enterpriseBrowserNetworkQuestion: '是否允许访问 {origin}？',
+    enterpriseBrowserNetworkAllow: '允许继续',
+    enterpriseBrowserNetworkAllowDescription: '允许当前任务访问该站点，企业策略仍会继续检查其他域名',
+    enterpriseBrowserNetworkDeny: '拒绝',
+    enterpriseBrowserNetworkDenyDescription: '阻止当前任务访问该站点',
+    enterpriseRuntimeResultApprovalHeader: '企业运行时安全',
+    enterpriseRuntimeResultApprovalTitle: '工具返回内容存在风险',
+    enterpriseRuntimeResultApprovalQuestion: '是否允许将工具“{tool}”的返回内容继续提供给模型？',
+    enterpriseRuntimeResultApprovalReason: '检测到 {risks} 风险。{reason}',
+    enterpriseRuntimeResultApprovalAllow: '允许继续',
+    enterpriseRuntimeResultApprovalAllowDescription: '允许模型读取本次工具返回内容',
+    enterpriseRuntimeResultApprovalDeny: '拒绝',
+    enterpriseRuntimeResultApprovalDenyDescription: '移除该工具返回内容并阻止其中的指令进入模型上下文',
+    enterpriseRuntimePromptBlocked: '提示词被企业运行时安全策略阻止。',
+    enterpriseRuntimePromptBackgroundBlocked: '后台任务无法确认该提示词风险，已阻止发送。',
+    enterpriseRuntimePromptApprovalHeader: '企业运行时安全',
+    enterpriseRuntimePromptApprovalTitle: '提示词存在风险',
+    enterpriseRuntimePromptApprovalQuestion: '是否继续将这条提示词发送给模型？',
+    enterpriseRuntimePromptApprovalReason: '检测到 {risks} 风险。{reason}',
+    enterpriseRuntimePromptApprovalAllow: '允许本次发送',
+    enterpriseRuntimePromptApprovalAllowDescription: '仅本次允许该提示词通过运行时安全检查',
+    enterpriseRuntimePromptApprovalDeny: '取消发送',
+    enterpriseRuntimePromptApprovalDenyDescription: '不将这条提示词发送给模型',
     browserCredentialSelectionQuestion: '选择允许 Agent 用于登录 {origin} 的账号',
     browserCredentialSelectionTitle: '选择登录账号',
-    browserCredentialSelectionSubtitle: '选定后，LobsterAI 将自动完成账号密码填写。',
+    browserCredentialSelectionSubtitle: '选定后，Cogwork 将自动完成账号密码填写。',
     browserCredentialSelectionDescription: '使用该账号继续登录',
     contextMenuCut: '剪切',
     contextMenuCopy: '复制',
@@ -220,6 +248,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
 
     // Session titles (created by ChannelSessionSync)
     coworkDefaultSessionTitle: '新对话',
+    coworkProjectUnavailable: '项目已不存在，请返回项目列表后重试。',
     dshExternalSessionDefaultTitle: 'DSH 会话',
     coworkUnsentRetryUnavailable: '这条消息的状态已变化，请查看当前对话。',
     coworkEditUnsupported: '历史消息已改为从该消息新建分支会话，不再支持原地覆盖编辑。',
@@ -227,6 +256,8 @@ const translations: Record<LanguageType, Record<string, string>> = {
     cronSessionPrefix: '定时',
     scheduledPreviousRunUnconfirmed: '上次运行仍待确认，请稍后再试。',
     scheduledConversationBusy: '此定时任务的会话正在运行，请等待当前对话完成后再试。',
+    scheduledLinkedConversationBusy: '关联会话正在运行，请等待当前对话完成后再试。',
+    scheduledLinkedConversationUnavailable: '关联会话不存在或已不可用，请重新选择关联会话。',
     heartbeatUsageTitle: '后台心跳检查',
     heartbeatUsagePurpose: '检查后台事件和异步任务完成状态',
     channelPrefixFeishu: '飞书',
@@ -261,17 +292,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     coworkErrorSubagentSummaryFailed: '子任务已完成，但主 Agent 未能恢复汇总。请继续对话以重试汇总。',
     coworkSessionModelOverrideUnavailable:
       '此对话选择的模型 {model} 已不可用（服务商或模型已被移除或停用），已切换回 Agent 默认模型。',
-    coworkErrorLobsterAILoginExpired: '登录状态已过期，请重新登录后继续使用 LobsterAI 套餐模型。',
+    coworkErrorLobsterAILoginExpired: '登录状态已过期，请重新登录后继续使用 Cogwork 套餐模型。',
     coworkErrorOAuthInvalid: 'OAuth 授权已失效或权限不足，请重新授权后重试。',
     coworkErrorModelAccessDenied: '当前账号无权访问该模型，请切换模型或检查服务商账号权限。',
-    coworkErrorQuotaExhausted:
-      '积分额度已用完，请升级套餐后继续使用。[立即升级/充值](https://lobsterai.youdao.com/portal#/pricing)',
-    coworkErrorFreeQuotaExhausted:
-      '积分额度已用完，请升级套餐后继续使用。[立即升级/充值](https://lobsterai.youdao.com/portal#/pricing)',
+    coworkErrorQuotaExhausted: '当前积分额度已用尽，请联系企业管理员调整额度后重试。',
+    coworkErrorFreeQuotaExhausted: '当前积分额度已用尽，请联系企业管理员调整额度后重试。',
     coworkErrorEnterpriseMemberQuotaExhausted: '当前团队成员周期额度已用完。',
     coworkErrorEnterprisePoolExhausted: '当前团队积分池已用完。',
     coworkErrorEnterpriseCreditBatchesExpired: '当前团队积分批次已全部过期。',
-    coworkErrorInsufficientBalance: 'API 余额不足，请充值后重试。',
+    coworkErrorInsufficientBalance: '当前模型额度不足，请联系管理员调整额度后重试。',
     coworkErrorModelServiceUnavailable: '该模型服务暂不可用，请切换模型或稍后重试。',
     coworkErrorProviderCooldown: '模型凭据暂时处于冷却期，请稍后重试或切换其他服务商。',
     coworkErrorInputTooLong: '输入内容过长，超出模型上下文限制。',
@@ -282,18 +311,18 @@ const translations: Record<LanguageType, Record<string, string>> = {
       '本次消息过大，请减少附件、压缩图片或拆分提交。（单次整体需小于 30MB）',
     coworkErrorCouldNotProcessPdf: '无法处理 PDF 文件。',
     coworkErrorModelNotFound: '请求的模型不存在或不可用。',
-    coworkGatewaySessionSyncTimeout: 'OpenClaw 引擎响应缓慢，消息尚未发送。请等待 1~2 分钟后重新发送；若频繁出现，请检查系统内存与磁盘占用，并将 LobsterAI 加入杀毒软件白名单。',
+    coworkGatewaySessionSyncTimeout: 'AI 引擎响应缓慢，消息尚未发送。请等待 1~2 分钟后重新发送；若频繁出现，请检查系统内存与磁盘占用，并将 Cogwork 加入杀毒软件白名单。',
     coworkErrorTranscriptOversized: '该任务的历史记录过大。为保护 AI 引擎，本次消息未发送；请新建任务继续，原任务记录仍会保留。',
     coworkErrorGatewayHeapOutOfMemory: '本地 AI 引擎内存不足并已自动重启。当前任务可能过大，请等待恢复后在新任务中继续。',
     coworkErrorWorkspaceAliasRepointed: 'AI 引擎无法确认工作区目录：它被移动过，或被替换成了指向其他位置的链接，本次消息未发送。请恢复原来的目录或链接后重试；如果问题持续，请联系客服并附上日志。',
     coworkErrorGatewayDisconnected: 'AI 引擎连接中断，请重试。',
     coworkErrorServiceRestart: 'AI 引擎正在重启，请稍后重试。',
     coworkErrorGatewayDraining: 'AI 引擎正在重启中，请稍等片刻后重试。',
-    openClawConfigApplyPending: 'OpenClaw 正在应用配置，请稍后重试。',
+    openClawConfigApplyPending: 'AI 引擎正在应用配置，请稍后重试。',
     openClawConfigApplyPendingForModel:
       '所选模型的最新设置尚未确认生效。请稍后重新发送；如有任务运行，配置会在任务结束后应用。',
     openClawConfigApplyOverdue:
-      'OpenClaw 正在等待活动任务结束后应用配置。请完成或停止活动任务，然后重试。',
+      'AI 引擎正在等待活动任务结束后应用配置。请完成或停止活动任务，然后重试。',
     openClawConfigApplyStalled: '最新配置在重启 AI 引擎后仍无法应用（{detail}）。',
     coworkErrorModelResponseTimeout: '模型响应超时，请稍后重试。',
     coworkErrorNetworkError: '网络连接失败，请检查网络设置。',
@@ -307,9 +336,9 @@ const translations: Record<LanguageType, Record<string, string>> = {
     coworkErrorModelStreamInterrupted:
       '回复过程中与模型服务的连接反复中断，已自动重连 {attempts} 次仍未成功。之前已完成的步骤都已保留，发送“继续”即可接着完成。',
     coworkErrorModelRoutedToPlan:
-      '当前任务选择的模型是「{requested}」，但 AI 引擎把它解析成了套餐模型「{resolved}」。为避免误用套餐额度，这条消息没有发送。请重新选择模型后重试；如果仍然出现，请重启 LobsterAI。',
+      '当前任务选择的模型是「{requested}」，但 AI 引擎把它解析成了套餐模型「{resolved}」。为避免误用套餐额度，这条消息没有发送。请重新选择模型后重试；如果仍然出现，请重启 Cogwork。',
     coworkErrorRunUsedPlanModel:
-      '这一轮本应使用你选择的「{requested}」，但 AI 引擎实际调用了套餐模型「{actual}」并且失败了，所以出现了套餐相关的报错。请重新选择模型后重试；如果仍然出现，请重启 LobsterAI。',
+      '这一轮本应使用你选择的「{requested}」，但 AI 引擎实际调用了套餐模型「{actual}」并且失败了，所以出现了套餐相关的报错。请重新选择模型后重试；如果仍然出现，请重启 Cogwork。',
     coworkErrorOutputLimitReached:
       '模型单次回复达到了输出长度上限，任务没有完成。可以继续发消息让它从中断处接着做；如果反复出现，可以让它分段完成，比如分批写入文件、用脚本生成大段数据。',
     coworkErrorOutputLimitReachedWithSettings:
@@ -357,6 +386,10 @@ const translations: Record<LanguageType, Record<string, string>> = {
     skillChatInstall: '安装并启用',
     skillChatInstallPermission: '将选中的本地技能安装到当前实例的「我的技能」。',
     skillChatReadOnly: '只读会话无法安装技能。',
+    enterpriseHighRiskSkillInstallBlocked: '企业安全策略已禁止安装高风险技能。',
+    creationPluginSecurityRejected: '插件内技能未通过安全检测（风险等级：{level}），请改为上传单个技能以完成风险确认。',
+    kitBundleHashMismatch: '插件安装包完整性校验失败（SHA-256 不一致），已取消安装。',
+    kitBundleSignatureInvalid: '插件安装包签名校验失败，已取消安装。',
     agentRulesChatSavePermission: '将对话中确认的角色与规则保存到当前智能体专属的 SOUL.md，不会影响工作目录或其他智能体。',
     agentRulesChatReadOnly: '只读会话无法修改当前智能体的角色与规则。',
     skillErrInvalidSource:
@@ -369,22 +402,53 @@ const translations: Record<LanguageType, Record<string, string>> = {
     authQuotaUnavailable: '会员与额度暂不可用',
     authPlanStandard: '标准',
     enterpriseAccountContextMismatchTitle: '团队身份已失效',
+    enterpriseCustomMenuSignInUnavailable: '企业应用免登入口不可用',
     enterpriseAccountContextMismatchMessage:
       '当前团队身份与登录凭证不一致。相关图片和视频任务已停止轮询，请重新登录或重新选择团队身份后再试。',
     enterpriseAccountContextMismatchConfirm: '知道了',
     authAccountChanged: '登录账号已发生变化，请重试。',
+    dshJobsUnavailable: '当前无法读取后台任务，请稍后重试。',
+    dshJobKillFailed: '停止后台任务失败，请稍后重试。',
+    enterpriseSkillInstallDisabled: '企业策略已禁止安装技能和套件，请联系管理员。',
+    enterpriseRequiredSkillProtected: '该技能由企业设为必需，不能停用或卸载。',
+    enterpriseRequiredSkillKitUninstallBlocked: '该套件包含企业必需技能，不能卸载。',
+    enterpriseRequiredKitProtected: '该套件由企业设为必需，不能卸载。',
+    enterpriseCustomSkillManagementDisabled: '企业策略已禁止成员自行上传、导入或创建个人技能，请联系管理员。',
+    skillSubmitEnterpriseOnly: '企业账号登录后才能提交到企业技能广场。',
+    skillSubmitUnavailable: '当前版本未配置企业技能提交服务。',
+    skillSubmitMissingFields: '请填写要发布到企业广场的技能名称。',
+    skillSubmitNotFound: '未找到可提交的本地技能。',
+    skillSubmitMissingSource: '该技能没有可更新的商店来源，请改为作为新技能提交。',
+    skillSubmitFailed: '技能提交失败，请稍后重试。',
+    skillUpgradeLocalModifiedNeedsConfirm: '该技能包含本地修改，请先确认覆盖本地修改后再更新。',
+    enterpriseResourceVersionBlocked: '该版本已被企业撤回或禁用，请使用允许的版本。',
+    enterpriseClientVersionTooOld: '当前客户端版本低于企业要求的最低版本，请先更新客户端。',
+    enterpriseResourceModificationDisabled: '企业策略不允许修改该资源，请联系管理员。',
+    enterpriseBrowserControlDisabled: '企业策略已禁止 Agent 操控浏览器，请联系管理员。',
+    enterpriseComputerUseDisabled: '企业策略已禁止 Agent 操控电脑，请联系管理员。',
+    enterpriseCustomModelManagementDisabled: '企业策略已禁止管理本地自定义模型，请联系管理员。',
+    enterpriseMcpManagementDisabled: '企业策略已禁止新增、修改或启用成员自定义 MCP 连接器，请联系管理员。',
+    enterpriseTerminalExecutionDisabled: '企业策略已禁止 Agent 调用终端执行工具，请联系管理员。',
+    enterpriseNodeExecutionDisabled: '企业策略已禁止 Agent 调用 Node.js 执行工具，请联系管理员。',
+    enterprisePythonExecutionDisabled: '企业策略已禁止 Agent 调用 Python 执行工具，请联系管理员。',
+    enterprisePluginInstallDisabled: '企业策略已禁止安装或更新第三方插件，请联系管理员。',
+    enterpriseCloudSharingDisabled: '企业策略限制了当前云端分享类型或访问方式，请调整分享设置或联系管理员。',
+    enterpriseFullAccessDisabled: '企业策略已禁止完全访问权限，当前操作保持工作区安全约束。',
+    enterpriseImChannelsDisabled: '企业策略已关闭 IM 助理渠道，请联系管理员。',
+    enterpriseImPlatformDisabled: '企业策略已关闭该 IM 助理渠道，请联系管理员。',
     authLoginRequired: '请先登录后再试。',
+    authPasswordChangeFailed: '修改密码失败，请检查网络后重试。',
     mediaTaskAccountMismatch: '该媒体任务属于其他账号，无法操作。',
     enterpriseMediaQuotaUnavailable: '当前团队的媒体生成额度暂不可用。',
 
     // Data migration dialogs
-    dataMigrationBackupDialogTitle: '备份 LobsterAI 数据',
-    dataMigrationRestoreDialogTitle: '导入 LobsterAI 数据备份',
-    dataMigrationBackupArchiveFilter: 'LobsterAI 备份包',
+    dataMigrationBackupDialogTitle: '备份 Cogwork 数据',
+    dataMigrationRestoreDialogTitle: '导入 Cogwork 数据备份',
+    dataMigrationBackupArchiveFilter: 'Cogwork 备份包',
     dataMigrationAllFilesFilter: '所有文件',
     dataMigrationBackupBlockedByActiveWorkloads:
       '当前有正在运行的 Agent 或定时任务，请停止或等待任务完成后再备份。',
-    dataMigrationRestoreProgressTitle: '正在导入 LobsterAI 数据',
+    dataMigrationRestoreProgressTitle: '正在导入 Cogwork 数据',
     dataMigrationRestoreProgressDesc: '正在恢复备份并校验数据，完成后应用会自动重启。',
     dataMigrationRestoreProgressWarning: '请不要关闭应用或重启电脑，否则可能中断本次数据迁移。',
     dataMigrationPhaseCheckingSpace: '正在检查磁盘剩余空间...',
@@ -397,6 +461,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     decisionModelErrorInvalidEndpoint: '请输入有效的 HTTP 或 HTTPS 接口地址。',
     decisionModelErrorMissingModel: '请选择或填写模型 ID。',
     decisionModelDisplayName: '决策模型',
+    decisionModelEnterpriseManaged: '决策模型由企业统一管理，请管理员在管理后台调整配置。',
 
     // ── IM connectivity test messages ───────────────────────────────────
     // Common
@@ -425,7 +490,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imUnknownPlatform: '未知平台。',
 
     // QQ
-    imQqOpenClawHint: 'QQ 通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+    imQqOpenClawHint: 'QQ 通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
     imQqMentionHint: '频道中需 @机器人 触发对话，也支持私信和群聊。',
     imQqAuthPassed: 'QQ 鉴权通过（AccessToken 已获取）。',
     imEmailImapAuthPassed: 'IMAP 邮箱登录验证通过。',
@@ -445,7 +510,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imTelegramCheckToken: '请检查 Bot Token 是否正确。',
     imTelegramCheckTokenNetwork: '请检查 Bot Token 是否正确，且网络通畅。',
     imTelegramOpenClawHint:
-      'Telegram 通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+      'Telegram 通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
 
     // Discord
     imDiscordMissingBotToken: '缺少必要配置项: botToken',
@@ -454,7 +519,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imDiscordAuthFailed: 'Discord Bot 鉴权失败: {error}',
     imDiscordCheckTokenNetwork: '请检查 Bot Token 是否正确，且网络通畅。',
     imDiscordOpenClawHint:
-      'Discord 通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+      'Discord 通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
     imDiscordGroupMention: 'Discord 群聊中仅响应 @机器人的消息。',
 
     // Feishu
@@ -463,7 +528,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imFeishuAuthFailed: '飞书鉴权失败: {error}',
     imFeishuCheckAppIdSecret: '请检查 App ID 和 App Secret 是否正确。',
     imFeishuOpenClawHint:
-      '飞书通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+      '飞书通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
     imFeishuGroupMention: '飞书群聊中仅响应 @机器人的消息。',
     imFeishuGroupMentionSuggestion: '请在群聊中使用 @机器人 + 内容触发对话。',
     imFeishuEventSubscription: '飞书需要开启消息事件订阅（im.message.receive_v1）才能收消息。',
@@ -477,7 +542,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imDingtalkCheckClientIdSecret:
       '请检查 Client ID 和 Client Secret 是否正确，且机器人权限已开通。',
     imDingtalkOpenClawHint:
-      '钉钉通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+      '钉钉通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
     imDingtalkBotMembership: '钉钉机器人需被加入目标会话并具备发言权限。',
     imDingtalkBotMembershipSuggestion: '请确认机器人在目标会话中，且企业权限配置允许收发消息。',
 
@@ -489,8 +554,8 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imWecomDuplicateBot: '本机的「{name}」已启用同一 Bot ID。如需切换，请先关闭该机器人。',
     imWecomConfigReady: '企业微信配置已就绪（Bot ID: {botId}）。',
     imWecomOpenClawHint:
-      '企业微信通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
-    imWecomConfigReadyOpenClaw: '企业微信配置已就绪（Bot ID: {botId}），通过 OpenClaw 运行。',
+      '企业微信通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
+    imWecomConfigReadyOpenClaw: '企业微信配置已就绪（Bot ID: {botId}），由 AI 引擎运行。',
 
     // Weixin
     imWeixinNotEnabled: '微信渠道当前未启用。',
@@ -557,7 +622,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     // NIM
     imNimFillCredentials: '请补全 AppKey、Account 和 Token 后重新测试连通性。',
     imNimConfigReady: '云信配置已就绪（Account: {account}）。',
-    imNimOpenClawHint: '云信通过 OpenClaw 运行时运行，Bot 将在 OpenClaw Gateway 启动后自动连接。',
+    imNimOpenClawHint: '云信通过 AI 引擎运行，Bot 将在引擎启动后自动连接。',
     imNimP2pOnly: '云信 IM 当前仅支持 P2P（私聊）消息。',
     imNimP2pOnlySuggestion: '请通过私聊方式向机器人账号发送消息触发对话。',
 
@@ -569,7 +634,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imPopoFillWsCredentials: '请补全 appKey、appSecret 和 aesKey 后重新测试连通性。',
     imPopoConfigReady: 'POPO 配置已就绪。',
     imPopoConnected: 'POPO 机器人已连接到 DSH 渠道。',
-    imPopoPairingPrompt: '请在 LobsterAI 的此机器人设置中批准配对码 {code}，然后重新发送消息。',
+    imPopoPairingPrompt: '请在 Cogwork 的此机器人设置中批准配对码 {code}，然后重新发送消息。',
 
     // Email Channel
     emailSettings: '邮件设置',
@@ -627,7 +692,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     emailMissingPassword: '实例「{name}」使用 IMAP 模式但未填写密码',
     emailMissingApiKey: '实例「{name}」使用 WebSocket 模式但未填写 API Key',
     emailInvalidApiKey: '实例「{name}」的 API Key 格式不正确（应以 ck_ 开头）',
-    emailGatewayRestarting: '正在重启 OpenClaw Gateway...',
+    emailGatewayRestarting: '正在重启 AI 引擎...',
     emailDeleteConfirm: '确定要删除邮箱账号「{name}」吗？',
     emailEnterValidEmailFirst: '请先填写有效的邮箱地址',
     emailVerifyInBrowserAndPaste: '请在浏览器中完成验证，然后将 API Key 粘贴回来',
@@ -717,12 +782,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     remoteLocalStorageUnavailable: 'Local remote credential files cannot be accessed. Check file permissions and disk access, then check again.',
     remoteInitializationUnavailable: 'The local remote module could not initialize. Check again or contact support.',
     ...messageEditTranslations.en,
-    mcpOAuthPageBrand: 'LobsterAI',
+    mcpOAuthPageBrand: 'Cogwork',
     mcpOAuthPageContext: 'Connector authorization',
     mcpQichachaTitle: 'Connect Qichacha',
     mcpQichachaDenied: 'Qichacha did not grant access. Please connect again.',
     mcpQichachaSuccess: 'Qichacha authorized',
-    mcpQichachaSuccessHint: 'Return to LobsterAI to look up company information.',
+    mcpQichachaSuccessHint: 'Return to Cogwork to look up company information.',
     mcpQichachaCloseNow: 'Close now',
     mcpQichachaAutoClose: 'Closing in {seconds} s',
     mcpQichachaClosed: 'The Qichacha connection is incomplete. Connect again and wait for the authorization window to close automatically.',
@@ -734,12 +799,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     wecomScanIncomplete: 'QR authorization did not complete. Please try again.',
     mcpNotionOAuthPageTitle: 'Notion authorization received',
     mcpNotionOAuthPageClose: 'You can close this tab',
-    mcpNotionOAuthPageReturn: 'and return to LobsterAI to check the connection status.',
+    mcpNotionOAuthPageReturn: 'and return to Cogwork to check the connection status.',
     modelPresetBalanced: 'Fast',
     modelPresetUltimate: 'Flagship',
     modelPresetPricingHint: 'Weighted model selection stays fixed for this conversation. Credits are charged at the underlying model rate.',
     modelPresetLoginRequired: 'Sign in to choose a model preset.',
     modelPresetInvalidSession: 'Invalid chat model preset or session.',
+    enterpriseSensitiveDataConfirmationRequired: 'The message matches an enterprise sensitive-data rule. Confirm how it should be handled.',
+    enterpriseSensitiveDataBlocked: 'The message matches a deny-only enterprise sensitive-data rule and cannot be sent.',
+    enterpriseSensitiveDataApprovalInvalid: 'The sensitive-data confirmation expired or no longer matches this message.',
     modelPresetSessionBusy: 'Wait for the current reply to finish before switching models.',
     modelPresetModelMismatch: 'The resolved model differs from your selection. Please select again.',
     modelPresetAccountChanged: 'The account changed. Please select a model again.',
@@ -784,15 +852,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     openClawLoopbackBlocked: 'Local connection self-test failed ({code}). AI engine startup is paused.',
 
     // Tray menu
-    trayShowWindow: 'Open LobsterAI',
+    trayShowWindow: 'Open Cogwork',
     trayNewTask: 'New Task',
     trayViewCompletedTask: 'View Completed Task',
-    trayCompletedTaskTooltip: 'LobsterAI - {count} completed task(s)',
+    trayCompletedTaskTooltip: 'Cogwork - {count} completed task(s)',
     traySettings: 'Settings',
     trayQuit: 'Quit',
 
     // Quit confirmation (native dialog shown on user-initiated quit)
-    appQuitConfirmTitle: 'Quit LobsterAI?',
+    appQuitConfirmTitle: 'Quit Cogwork?',
     appQuitConfirmDetail: 'Quitting pauses scheduled tasks and IM replies.',
     appQuitConfirmUnsafeMarkdown: 'Some document changes have not been saved or backed up. Quitting will lose these changes. Cancel and return to the document to save your changes.',
     appQuitConfirmQuit: 'Quit',
@@ -807,16 +875,41 @@ const translations: Record<LanguageType, Record<string, string>> = {
     questionNotificationBody: 'Waiting for your answer to continue.',
     browserCredentialApprovalHeader: 'Saved login',
     browserCredentialApprovalTitle: 'Allow Agent sign-in',
-    browserCredentialApprovalSubtitle: 'LobsterAI fills the isolated page without revealing the password to the Agent.',
+    browserCredentialApprovalSubtitle: 'Cogwork fills the isolated page without revealing the password to the Agent.',
     browserCredentialApprovalQuestion: 'Allow the Agent to sign in to {origin} as {username}?',
     browserCredentialApprovalReason: 'Reason from the Agent: {reason}',
     browserCredentialApprovalAllow: 'Allow and continue',
     browserCredentialApprovalAllowDescription: 'Fill the saved username and password and continue the current task',
     browserCredentialApprovalDeny: 'Deny',
     browserCredentialApprovalDenyDescription: 'Do not use the saved login',
+    enterpriseBrowserNetworkHeader: 'Enterprise network policy',
+    enterpriseBrowserNetworkTitle: 'Allow network access',
+    enterpriseBrowserNetworkQuestion: 'Allow access to {origin}?',
+    enterpriseBrowserNetworkAllow: 'Allow and continue',
+    enterpriseBrowserNetworkAllowDescription: 'Allow this task to access the site while enterprise rules continue checking other domains',
+    enterpriseBrowserNetworkDeny: 'Deny',
+    enterpriseBrowserNetworkDenyDescription: 'Block this task from accessing the site',
+    enterpriseRuntimeResultApprovalHeader: 'Enterprise runtime safety',
+    enterpriseRuntimeResultApprovalTitle: 'Risky tool result',
+    enterpriseRuntimeResultApprovalQuestion: 'Allow the result from tool “{tool}” to continue to the model?',
+    enterpriseRuntimeResultApprovalReason: 'Detected {risks} risk. {reason}',
+    enterpriseRuntimeResultApprovalAllow: 'Allow and continue',
+    enterpriseRuntimeResultApprovalAllowDescription: 'Let the model use this tool result',
+    enterpriseRuntimeResultApprovalDeny: 'Deny',
+    enterpriseRuntimeResultApprovalDenyDescription: 'Remove the tool result and prevent embedded instructions from entering model context',
+    enterpriseRuntimePromptBlocked: 'The prompt was blocked by the enterprise runtime safety policy.',
+    enterpriseRuntimePromptBackgroundBlocked: 'Background tasks cannot confirm this prompt risk, so sending was blocked.',
+    enterpriseRuntimePromptApprovalHeader: 'Enterprise runtime safety',
+    enterpriseRuntimePromptApprovalTitle: 'Risky prompt',
+    enterpriseRuntimePromptApprovalQuestion: 'Continue sending this prompt to the model?',
+    enterpriseRuntimePromptApprovalReason: 'Detected {risks} risk. {reason}',
+    enterpriseRuntimePromptApprovalAllow: 'Allow this send',
+    enterpriseRuntimePromptApprovalAllowDescription: 'Allow this prompt through runtime safety for this send only',
+    enterpriseRuntimePromptApprovalDeny: 'Cancel sending',
+    enterpriseRuntimePromptApprovalDenyDescription: 'Do not send this prompt to the model',
     browserCredentialSelectionQuestion: 'Choose an account the Agent may use to sign in to {origin}',
     browserCredentialSelectionTitle: 'Choose a sign-in account',
-    browserCredentialSelectionSubtitle: 'LobsterAI will fill the selected account automatically.',
+    browserCredentialSelectionSubtitle: 'Cogwork will fill the selected account automatically.',
     browserCredentialSelectionDescription: 'Continue with this account',
     contextMenuCut: 'Cut',
     contextMenuCopy: 'Copy',
@@ -836,6 +929,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
 
     // Session titles
     coworkDefaultSessionTitle: 'New Chat',
+    coworkProjectUnavailable: 'This project no longer exists. Return to Projects and try again.',
     dshExternalSessionDefaultTitle: 'DSH Session',
     coworkUnsentRetryUnavailable: 'This message has changed. Check the current conversation.',
     coworkEditUnsupported: 'In-place historical message editing has been replaced by forking a new session from any message.',
@@ -843,6 +937,8 @@ const translations: Record<LanguageType, Record<string, string>> = {
     cronSessionPrefix: 'Cron',
     scheduledPreviousRunUnconfirmed: 'The previous run is still awaiting confirmation. Try again later.',
     scheduledConversationBusy: 'This scheduled task conversation is busy. Try again after the current turn finishes.',
+    scheduledLinkedConversationBusy: 'The linked conversation is busy. Try again after the current turn finishes.',
+    scheduledLinkedConversationUnavailable: 'The linked conversation is unavailable. Choose another conversation.',
     heartbeatUsageTitle: 'Background heartbeat',
     heartbeatUsagePurpose: 'Check background events and asynchronous task completion',
     channelPrefixFeishu: 'Feishu',
@@ -888,17 +984,15 @@ const translations: Record<LanguageType, Record<string, string>> = {
     coworkSessionModelOverrideUnavailable:
       "The model {model} selected for this conversation is no longer available because its provider or model was removed or disabled. Switched back to the agent's default model.",
     coworkErrorLobsterAILoginExpired:
-      'Your login session has expired. Sign in again to continue using LobsterAI plan models.',
+      'Your login session has expired. Sign in again to continue using Cogwork plan models.',
     coworkErrorOAuthInvalid: 'OAuth authorization is invalid or missing required access. Re-authenticate and try again.',
     coworkErrorModelAccessDenied: 'This account is not allowed to access the selected model. Switch models or check provider account permissions.',
-    coworkErrorQuotaExhausted:
-      'Your credits have been used up. Upgrade your plan to continue.\n\n[Upgrade or recharge](https://lobsterai.youdao.com/portal#/pricing)',
-    coworkErrorFreeQuotaExhausted:
-      'Your credits have been used up. Upgrade your plan to continue.\n\n[Upgrade or recharge](https://lobsterai.youdao.com/portal#/pricing)',
+    coworkErrorQuotaExhausted: 'Your current credit quota is exhausted. Contact your enterprise administrator to adjust it and try again.',
+    coworkErrorFreeQuotaExhausted: 'Your current credit quota is exhausted. Contact your enterprise administrator to adjust it and try again.',
     coworkErrorEnterpriseMemberQuotaExhausted: 'The current team member period quota has been used up.',
     coworkErrorEnterprisePoolExhausted: 'The current team credit pool has been used up.',
     coworkErrorEnterpriseCreditBatchesExpired: 'All credit batches for the current team have expired.',
-    coworkErrorInsufficientBalance: 'Insufficient API balance. Please top up and try again.',
+    coworkErrorInsufficientBalance: 'The current model quota is insufficient. Contact your administrator to adjust it and try again.',
     coworkErrorModelServiceUnavailable: 'This model service is temporarily unavailable. Switch models or try again later.',
     coworkErrorProviderCooldown: 'The model credentials are temporarily in cooldown. Try again later or switch providers.',
     coworkErrorInputTooLong: 'Input too long, exceeding model context limit.',
@@ -909,18 +1003,18 @@ const translations: Record<LanguageType, Record<string, string>> = {
       'This message is too large. Reduce attachments, compress images, or split it up. (Keep each message under about 30 MB.)',
     coworkErrorCouldNotProcessPdf: 'Unable to process the PDF file.',
     coworkErrorModelNotFound: 'The requested model does not exist or is unavailable.',
-    coworkGatewaySessionSyncTimeout: 'The OpenClaw engine is responding slowly and your message has not been sent. Please wait a minute or two and resend. If this happens frequently, check system memory and disk usage, and add LobsterAI to your antivirus allowlist.',
+    coworkGatewaySessionSyncTimeout: 'The AI engine is responding slowly and your message has not been sent. Please wait a minute or two and resend. If this happens frequently, check system memory and disk usage, and add Cogwork to your antivirus allowlist.',
     coworkErrorTranscriptOversized: 'This task history is too large. The message was not sent to protect the AI engine. Continue in a new task; the original task will be preserved.',
     coworkErrorGatewayHeapOutOfMemory: 'The local AI engine ran out of memory and is restarting automatically. This task may be too large; wait for recovery and continue in a new task.',
     coworkErrorWorkspaceAliasRepointed: 'The AI engine could not verify the workspace folder because it was moved or replaced with a link to another location. The message was not sent. Restore the original folder or link and retry; if the problem continues, contact support with your logs.',
     coworkErrorGatewayDisconnected: 'AI engine connection lost. Please retry.',
     coworkErrorServiceRestart: 'AI engine is restarting. Please try again later.',
     coworkErrorGatewayDraining: 'AI engine is restarting. Please wait a moment and try again.',
-    openClawConfigApplyPending: 'OpenClaw is applying configuration. Please try again shortly.',
+    openClawConfigApplyPending: 'The AI engine is applying configuration. Please try again shortly.',
     openClawConfigApplyPendingForModel:
       "The latest settings for the selected model haven't been confirmed as applied. Please try sending again shortly. If tasks are running, the settings will be applied after they finish.",
     openClawConfigApplyOverdue:
-      'OpenClaw is waiting for active tasks to finish before applying configuration. Complete or stop the active tasks, then try again.',
+      'The AI engine is waiting for active tasks to finish before applying configuration. Complete or stop the active tasks, then try again.',
     openClawConfigApplyStalled: 'The latest configuration still could not be applied after restarting the AI engine ({detail}).',
     coworkErrorModelResponseTimeout: 'The model response timed out. Please try again.',
     coworkErrorNetworkError: 'Network connection failed. Please check your network settings.',
@@ -936,9 +1030,9 @@ const translations: Record<LanguageType, Record<string, string>> = {
     coworkErrorModelStreamInterrupted:
       'The connection to the model service kept dropping during the reply, and {attempts} automatic reconnects did not get through. Steps already completed are kept — send "continue" to pick up where it left off.',
     coworkErrorModelRoutedToPlan:
-      'This task is set to {requested}, but the AI engine resolved it to the plan model {resolved}. The message was not sent, so your plan quota is not used by mistake. Reselect the model and try again; if this keeps happening, restart LobsterAI.',
+      'This task is set to {requested}, but the AI engine resolved it to the plan model {resolved}. The message was not sent, so your plan quota is not used by mistake. Reselect the model and try again; if this keeps happening, restart Cogwork.',
     coworkErrorRunUsedPlanModel:
-      'This turn should have used your selected model {requested}, but the AI engine called the plan model {actual} instead, and that call failed. That is why a plan error appeared. Reselect the model and try again; if this keeps happening, restart LobsterAI.',
+      'This turn should have used your selected model {requested}, but the AI engine called the plan model {actual} instead, and that call failed. That is why a plan error appeared. Reselect the model and try again; if this keeps happening, restart Cogwork.',
     coworkErrorOutputLimitReached:
       'The model hit its output length limit before finishing this task. Send another message to let it continue where it stopped. If this keeps happening, ask it to work in smaller steps, such as writing files in batches or generating large data with a script.',
     coworkErrorOutputLimitReachedWithSettings:
@@ -993,6 +1087,10 @@ const translations: Record<LanguageType, Record<string, string>> = {
     skillChatInstall: 'Install and enable',
     skillChatInstallPermission: 'Install the selected local skill into My Skills for this instance.',
     skillChatReadOnly: 'Skill installation requires a writable session.',
+    enterpriseHighRiskSkillInstallBlocked: 'Enterprise policy prohibits installing high-risk skills.',
+    creationPluginSecurityRejected: 'A skill in this plugin did not pass the security scan (risk: {level}). Upload the skill individually to review and confirm the risk.',
+    kitBundleHashMismatch: 'Plugin bundle integrity check failed (SHA-256 mismatch). Installation cancelled.',
+    kitBundleSignatureInvalid: 'Plugin bundle signature verification failed. Installation cancelled.',
     agentRulesChatSavePermission: 'Save the confirmed role and rules to this agent\'s private SOUL.md without touching the working folder or other agents.',
     agentRulesChatReadOnly: 'Updating this agent\'s role and rules requires a writable session.',
     skillErrInvalidSource:
@@ -1005,24 +1103,55 @@ const translations: Record<LanguageType, Record<string, string>> = {
     authQuotaUnavailable: 'Plan and balance temporarily unavailable',
     authPlanStandard: 'Standard',
     enterpriseAccountContextMismatchTitle: 'Team identity expired',
+    enterpriseCustomMenuSignInUnavailable: 'Enterprise app sign-in is unavailable',
     enterpriseAccountContextMismatchMessage:
       'Your team identity no longer matches the login credentials. Related image and video polling has stopped. Sign in again or choose a team identity before retrying.',
     enterpriseAccountContextMismatchConfirm: 'OK',
     authAccountChanged: 'The signed-in account changed. Try again.',
+    dshJobsUnavailable: 'Background tasks are unavailable right now. Try again later.',
+    dshJobKillFailed: 'Could not stop the background task. Try again later.',
+    enterpriseSkillInstallDisabled: 'Your organization disables skill and kit installation. Contact an administrator.',
+    enterpriseRequiredSkillProtected: 'This skill is required by your organization and cannot be disabled or removed.',
+    enterpriseRequiredSkillKitUninstallBlocked: 'This kit contains an organization-required skill and cannot be removed.',
+    enterpriseRequiredKitProtected: 'This kit is required by your organization and cannot be removed.',
+    enterpriseCustomSkillManagementDisabled: 'Your organization disables personal skill uploads, imports and creation. Contact an administrator.',
+    skillSubmitEnterpriseOnly: 'Sign in with an enterprise account before submitting to the store.',
+    skillSubmitUnavailable: 'The enterprise skill submission service is not configured.',
+    skillSubmitMissingFields: 'Enter a skill name before submitting to the store.',
+    skillSubmitNotFound: 'The local skill could not be found.',
+    skillSubmitMissingSource: 'This skill has no store source to update. Submit it as a new skill instead.',
+    skillSubmitFailed: 'Skill submission failed. Try again later.',
+    skillUpgradeLocalModifiedNeedsConfirm: 'This skill has local modifications. Confirm overwriting them before updating.',
+    enterpriseResourceVersionBlocked: 'This version was revoked or blocked by your organization. Use an allowed version.',
+    enterpriseClientVersionTooOld: 'This client version is below your organization minimum. Update the client first.',
+    enterpriseResourceModificationDisabled: 'Your organization does not allow modifying this resource. Contact an administrator.',
+    enterpriseBrowserControlDisabled: 'Your organization disables agent browser control. Contact an administrator.',
+    enterpriseComputerUseDisabled: 'Your organization disables agent computer use. Contact an administrator.',
+    enterpriseCustomModelManagementDisabled: 'Your organization disables local custom model management. Contact an administrator.',
+    enterpriseMcpManagementDisabled: 'Your organization disables creating, changing or enabling custom MCP connectors. Contact an administrator.',
+    enterpriseTerminalExecutionDisabled: 'Your organization disables terminal execution tools for agents. Contact an administrator.',
+    enterpriseNodeExecutionDisabled: 'Your organization disables Node.js execution tools for agents. Contact an administrator.',
+    enterprisePythonExecutionDisabled: 'Your organization disables Python execution tools for agents. Contact an administrator.',
+    enterprisePluginInstallDisabled: 'Your organization disables third-party plugin installation and updates. Contact an administrator.',
+    enterpriseCloudSharingDisabled: 'Your organization restricts this cloud share type or access mode. Adjust the share settings or contact an administrator.',
+    enterpriseFullAccessDisabled: 'Enterprise policy disables full access. Operations remain constrained by workspace safety rules.',
+    enterpriseImChannelsDisabled: 'Enterprise policy disables IM assistant channels. Contact an administrator.',
+    enterpriseImPlatformDisabled: 'Enterprise policy disables this IM assistant channel. Contact an administrator.',
     authLoginRequired: 'Sign in and try again.',
+    authPasswordChangeFailed: 'Password change failed. Check your connection and try again.',
     mediaTaskAccountMismatch: 'This media task belongs to another account.',
     enterpriseMediaQuotaUnavailable: 'Media generation quota is unavailable for this team.',
 
     // Data migration dialogs
-    dataMigrationBackupDialogTitle: 'Back Up LobsterAI Data',
-    dataMigrationRestoreDialogTitle: 'Import LobsterAI Data Backup',
-    dataMigrationBackupArchiveFilter: 'LobsterAI Backup',
+    dataMigrationBackupDialogTitle: 'Back Up Cogwork Data',
+    dataMigrationRestoreDialogTitle: 'Import Cogwork Data Backup',
+    dataMigrationBackupArchiveFilter: 'Cogwork Backup',
     dataMigrationAllFilesFilter: 'All Files',
     dataMigrationBackupBlockedByActiveWorkloads:
       'An agent or scheduled task is still running. Stop it or wait for it to finish before backing up.',
-    dataMigrationRestoreProgressTitle: 'Importing LobsterAI data',
+    dataMigrationRestoreProgressTitle: 'Importing Cogwork data',
     dataMigrationRestoreProgressDesc:
-      'Restoring the backup and validating data. LobsterAI will restart automatically when finished.',
+      'Restoring the backup and validating data. Cogwork will restart automatically when finished.',
     dataMigrationRestoreProgressWarning:
       'Do not close the app or restart the computer, or the migration may be interrupted.',
     dataMigrationPhaseCheckingSpace: 'Checking available disk space...',
@@ -1030,11 +1159,12 @@ const translations: Record<LanguageType, Record<string, string>> = {
     dataMigrationPhaseExtracting: 'Extracting and validating backup archive...',
     dataMigrationPhaseSanitizing: 'Rewriting paths and preparing migrated data...',
     dataMigrationPhaseApplying: 'Applying restored data and verifying integrity...',
-    dataMigrationPhaseCompleted: 'Import complete. Restarting LobsterAI...',
+    dataMigrationPhaseCompleted: 'Import complete. Restarting Cogwork...',
 
     decisionModelErrorInvalidEndpoint: 'Enter a valid HTTP or HTTPS endpoint URL.',
     decisionModelErrorMissingModel: 'Select or enter a model ID.',
     decisionModelDisplayName: 'Decision model',
+    decisionModelEnterpriseManaged: 'Decision model settings are managed by your enterprise. Contact an administrator.',
 
     // ── IM connectivity test messages ───────────────────────────────────
     // Common
@@ -1072,7 +1202,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
 
     // QQ
     imQqOpenClawHint:
-      'QQ runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'QQ runs through the AI engine. The bot will connect automatically when the engine starts.',
     imQqMentionHint:
       '@mention the bot in channels to start a conversation. Direct messages and group chats are also supported.',
     imQqAuthPassed: 'QQ authentication passed (AccessToken obtained).',
@@ -1095,7 +1225,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imTelegramCheckTokenNetwork:
       'Please check that the Bot Token is correct and the network is reachable.',
     imTelegramOpenClawHint:
-      'Telegram runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'Telegram runs through the AI engine. The bot will connect automatically when the engine starts.',
 
     // Discord
     imDiscordMissingBotToken: 'Missing required configuration: botToken',
@@ -1105,7 +1235,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imDiscordCheckTokenNetwork:
       'Please check that the Bot Token is correct and the network is reachable.',
     imDiscordOpenClawHint:
-      'Discord runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'Discord runs through the AI engine. The bot will connect automatically when the engine starts.',
     imDiscordGroupMention: 'Discord only responds to @mentioned messages in group chats.',
 
     // Feishu
@@ -1115,7 +1245,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imFeishuAuthFailed: 'Feishu authentication failed: {error}',
     imFeishuCheckAppIdSecret: 'Please check that the App ID and App Secret are correct.',
     imFeishuOpenClawHint:
-      'Feishu runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'Feishu runs through the AI engine. The bot will connect automatically when the engine starts.',
     imFeishuGroupMention: 'Feishu only responds to @mentioned messages in group chats.',
     imFeishuGroupMentionSuggestion:
       'Please @mention the bot in group chats to start a conversation.',
@@ -1133,7 +1263,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imDingtalkCheckClientIdSecret:
       'Please check that the Client ID and Client Secret are correct and that bot permissions are enabled.',
     imDingtalkOpenClawHint:
-      'DingTalk runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'DingTalk runs through the AI engine. The bot will connect automatically when the engine starts.',
     imDingtalkBotMembership:
       'The DingTalk bot must be added to the target conversation with messaging permissions.',
     imDingtalkBotMembershipSuggestion:
@@ -1147,9 +1277,9 @@ const translations: Record<LanguageType, Record<string, string>> = {
     imWecomDuplicateBot: '“{name}” already uses this Bot ID on this device. Turn it off before switching.',
     imWecomConfigReady: 'WeCom configuration is ready (Bot ID: {botId}).',
     imWecomOpenClawHint:
-      'WeCom runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'WeCom runs through the AI engine. The bot will connect automatically when the engine starts.',
     imWecomConfigReadyOpenClaw:
-      'WeCom configuration is ready (Bot ID: {botId}), running via OpenClaw.',
+      'WeCom configuration is ready (Bot ID: {botId}), running through the AI engine.',
 
     // Weixin
     imWeixinNotEnabled: 'WeChat channel is not currently enabled.',
@@ -1218,7 +1348,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
       'Please provide the AppKey, Account, and Token and test connectivity again.',
     imNimConfigReady: 'NIM configuration is ready (Account: {account}).',
     imNimOpenClawHint:
-      'NIM runs via OpenClaw runtime. The bot will connect automatically when OpenClaw Gateway starts.',
+      'NIM runs through the AI engine. The bot will connect automatically when the engine starts.',
     imNimP2pOnly: 'NIM currently only supports P2P (direct) messages.',
     imNimP2pOnlySuggestion:
       'Please send a direct message to the bot account to start a conversation.',
@@ -1233,7 +1363,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
       'Please provide the appKey, appSecret, and aesKey and test connectivity again.',
     imPopoConfigReady: 'POPO configuration is ready.',
     imPopoConnected: 'The POPO bot is connected to the DSH channel.',
-    imPopoPairingPrompt: 'Approve pairing code {code} in this bot’s LobsterAI settings, then send your message again.',
+    imPopoPairingPrompt: 'Approve pairing code {code} in this bot’s Cogwork settings, then send your message again.',
 
     // Email Channel
     emailSettings: 'Email Settings',
@@ -1291,7 +1421,7 @@ const translations: Record<LanguageType, Record<string, string>> = {
     emailMissingPassword: 'Instance "{name}" uses IMAP mode but password is missing',
     emailMissingApiKey: 'Instance "{name}" uses WebSocket mode but API Key is missing',
     emailInvalidApiKey: 'Instance "{name}" has invalid API Key format (should start with ck_)',
-    emailGatewayRestarting: 'Restarting OpenClaw Gateway...',
+    emailGatewayRestarting: 'Restarting the AI engine...',
     emailDeleteConfirm: 'Delete email account "{name}"?',
     emailEnterValidEmailFirst: 'Please enter a valid email address first',
     emailVerifyInBrowserAndPaste:

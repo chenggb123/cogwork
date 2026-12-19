@@ -35,6 +35,7 @@ import {
   SETTINGS_META_TEXT,
   SETTINGS_SECTION_TITLE_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import ThemedSelect from '../ui/ThemedSelect';
 import {
   applyProviderPresetToDraft,
@@ -1120,10 +1121,12 @@ const EmailSkillConfig: React.FC<EmailSkillConfigProps> = ({ onRegisterDirtyGuar
         <Modal
           onClose={() => setPendingDeleteAccountId(null)}
           onEscape={() => setPendingDeleteAccountId(null)}
-          overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-          className="w-full max-w-sm rounded-xl border border-border bg-surface p-5 shadow-2xl"
+          role="alertdialog"
+          ariaLabelledby="email-account-delete-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
         >
-          <div className="text-sm font-semibold text-foreground">
+          <div id="email-account-delete-title" className="text-sm font-semibold text-foreground">
             {i18nService.t('confirmDelete')}
           </div>
           <p className="mt-2 text-xs leading-5 text-secondary">

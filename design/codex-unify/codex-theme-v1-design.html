@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork · Codex Light Theme Proposal</title>
+  <style>
+    @font-face {
+      font-family: "Manrope";
+      src: url("../../src/renderer/assets/fonts/manrope-latin-var.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --accent: #339cff;
+      --accent-hover: #248de9;
+      --accent-tint: #eef7ff;
+      --accent-tint-strong: #dcf0ff;
+      --ink: #1a1c1f;
+      --surface: #ffffff;
+      --canvas: #ffffff;
+      --chrome: #f6f9fc;
+      --soft: #f3f4f6;
+      --soft-strong: #eaedf0;
+      --text: #1a1c1f;
+      --secondary: #5d6269;
+      --muted: #7d838a;
+      --border: #e7eaee;
+      --border-strong: #d9dee4;
+      --diff-added: #00a240;
+      --diff-removed: #ba2623;
+      --skill: #924ff7;
+      --shadow-app: 0 34px 90px rgba(24, 34, 48, .13), 0 8px 26px rgba(24, 34, 48, .06);
+      --shadow-float: 0 14px 34px rgba(24, 34, 48, .10), 0 2px 7px rgba(24, 34, 48, .05);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 1920px;
+      height: 1220px;
+      margin: 0;
+      overflow: hidden;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 0%, rgba(51, 156, 255, .11), transparent 28%),
+        linear-gradient(180deg, #f3f6f9 0%, #edf1f5 100%);
+      font-family: "Manrope", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea { font: inherit; }
+    svg { display: block; }
+    .icon {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .board {
+      width: 100%;
+      height: 100%;
+      padding: 42px 54px 46px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .board-header {
+      min-height: 88px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      color: #2e7cc4;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .headline-row {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+    }
+
+    .board h1 {
+      margin: 0;
+      font-size: 38px;
+      line-height: 1.08;
+      font-weight: 700;
+      letter-spacing: -.045em;
+    }
+
+    .board-subtitle {
+      margin: 10px 0 0;
+      color: var(--secondary);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .proposal-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 3px;
+    }
+
+    .meta-chip {
+      height: 30px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(26, 28, 31, .09);
+      background: rgba(255, 255, 255, .74);
+      color: #454a51;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: .02em;
+      backdrop-filter: blur(10px);
+    }
+
+    .meta-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(51, 156, 255, .14);
+    }
+
+    .board-main {
+      min-height: 0;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1340px minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .app-window {
+      position: relative;
+      width: 1340px;
+      height: 930px;
+      overflow: hidden;
+      border: 1px solid rgba(26, 28, 31, .10);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-app);
+    }
+
+    .titlebar {
+      height: 48px;
+      display: grid;
+      grid-template-columns: 252px minmax(0, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .titlebar-brand-column {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      background: var(--chrome);
+      border-right: 1px solid var(--border);
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+      background: #ffffff url("../../public/logo.png") center / 82% no-repeat;
+      box-shadow: 0 1px 2px rgba(26, 28, 31, .08), inset 0 1px 0 rgba(255, 255, 255, .8);
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -.045em;
+      white-space: nowrap;
+    }
+
+    .wordmark-accent { color: var(--accent); }
+
+    .titlebar-main {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 0 18px;
+    }
+
+    .titlebar-tools {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: #6e747c;
+    }
+
+    .window-buttons {
+      display: flex;
+      align-items: center;
+      height: 48px;
+    }
+
+    .window-button {
+      width: 42px;
+      height: 47px;
+      display: grid;
+      place-items: center;
+      color: #646a72;
+    }
+
+    .window-button.close {
+      width: 46px;
+    }
+
+    .app-body {
+      height: 882px;
+      display: grid;
+      grid-template-columns: 252px minmax(0, 1fr);
+    }
+
+    .sidebar {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 12px 12px;
+      background: var(--chrome);
+      border-right: 1px solid var(--border);
+    }
+
+    .workspace-switcher {
+      height: 38px;
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 10px;
+      color: #434950;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .workspace-mark {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .workspace-switcher .icon {
+      width: 13px;
+      height: 13px;
+      margin-left: auto;
+      color: var(--muted);
+    }
+
+    .new-task {
+      height: 40px;
+      margin-top: 10px;
+      padding: 0 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-radius: 11px;
+      background: var(--accent-tint);
+      box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px rgba(51, 156, 255, .10);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .new-task .icon {
+      color: var(--accent);
+    }
+
+    .shortcut {
+      margin-left: auto;
+      color: #89919a;
+      font-size: 10px;
+      font-weight: 550;
+    }
+
+    .nav {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .nav-item {
+      height: 34px;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-radius: 10px;
+      color: #555c64;
+      font-size: 12.5px;
+      font-weight: 520;
+    }
+
+    .nav-item .icon {
+      width: 16px;
+      height: 16px;
+      color: #6d747c;
+    }
+
+    .nav-item .nav-note {
+      margin-left: auto;
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 650;
+    }
+
+    .sidebar-rule {
+      height: 1px;
+      margin: 12px 4px 11px;
+      background: var(--border);
+    }
+
+    .section-head {
+      padding: 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #868d95;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+    }
+
+    .section-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: #7e858d;
+    }
+
+    .agent-row {
+      height: 34px;
+      margin-top: 7px;
+      padding: 0 7px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: #424850;
+      font-size: 12px;
+      font-weight: 640;
+    }
+
+    .agent-row .icon {
+      width: 14px;
+      height: 14px;
+      color: #777e86;
+    }
+
+    .task-list {
+      margin-top: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .task-item {
+      min-height: 33px;
+      padding: 0 10px 0 30px;
+      display: flex;
+      align-items: center;
+      border-radius: 9px;
+      color: #60666e;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .task-item.active {
+      color: var(--ink);
+      font-weight: 620;
+      background: var(--surface);
+      box-shadow: 0 0 0 1px rgba(26, 28, 31, .055), 0 1px 2px rgba(26, 28, 31, .035);
+    }
+
+    .task-item.active::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      margin-left: -16px;
+      margin-right: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(51, 156, 255, .12);
+    }
+
+    .sidebar-spacer { flex: 1; }
+
+    .sidebar-footer {
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .utility-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px 8px;
+      color: #6e757d;
+      font-size: 11px;
+    }
+
+    .utility-placeholder {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .profile-card {
+      height: 52px;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, .72);
+      border: 1px solid rgba(26, 28, 31, .065);
+      box-shadow: 0 1px 2px rgba(26, 28, 31, .025);
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(51, 156, 255, .18);
+      background: var(--accent-tint);
+      color: #176bb9;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .profile-copy {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .profile-name {
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 680;
+      line-height: 1.35;
+    }
+
+    .profile-department {
+      margin-top: 1px;
+      color: #7a8189;
+      font-size: 10.5px;
+      line-height: 1.35;
+    }
+
+    .profile-chevron {
+      color: #8a9199;
+    }
+
+    .main-panel {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+    }
+
+    .session-header {
+      height: 52px;
+      padding: 0 20px 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #737a82;
+      font-size: 12px;
+      font-weight: 560;
+    }
+
+    .breadcrumb-current {
+      color: var(--ink);
+      font-weight: 660;
+    }
+
+    .session-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #747b83;
+    }
+
+    .icon-button {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      color: inherit;
+    }
+
+    .conversation {
+      min-height: 0;
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .conversation-inner {
+      width: 850px;
+      margin: 0 auto;
+      padding: 30px 6px 178px;
+    }
+
+    .user-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 24px;
+    }
+
+    .user-bubble {
+      max-width: 540px;
+      padding: 10px 15px;
+      border-radius: 15px 15px 5px 15px;
+      background: #f2f3f5;
+      color: #2f3338;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .assistant-row {
+      display: grid;
+      grid-template-columns: 26px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .assistant-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid rgba(51, 156, 255, .18);
+      background: #ffffff url("../../public/logo.png") center / 82% no-repeat;
+    }
+
+    .assistant-content {
+      padding-top: 1px;
+      color: #262a2e;
+      font-size: 13px;
+      line-height: 1.72;
+    }
+
+    .assistant-content p {
+      margin: 0 0 11px;
+    }
+
+    .assistant-content strong {
+      font-weight: 690;
+    }
+
+    .result-list {
+      margin: 4px 0 14px;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 6px;
+    }
+
+    .result-list li {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: #454b52;
+    }
+
+    .result-check {
+      width: 16px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--accent-tint);
+      color: var(--accent);
+    }
+
+    .result-check .icon {
+      width: 10px;
+      height: 10px;
+      stroke-width: 2.2;
+    }
+
+    .skill-chip {
+      height: 24px;
+      padding: 0 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(146, 79, 247, .18);
+      background: rgba(146, 79, 247, .075);
+      color: #4e2c8d;
+      font-size: 10.5px;
+      font-weight: 660;
+      vertical-align: middle;
+    }
+
+    .skill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--skill);
+    }
+
+    .change-card {
+      margin-top: 15px;
+      overflow: hidden;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(26, 28, 31, .035);
+    }
+
+    .change-head {
+      min-height: 45px;
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 660;
+    }
+
+    .change-icon {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--soft);
+      color: #50565e;
+    }
+
+    .change-count {
+      color: var(--diff-added);
+    }
+
+    .change-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #6f767e;
+      font-weight: 560;
+    }
+
+    .change-button {
+      height: 27px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #30353a;
+    }
+
+    .change-body {
+      padding: 11px 13px 12px;
+      display: grid;
+      gap: 7px;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 10.5px;
+      line-height: 1.55;
+    }
+
+    .change-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #555b62;
+    }
+
+    .diff-sign.added { color: var(--diff-added); font-weight: 700; }
+    .diff-sign.removed { color: var(--diff-removed); font-weight: 700; }
+
+    .assistant-followup {
+      margin: 17px 0 0;
+      color: #555b62;
+    }
+
+    .composer-wrap {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 22px 0 18px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0), #ffffff 28%);
+    }
+
+    .composer {
+      width: 850px;
+      margin: 0 auto;
+      border: 1px solid var(--accent);
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(51, 156, 255, .15), 0 16px 42px rgba(27, 38, 51, .09);
+    }
+
+    .composer-placeholder {
+      min-height: 61px;
+      padding: 17px 18px 8px;
+      color: #8a9198;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .composer-toolbar {
+      min-height: 47px;
+      padding: 6px 8px 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .composer-tool {
+      height: 30px;
+      padding: 0 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 9px;
+      color: #535a62;
+      font-size: 11px;
+      font-weight: 590;
+    }
+
+    .composer-tool.icon-only {
+      width: 30px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .composer-tool .icon {
+      width: 15px;
+      height: 15px;
+    }
+
+    .composer-tool .icon.plus {
+      width: 18px;
+      height: 18px;
+      color: #686f77;
+    }
+
+    .composer-tool.with-divider {
+      border-left: 1px solid var(--border);
+      border-radius: 0;
+      padding-left: 11px;
+    }
+
+    .composer-tool.skill {
+      color: #5e3ca0;
+      background: rgba(146, 79, 247, .075);
+    }
+
+    .composer-spacer { flex: 1; }
+
+    .model-tool {
+      padding-right: 5px;
+      color: #464c53;
+    }
+
+    .model-tool .chevron {
+      width: 12px;
+      height: 12px;
+      color: #8a9198;
+    }
+
+    .voice-tool {
+      color: #6b727a;
+    }
+
+    .send-button {
+      width: 31px;
+      height: 31px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--ink);
+      color: #ffffff;
+      box-shadow: 0 2px 5px rgba(26, 28, 31, .18);
+    }
+
+    .send-button .icon {
+      width: 15px;
+      height: 15px;
+      stroke-width: 2.1;
+    }
+
+    .composer-hint {
+      margin-top: 8px;
+      text-align: center;
+      color: #9aa0a7;
+      font-size: 9.5px;
+    }
+
+    .side-panel {
+      height: 930px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .panel-card {
+      padding: 23px 23px 22px;
+      border-radius: 18px;
+      border: 1px solid rgba(26, 28, 31, .08);
+      background: rgba(255, 255, 255, .84);
+      box-shadow: 0 10px 30px rgba(24, 34, 48, .035);
+      backdrop-filter: blur(12px);
+    }
+
+    .panel-kicker {
+      color: #808890;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .panel-title {
+      margin: 8px 0 0;
+      font-size: 20px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: -.035em;
+    }
+
+    .panel-subtitle {
+      margin: 8px 0 0;
+      color: #727981;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .principle-card {
+      padding-bottom: 20px;
+    }
+
+    .principle-stack {
+      margin-top: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .principle-row {
+      min-height: 68px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      border-radius: 13px;
+      border: 1px solid rgba(26, 28, 31, .065);
+      background: #fbfcfd;
+    }
+
+    .principle-sample {
+      width: 46px;
+      height: 38px;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 11px;
+    }
+
+    .principle-sample.accent {
+      background: var(--accent-tint);
+      box-shadow: inset 2px 0 0 var(--accent);
+      color: var(--accent);
+    }
+
+    .principle-sample.action {
+      background: var(--ink);
+      color: #ffffff;
+      box-shadow: 0 5px 12px rgba(26, 28, 31, .16);
+    }
+
+    .principle-copy strong {
+      display: block;
+      font-size: 12.5px;
+      line-height: 1.3;
+      font-weight: 700;
+    }
+
+    .principle-copy span {
+      display: block;
+      margin-top: 4px;
+      color: #7a8189;
+      font-size: 10.5px;
+      line-height: 1.45;
+    }
+
+    .tokens-card {
+      flex: 1;
+    }
+
+    .swatch-grid {
+      margin-top: 19px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .swatch {
+      position: relative;
+      min-height: 85px;
+      padding: 12px;
+      overflow: hidden;
+      border-radius: 13px;
+      border: 1px solid rgba(26, 28, 31, .075);
+      background: #ffffff;
+    }
+
+    .swatch::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: var(--swatch);
+    }
+
+    .swatch.accent { --swatch: #339cff; }
+    .swatch.ink { --swatch: #1a1c1f; }
+    .swatch.surface { --swatch: #ffffff; }
+    .swatch.added { --swatch: #00a240; }
+    .swatch.removed { --swatch: #ba2623; }
+    .swatch.skill { --swatch: #924ff7; }
+
+    .swatch-chip {
+      width: 25px;
+      height: 25px;
+      margin-top: 4px;
+      border-radius: 8px;
+      border: 1px solid rgba(26, 28, 31, .09);
+      background: var(--swatch);
+    }
+
+    .swatch.surface .swatch-chip {
+      background:
+        linear-gradient(45deg, #eff1f3 25%, transparent 25%) 0 0 / 8px 8px,
+        linear-gradient(-45deg, #eff1f3 25%, transparent 25%) 0 4px / 8px 8px,
+        #ffffff;
+    }
+
+    .swatch-name {
+      margin-top: 8px;
+      color: #353a40;
+      font-size: 11px;
+      font-weight: 680;
+      line-height: 1.2;
+    }
+
+    .swatch-value {
+      margin-top: 3px;
+      color: #848b93;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 9.5px;
+      letter-spacing: -.02em;
+    }
+
+    .contrast-card {
+      padding-bottom: 19px;
+    }
+
+    .contrast-list {
+      margin-top: 17px;
+      display: grid;
+      gap: 9px;
+    }
+
+    .contrast-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #50565e;
+      font-size: 11px;
+      font-weight: 580;
+    }
+
+    .contrast-value {
+      min-width: 56px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 5px;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .contrast-value.pass { color: #217a50; }
+    .contrast-value.fail { color: var(--diff-removed); }
+
+    .usage-note {
+      margin-top: 15px;
+      padding: 11px 12px;
+      border-radius: 11px;
+      background: var(--accent-tint);
+      color: #3b607f;
+      font-size: 10.5px;
+      line-height: 1.5;
+    }
+
+    .usage-note strong {
+      color: #214967;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3.2 1.8"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 19c0-2.3-1.8-4-4-4s-4 1.7-4 4"/><circle cx="12" cy="9" r="3"/><path d="M19 18.5c0-1.8-1-3.2-2.8-3.7M5 18.5c0-1.8 1-3.2 2.8-3.7"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5"/><path d="M7.2 16.8 5.8 18.2a2.8 2.8 0 1 1-4-4l3-3a2.8 2.8 0 0 1 4 0"/><path d="m16.8 7.2 1.4-1.4a2.8 2.8 0 0 1 4 4l-3 3a2.8 2.8 0 0 1-4 0" transform="translate(-1)"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5h6l2 2h9v8.2a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9.5 5 5 5-5"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 7 5 5-5 5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m6.5 12.5 3.4 3.4 7.6-8"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h6l4 4V20H7z"/><path d="M13 3.5v4h4"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m8.5 12.8 6.7-6.7a3 3 0 0 1 4.2 4.2l-8 8a5 5 0 0 1-7.1-7.1l8-8"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7V21M9 21h6"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.3 4.2L17.5 8.5l-4.2 1.3L12 14l-1.3-4.2-4.2-1.3 4.2-1.3z"/><path d="m18.5 14 .7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></symbol>
+  </svg>
+
+  <main class="board">
+    <header class="board-header">
+      <div>
+        <div class="eyebrow">Cogwork · Codex theme v1</div>
+        <div class="headline-row">
+          <h1>更轻、更清楚的 Codex 工作台</h1>
+        </div>
+        <p class="board-subtitle">Accent 负责引导与状态，Ink 负责关键操作。用更克制的色彩层级，统一桌面端与主题体验。</p>
+      </div>
+      <div class="proposal-meta">
+        <span class="meta-chip"><span class="meta-dot"></span> Light theme</span>
+        <span class="meta-chip">Design draft · 01</span>
+      </div>
+    </header>
+
+    <section class="board-main">
+      <div class="app-window" id="app-window">
+        <div class="titlebar">
+          <div class="titlebar-brand-column">
+            <div class="brand-lockup">
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+            </div>
+          </div>
+          <div class="titlebar-main">
+            <div class="titlebar-tools">
+              <span class="icon-button"><svg class="icon"><use href="#i-panel"/></svg></span>
+              <span class="icon-button"><svg class="icon"><use href="#i-search"/></svg></span>
+            </div>
+            <div class="window-buttons">
+              <span class="window-button">−</span>
+              <span class="window-button">□</span>
+              <span class="window-button close">×</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="app-body">
+          <aside class="sidebar">
+            <div class="workspace-switcher">
+              <span class="workspace-mark">福</span>
+              <span>福田康明斯</span>
+              <svg class="icon"><use href="#i-chevron-down"/></svg>
+            </div>
+
+            <div class="new-task">
+              <svg class="icon"><use href="#i-plus"/></svg>
+              <span>新建任务</span>
+              <span class="shortcut">Ctrl K</span>
+            </div>
+
+            <div class="nav">
+              <div class="nav-item">
+                <svg class="icon"><use href="#i-clock"/></svg>
+                <span>定时任务</span>
+              </div>
+              <div class="nav-item">
+                <svg class="icon"><use href="#i-users"/></svg>
+                <span>专家广场</span>
+                <span class="nav-note">企业精选</span>
+              </div>
+              <div class="nav-item">
+                <svg class="icon"><use href="#i-link"/></svg>
+                <span>套件·技能·连接器</span>
+              </div>
+              <div class="nav-item">
+                <svg class="icon"><use href="#i-folder"/></svg>
+                <span>我的文件</span>
+              </div>
+            </div>
+
+            <div class="sidebar-rule"></div>
+
+            <div class="section-head">
+              <span>我的 Agent</span>
+              <span class="section-actions">
+                <svg class="icon" style="width:14px;height:14px"><use href="#i-plus"/></svg>
+              </span>
+            </div>
+
+            <div class="agent-row">
+              <svg class="icon"><use href="#i-chevron-down"/></svg>
+              <span>主 Agent</span>
+            </div>
+
+            <div class="task-list">
+              <div class="task-item active">企业知识库接入方案</div>
+              <div class="task-item">检查本周模型用量</div>
+              <div class="task-item">整理项目进展</div>
+              <div class="task-item">季度运维复盘</div>
+              <div class="task-item">准备客户交付清单</div>
+              <div class="task-item">连接器权限策略</div>
+            </div>
+
+            <div class="sidebar-spacer"></div>
+
+            <div class="sidebar-footer">
+              <div class="utility-row">
+                <span class="utility-placeholder">
+                  <svg class="icon" style="width:14px;height:14px"><use href="#i-folder"/></svg>
+                  <span>工作区与帮助</span>
+                </span>
+                <svg class="icon" style="width:14px;height:14px"><use href="#i-more"/></svg>
+              </div>
+              <div class="profile-card">
+                <span class="avatar">超</span>
+                <span class="profile-copy">
+                  <span class="profile-name">超级管理员</span>
+                  <span class="profile-department">研发中心</span>
+                </span>
+                <svg class="icon profile-chevron" style="width:13px;height:13px"><use href="#i-chevron-down"/></svg>
+              </div>
+            </div>
+          </aside>
+
+          <section class="main-panel">
+            <div class="session-header">
+              <div class="breadcrumbs">
+                <span>主 Agent</span>
+                <svg class="icon" style="width:12px;height:12px"><use href="#i-chevron-right"/></svg>
+                <span class="breadcrumb-current">企业知识库接入方案</span>
+              </div>
+              <div class="session-actions">
+                <span class="icon-button"><svg class="icon"><use href="#i-share"/></svg></span>
+                <span class="icon-button"><svg class="icon"><use href="#i-more"/></svg></span>
+              </div>
+            </div>
+
+            <div class="conversation">
+              <div class="conversation-inner">
+                <div class="user-row">
+                  <div class="user-bubble">帮我把企业的知识库接入桌面端，并同步给团队使用。</div>
+                </div>
+
+                <div class="assistant-row">
+                  <span class="assistant-mark" aria-hidden="true"></span>
+                  <div class="assistant-content">
+                    <p>已完成企业知识库的接入配置，并验证了桌面端、管理后台与连接器的同步链路。</p>
+
+                    <ul class="result-list">
+                      <li>
+                        <span class="result-check"><svg class="icon"><use href="#i-check"/></svg></span>
+                        <span>同步 <strong>12 个连接器</strong>、<strong>4 个技能</strong>与 <strong>2 个专家</strong></span>
+                      </li>
+                      <li>
+                        <span class="result-check"><svg class="icon"><use href="#i-check"/></svg></span>
+                        <span>本地模型路由、权限策略与企业额度已生效</span>
+                      </li>
+                      <li>
+                        <span class="result-check"><svg class="icon"><use href="#i-check"/></svg></span>
+                        <span>团队登录后即可看到已分配的知识库资源</span>
+                      </li>
+                    </ul>
+
+                    <p>
+                      本次任务已应用
+                      <span class="skill-chip"><span class="skill-dot"></span>知识库同步 · Skill</span>
+                      ，后续新增资料会自动进入索引队列。
+                    </p>
+
+                    <div class="change-card">
+                      <div class="change-head">
+                        <span class="change-icon"><svg class="icon"><use href="#i-file"/></svg></span>
+                        <span>已更新 2 个配置文件</span>
+                        <span class="change-count">+24</span>
+                        <span class="change-actions">
+                          <span>撤销</span>
+                          <span class="change-button">查看变更</span>
+                        </span>
+                      </div>
+                      <div class="change-body">
+                        <div class="change-line"><span class="diff-sign added">+</span><span>knowledge.connector = "enterprise-kb"</span></div>
+                        <div class="change-line"><span class="diff-sign added">+</span><span>sync.scope = "organization"</span></div>
+                        <div class="change-line"><span class="diff-sign removed">−</span><span>knowledge.connector = "local-demo"</span></div>
+                      </div>
+                    </div>
+
+                    <p class="assistant-followup">需要我继续把知识库权限同步到“研发中心”吗？</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="composer-wrap">
+                <div class="composer">
+                  <div class="composer-placeholder">继续输入，或描述下一步任务…</div>
+                  <div class="composer-toolbar">
+                    <span class="composer-tool icon-only">
+                      <svg class="icon plus"><use href="#i-plus"/></svg>
+                    </span>
+                    <span class="composer-tool with-divider">
+                      <svg class="icon"><use href="#i-users"/></svg>
+                      <span>主 Agent</span>
+                      <svg class="icon" style="width:12px;height:12px"><use href="#i-chevron-down"/></svg>
+                    </span>
+                    <span class="composer-tool skill">
+                      <span class="skill-dot"></span>
+                      <span>知识库同步</span>
+                    </span>
+                    <span class="composer-spacer"></span>
+                    <span class="composer-tool model-tool">
+                      <svg class="icon"><use href="#i-spark"/></svg>
+                      <span>Qwen4 35B</span>
+                      <svg class="icon chevron"><use href="#i-chevron-down"/></svg>
+                    </span>
+                    <span class="composer-tool icon-only voice-tool">
+                      <svg class="icon"><use href="#i-mic"/></svg>
+                    </span>
+                    <span class="send-button">
+                      <svg class="icon"><use href="#i-arrow-up"/></svg>
+                    </span>
+                  </div>
+                </div>
+                <div class="composer-hint">内容由 AI 生成，请核实重要信息</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <section class="panel-card principle-card">
+          <div class="panel-kicker">Core principle</div>
+          <h2 class="panel-title">Accent ≠ Action</h2>
+          <p class="panel-subtitle">亮蓝表达“在哪里、进行中”；墨色表达“现在执行”。两者分开，界面会更像 Codex。</p>
+
+          <div class="principle-stack">
+            <div class="principle-row">
+              <span class="principle-sample accent">
+                <svg class="icon"><use href="#i-spark"/></svg>
+              </span>
+              <span class="principle-copy">
+                <strong>Accent · #339CFF</strong>
+                <span>选中引导、焦点环、链接、进度与状态点</span>
+              </span>
+            </div>
+            <div class="principle-row">
+              <span class="principle-sample action">
+                <svg class="icon"><use href="#i-arrow-up"/></svg>
+              </span>
+              <span class="principle-copy">
+                <strong>Action · #1A1C1F</strong>
+                <span>发送、确认、创建等关键实心按钮</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-card tokens-card">
+          <div class="panel-kicker">Theme tokens</div>
+          <h2 class="panel-title">Codex Light</h2>
+          <p class="panel-subtitle">核心色精确采用 Codex 配置；中性色由 Accent 与 Ink 延展。</p>
+
+          <div class="swatch-grid">
+            <div class="swatch accent">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Accent</div>
+              <div class="swatch-value">#339CFF</div>
+            </div>
+            <div class="swatch ink">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Ink</div>
+              <div class="swatch-value">#1A1C1F</div>
+            </div>
+            <div class="swatch surface">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Surface</div>
+              <div class="swatch-value">#FFFFFF</div>
+            </div>
+            <div class="swatch added">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Diff added</div>
+              <div class="swatch-value">#00A240</div>
+            </div>
+            <div class="swatch removed">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Diff removed</div>
+              <div class="swatch-value">#BA2623</div>
+            </div>
+            <div class="swatch skill">
+              <div class="swatch-chip"></div>
+              <div class="swatch-name">Skill</div>
+              <div class="swatch-value">#924FF7</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-card contrast-card">
+          <div class="panel-kicker">Contrast guardrail</div>
+          <h2 class="panel-title">可读性规则</h2>
+          <div class="contrast-list">
+            <div class="contrast-row">
+              <span>Ink on Surface</span>
+              <span class="contrast-value pass">17.08:1 ✓</span>
+            </div>
+            <div class="contrast-row">
+              <span>Ink on Accent</span>
+              <span class="contrast-value pass">5.97:1 ✓</span>
+            </div>
+            <div class="contrast-row">
+              <span>White on Accent</span>
+              <span class="contrast-value fail">2.86:1 ×</span>
+            </div>
+          </div>
+          <div class="usage-note">
+            <strong>设计约束：</strong>Accent 作为背景时搭配 Ink 文字；所有小号白字实心按钮统一使用 Ink。
+          </div>
+        </section>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,3 +1,7 @@
+import type {
+  EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionNotice,
+} from '../enterpriseAccount/sensitiveDataPolicy';
 import {
   buildSelectedTextPromptSection,
   type CoworkSelectedTextSnippet,
@@ -57,12 +61,16 @@ export interface CoworkBtwSubmitRequest {
   sessionId: string;
   question: string;
   runId: string;
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
 }
 
 export interface CoworkBtwSubmitResponse {
   success: boolean;
   runId: string;
   error?: string;
+  code?: string;
+  cancelled?: boolean;
+  enterpriseSensitiveData?: EnterpriseSensitiveDataSubmissionNotice;
 }
 
 export interface CoworkBtwAbortRequest {

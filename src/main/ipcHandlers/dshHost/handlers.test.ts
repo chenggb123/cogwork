@@ -29,6 +29,7 @@ import {
   buildEnrichedPluginEntries,
   classifyBundleSurface,
   extractPanelMetadataFromClientSource,
+  gatedDshPlugins,
   isAllowedDshEmbedWebviewUrl,
   normalizePluginUpdateOutcome,
   readInstalledProfilePlugins,
@@ -39,6 +40,15 @@ import {
   validatePluginInstallSpecifier,
   validatePluginPackageName,
 } from './handlers';
+
+test('gates all bundled DSH plugins through the single enterprise feature switch', () => {
+  const plugins = [
+    { name: '@acme/tools', specifier: '@acme/tools@1.0.0' },
+    { name: '@acme/reader', specifier: '@acme/reader@1.0.0' },
+  ];
+  expect(gatedDshPlugins(plugins, true)).toEqual(plugins);
+  expect(gatedDshPlugins(plugins, false)).toEqual([]);
+});
 
 const {
   registeredHandlers,
@@ -442,6 +452,40 @@ describe('registerDshHostHandlers plugin IPC', () => {
     const metaRes = await installHandler({}, 'pkg;echo pwned') as { ok: boolean; error?: string };
     expect(metaRes.ok).toBe(false);
     expect(mockManager.restart).not.toHaveBeenCalled();
+  });
+
+  test('enterprise policy refuses plugin install and update before reaching the host', async () => {
+    const getHostManager = vi.fn(() => null);
+    registerDshHostHandlers({
+      getHostManager,
+      getRuntimeDir: () => '',
+      getExecutablePath: () => process.execPath,
+      isPluginInstallAllowed: () => false,
+    });
+    const install = await registeredHandlers.get(DshHostIpc.InstallPlugin)!({}, {
+      spec: '@example/plugin',
+    }) as { ok: boolean; error?: string };
+    expect(install.ok).toBe(false);
+    const update = await registeredHandlers.get(DshHostIpc.UpdatePlugin)!({}, {
+      name: '@example/plugin',
+      version: '1.0.1',
+    }) as { ok: boolean; outcome?: string };
+    expect(update.ok).toBe(false);
+    expect(update.outcome).toBe(DshPluginUpdateOutcomeKind.CheckRefused);
+    const remove = await registeredHandlers.get(DshHostIpc.RemovePlugin)!({}, '@example/plugin') as {
+      ok: boolean;
+      error?: string;
+    };
+    expect(remove.ok).toBe(false);
+    expect(remove.error).toBeTruthy();
+    const toggle = await registeredHandlers.get(DshHostIpc.SetPluginEnabled)!(
+      {},
+      '@example/plugin',
+      false,
+    ) as { ok: boolean; error?: string };
+    expect(toggle.ok).toBe(false);
+    expect(toggle.error).toBeTruthy();
+    expect(getHostManager).not.toHaveBeenCalled();
   });
 });
 

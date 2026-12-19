@@ -10,12 +10,19 @@ import { type CreditQuotaSnapshot, getCreditQuotaSnapshot } from '../../services
 export interface UserProfile {
   yid: string;
   nickname: string;
+  name?: string;
+  displayName?: string;
+  email?: string;
   avatarUrl: string | null;
+  departmentId?: string | null;
+  departmentName?: string | null;
+  organizationName?: string;
   phone?: string | null;   // exchange endpoint only, always null currently
   userId?: string;         // exchange endpoint only (string "6")
   id?: number;             // profile endpoint only (number 6)
   status?: number;         // profile endpoint only
   accountMode?: 'personal' | 'enterprise';
+  passwordChangeRequired?: boolean;
 }
 
 export interface UserQuota {
@@ -192,6 +199,9 @@ const authSlice = createSlice({
       state.profileSummary = null;
       state.ownerAccountKey = null;
     },
+    setUserProfile(state, action: PayloadAction<UserProfile>) {
+      state.user = action.payload;
+    },
     invalidateAuthAccountContext(state) {
       state.accountGeneration += 1;
       state.quota = null;
@@ -265,6 +275,7 @@ export const {
   setLoggedIn,
   setLoggedOut,
   setProfileSummary,
+  setUserProfile,
   updateQuota,
   updatePurchaseOffer,
 } = authSlice.actions;

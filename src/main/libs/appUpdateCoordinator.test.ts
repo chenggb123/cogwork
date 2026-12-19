@@ -811,6 +811,53 @@ describe('AppUpdateCoordinator', () => {
     expect(state.installIncomplete).toBe(true);
   });
 
+  test('clears a legacy bridge cache after the semantic app version is installed', async () => {
+    const store = createStoreStub();
+    const filePath = seedReadyFile(store, updatesDir, AppUpdateSource.Auto);
+    const key = readyFileStoreKey(AppUpdateSource.Auto);
+    const stored = store.get(key) as {
+      version: string;
+      info: { latestVersion: string };
+      installAttempted?: boolean;
+    };
+    store.set(key, {
+      ...stored,
+      version: '2026.12.18',
+      installAttempted: true,
+      info: { ...stored.info, latestVersion: '2026.12.18' },
+    });
+    mocks.getVersion.mockReturnValue('1.0.0');
+
+    const coordinator = new AppUpdateCoordinator(store);
+
+    expect(coordinator.getState().status).toBe(AppUpdateStatus.Idle);
+    expect(store.get(key)).toBeUndefined();
+    await vi.waitFor(() => expect(fs.existsSync(filePath)).toBe(false));
+  });
+
+  test('semantic clients ignore legacy date versions returned by an older feed', async () => {
+    mocks.getVersion.mockReturnValue('1.0.0');
+    mocks.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        code: 0,
+        data: {
+          value: {
+            version: '2026.12.19',
+            windowsX64: { url: 'https://updates.example.com/bridge.exe' },
+          },
+        },
+      }),
+    });
+
+    const coordinator = new AppUpdateCoordinator(createStoreStub());
+    const result = await coordinator.checkNow();
+
+    expect(result.updateFound).toBe(false);
+    expect(result.state.status).toBe(AppUpdateStatus.Idle);
+    expect(mocks.downloadUpdate).not.toHaveBeenCalled();
+  });
+
   test('reports a completed update once when relaunched as the attempted version', async () => {
     const store = createStoreStub();
     seedReadyFile(store, updatesDir, AppUpdateSource.Auto);

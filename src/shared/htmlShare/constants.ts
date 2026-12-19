@@ -130,6 +130,7 @@ export const HtmlShareErrorCode = {
   VideoUnsupported: 41320,
   FeatureUnavailable: 49001,
   DisabledCannotUpdate: 49002,
+  PolicyDisabled: 49003,
 } as const;
 
 export const HtmlShareFailureKind = {

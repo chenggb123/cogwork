@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { DefaultAgentAvatarIcon } from '../shared/agent/avatar';
-import { AgentId, AgentModelSelectionMode, AgentOwnerKind, AgentSource } from '../shared/agent/constants';
+import { AgentId, AgentModelSelectionMode, AgentOwnerKind, AgentSource, SubagentCollaborationMode } from '../shared/agent/constants';
 import { createExpertCatalogFixture, ExpertFixtureId } from '../shared/agent/expertCatalogFixture';
+import { ExpertType } from '../shared/agent/presets';
 import { ModelThinkingLevel } from '../shared/providers/modelThinking';
 import { AgentManager } from './agentManager';
 import type { Agent, CoworkStore, CreateAgentRequest, UpdateAgentRequest } from './coworkStore';
@@ -80,6 +81,50 @@ describe('expert preset installation', () => {
       source: AgentSource.Preset, presetId: ExpertFixtureId.Data, skillIds: ['xlsx', 'create-plan'],
     });
     expect(agent?.systemPrompt).toContain('Inspect actual data');
+  });
+
+  test('honors enterprise model, thinking and collaboration policy when installing', async () => {
+    const catalog = createExpertCatalogFixture();
+    Object.assign(catalog.experts[0], {
+      modelSelectionMode: AgentModelSelectionMode.Explicit,
+      model: 'qwen4-35b-a3b-ud-q4_k_xl',
+      thinkingLevel: ModelThinkingLevel.High,
+      subagentCollaborationMode: SubagentCollaborationMode.Disabled,
+      memoryEnabled: false,
+    });
+    loadCatalog.mockResolvedValue(catalog);
+
+    const agent = await manager.addPresetAgent(
+      ExpertFixtureId.Data,
+      'fallback/model',
+      ModelThinkingLevel.Low,
+    );
+
+    expect(agent).toMatchObject({
+      modelSelectionMode: AgentModelSelectionMode.Explicit,
+      model: 'qwen4-35b-a3b-ud-q4_k_xl',
+      thinkingLevel: ModelThinkingLevel.High,
+      subagentCollaborationMode: SubagentCollaborationMode.Disabled,
+      memoryEnabled: false,
+    });
+  });
+
+  test('persists an expert team collaboration brief when the team is installed', async () => {
+    const catalog = createExpertCatalogFixture();
+    Object.assign(catalog.experts[0], {
+      expertType: ExpertType.Team,
+      teamMembers: [
+        { name: { zh: '产品经理', en: 'Product manager' }, role: { zh: '明确目标', en: 'Define goals' } },
+        { name: { zh: '数据分析师', en: 'Data analyst' }, role: { zh: '核对指标', en: 'Verify metrics' } },
+      ],
+    });
+    loadCatalog.mockResolvedValue(catalog);
+
+    const agent = await manager.addPresetAgent(ExpertFixtureId.Data);
+
+    expect(agent?.systemPrompt).toContain('## 专家团协作约定');
+    expect(agent?.systemPrompt).toContain('- 产品经理: 明确目标');
+    expect(agent?.systemPrompt).toContain('- 数据分析师: 核对指标');
   });
 
   test('reuses an expert offline without resetting user edits and re-enables disabled instances', async () => {

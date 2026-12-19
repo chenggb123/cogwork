@@ -4,52 +4,55 @@ import { SkinPreferredAppearance } from '../../shared/skin/constants';
 import { themeService } from './theme';
 
 afterEach(() => {
-  themeService.setTheme('classic-light');
+  themeService.setTheme('still-light');
 });
 
 describe('AI skin theme binding resolution', () => {
   test('startup repair refreshes the default without replacing an active skin', async () => {
-    await themeService.applySkinTheme('ocean');
+    await themeService.applySkinTheme('forestline-dark');
 
-    themeService.applyPersistedSelection({ mode: 'light', themeId: 'sakura' });
+    themeService.applyPersistedSelection({ mode: 'light', themeId: 'forestline-light' });
 
     expect(themeService.getEffectiveTheme()).toBe('dark');
-    expect(themeService.getDefaultSelection()).toEqual({ mode: 'light', themeId: 'sakura' });
+    expect(themeService.getDefaultSelection()).toEqual({
+      mode: 'light',
+      themeId: 'forestline-light',
+    });
   });
 
   test('keeps a valid exact binding instead of following later default changes', () => {
-    themeService.setTheme('sakura');
+    themeService.setTheme('forestline-light');
 
     expect(themeService.resolveSkinThemeId(
-      'ocean',
+      'still-dark',
       SkinPreferredAppearance.Dark,
-    )).toBe('ocean');
+    )).toBe('still-dark');
   });
 
   test('uses the current default theme when it matches an upgraded skin', () => {
-    themeService.setTheme('sakura');
+    themeService.setTheme('forestline-light');
 
     expect(themeService.resolveSkinThemeId(
       undefined,
       SkinPreferredAppearance.Light,
-    )).toBe('sakura');
+    )).toBe('forestline-light');
   });
 
-  test('uses a deterministic compatible theme when the default appearance differs', () => {
-    themeService.setTheme('sakura');
+  test('keeps the same theme family when the preferred appearance differs', () => {
+    themeService.setTheme('forestline-light');
 
     expect(themeService.resolveSkinThemeId(
       undefined,
       SkinPreferredAppearance.Dark,
-    )).toBe('classic-dark');
+    )).toBe('forestline-dark');
   });
 
   test('falls back safely when a previously bound theme no longer exists', () => {
-    themeService.setTheme('midnight');
+    themeService.setTheme('still-dark');
 
     expect(themeService.resolveSkinThemeId(
       'removed-theme',
       SkinPreferredAppearance.Dark,
-    )).toBe('midnight');
+    )).toBe('still-dark');
   });
 });

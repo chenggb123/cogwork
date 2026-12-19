@@ -28,6 +28,11 @@ import {
 } from '../../services/mcpToolFilter';
 import { McpRegistryEntry,McpServerConfig, McpServerFormData, McpToolFilter } from '../../types/mcp';
 import Modal from '../common/Modal';
+import {
+  FIELD_ERROR_CLASS,
+  MODAL_OVERLAY_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import McpToolPicker from './McpToolPicker';
 
 const TRANSPORT_OPTIONS: { value: 'stdio' | 'sse' | 'http'; label: string; descKey: string }[] = [
@@ -105,6 +110,9 @@ interface McpServerFormModalProps {
   isOpen: boolean;
   server?: McpServerConfig | null; // null = create mode, defined = edit mode
   registryEntry?: McpRegistryEntry | null; // install from registry mode
+  initialTransportType?: 'stdio' | 'sse' | 'http';
+  titleOverride?: string;
+  subtitle?: string;
   existingNames: string[];
   onClose: () => void;
   onSave: (data: McpServerFormData) => void;
@@ -115,6 +123,9 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
   isOpen,
   server,
   registryEntry,
+  initialTransportType = 'stdio',
+  titleOverride,
+  subtitle,
   existingNames,
   onClose,
   onSave,
@@ -134,7 +145,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
   const [isImporting, setIsImporting] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [transportType, setTransportType] = useState<'stdio' | 'sse' | 'http'>('stdio');
+  const [transportType, setTransportType] = useState<'stdio' | 'sse' | 'http'>(initialTransportType);
   const [command, setCommand] = useState('');
   const [argsText, setArgsText] = useState('');
   const [envRows, setEnvRows] = useState<{ key: string; value: string; required?: boolean }[]>([]);
@@ -217,7 +228,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
       // Create mode
       setName('');
       setDescription('');
-      setTransportType('stdio');
+      setTransportType(initialTransportType);
       setCommand('');
       setArgsText('');
       setEnvRows([]);
@@ -241,7 +252,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
     setIsImporting(false);
     setError('');
     setEnvErrors({});
-  }, [isOpen, server, registryEntry]);
+  }, [initialTransportType, isOpen, server, registryEntry]);
 
   // The text areas are the source of truth; the checklist reads and rewrites them.
   const toolFilter = useMemo(
@@ -419,6 +430,8 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
       name: trimmedName,
       description: description.trim(),
       ...result.data,
+      // Clear a previous enterprise OAuth client if the catalog no longer supplies one.
+      oauthConfig: result.data.oauthConfig,
     };
     applyToolSettings(data);
     if (isRegistry) {
@@ -527,21 +540,12 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
     setHeaderRows(updated);
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
-  const inputClass = 'w-full px-3 py-2 text-sm rounded-lg bg-background text-foreground placeholder-secondary border border-border focus:outline-none focus:ring-2 focus:ring-primary';
+  const inputClass = 'w-full rounded-xl border border-border bg-surface-inset px-3 py-2 text-sm text-foreground placeholder:text-muted transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25';
   const readOnlyInputClass = inputClass + ' opacity-60 cursor-not-allowed';
   const labelClass = 'text-xs font-semibold tracking-wide text-secondary';
-  const kvInputClass = 'flex-1 px-2 py-1.5 text-sm rounded-lg bg-background text-foreground border border-border focus:outline-none focus:ring-1 focus:ring-primary';
+  const kvInputClass = 'flex-1 rounded-lg border border-border bg-surface-inset px-2 py-1.5 text-sm text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25';
 
   const isTransportLocked = isRegistry || !!registryConnector;
 
@@ -569,6 +573,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
             spellCheck={false}
             autoFocus={isRegistry && index === 0}
             aria-invalid={fieldError ? true : undefined}
+            aria-describedby={fieldError ? `${inputId}-error` : undefined}
             className={`${inputClass}${isSecret ? ' pr-9' : ''}${fieldError ? ' border-red-500 focus:ring-red-500' : ''}`}
           />
           {isSecret && (
@@ -583,7 +588,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
           )}
         </div>
         {fieldError ? (
-          <p className="text-xs text-red-500">
+          <p id={`${inputId}-error`} role="alert" className={FIELD_ERROR_CLASS}>
             {i18nService.t(TOKEN_VALUE_ERROR_KEYS[fieldError]).replace('{label}', text.label)}
           </p>
         ) : text.description ? (
@@ -663,11 +668,22 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
     : i18nService.t('saveMcpServer');
 
   return (
-    <Modal onClose={onClose} overlayClassName="fixed inset-0 z-50 flex items-center justify-center modal-backdrop px-4" className="modal-content flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-modal">
+    <Modal
+      onClose={onClose}
+      onEscape={onClose}
+      ariaLabelledby="mcp-server-form-title"
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
+    >
         <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-          <h2 className="text-base font-semibold text-foreground">
-            {modalTitle}
-          </h2>
+          <div className="min-w-0">
+            <h2 id="mcp-server-form-title" className="text-base font-semibold text-foreground">
+              {titleOverride ?? modalTitle}
+            </h2>
+            {subtitle && (
+              <p className="mt-1 text-xs leading-5 text-secondary">{subtitle}</p>
+            )}
+          </div>
           {supportsJsonMode && (
             <div className="flex flex-shrink-0 rounded-lg bg-surface-raised p-0.5">
               {INPUT_MODE_OPTIONS.map((opt) => (
@@ -823,9 +839,11 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
                         placeholder={row.required ? `${row.key} *` : i18nService.t('mcpHeaderValue')}
                         className={
                           envErrors[index]
-                            ? kvInputClass + ' border-red-500 focus:ring-red-500'
+                            ? kvInputClass + ' border-red-500/60 focus:ring-red-500/30'
                             : kvInputClass
                         }
+                        aria-invalid={envErrors[index] ? true : undefined}
+                        aria-describedby={envErrors[index] ? `mcp-env-error-${index}` : undefined}
                         autoFocus={isRegistry && index === 0 && !!row.required}
                       />
                       {!row.required && (
@@ -844,7 +862,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
                       )}
                     </div>
                     {envErrors[index] && row.required && (
-                      <p className="text-xs text-red-500 ml-[calc(50%+8px)]">
+                      <p id={`mcp-env-error-${index}`} role="alert" className={`ml-[calc(50%+8px)] ${FIELD_ERROR_CLASS}`}>
                         {i18nService.t('mcpEnvRequired')}
                       </p>
                     )}
@@ -1008,7 +1026,7 @@ const McpServerFormModal: React.FC<McpServerFormModalProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
-          <p className="min-w-0 flex-1 text-xs text-red-500">{error}</p>
+          <p role={error ? 'alert' : undefined} className={`min-w-0 flex-1 ${FIELD_ERROR_CLASS}`}>{error}</p>
           <div className="flex flex-shrink-0 items-center gap-2">
             <button
               type="button"

@@ -1,7 +1,11 @@
 import Database from 'better-sqlite3';
 import crypto from 'crypto';
 
-import { type McpAuthMode, normalizeMcpAuthMode } from '../../shared/mcp/auth';
+import { McpAuthMode, normalizeMcpAuthMode } from '../../shared/mcp/auth';
+import {
+  type McpOAuthPublicClientConfig,
+  parseOAuthPublicClientConfig,
+} from '../../shared/mcp/marketplace';
 import { type McpToolFilter, normalizeMcpToolFilter } from '../../shared/mcp/toolFilter';
 import type { McpLaunchResolution } from './mcpLaunchResolution';
 
@@ -14,6 +18,12 @@ const normalizeTokenValues = (value: unknown): Record<string, string> | undefine
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const entries = Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+};
+
+const normalizeOAuthPublicClientConfig = (value: unknown): McpOAuthPublicClientConfig | undefined => {
+  if (value === undefined) return undefined;
+  const parsed = parseOAuthPublicClientConfig(value);
+  return typeof parsed === 'string' ? undefined : parsed;
 };
 
 export interface McpServerRecord {
@@ -29,6 +39,8 @@ export interface McpServerRecord {
   headers?: Record<string, string>;
   /** Remote servers only. `oauth` = MCP OAuth handled by OpenClaw (`openclaw mcp login`). */
   auth?: McpAuthMode;
+  /** Fixed public PKCE client delivered by an enterprise connector catalog. */
+  oauthConfig?: McpOAuthPublicClientConfig;
   /** Remote marketplace connectors: the credential form's values, so it can be shown again on edit. */
   tokenValues?: Record<string, string>;
   toolFilter?: McpToolFilter;
@@ -53,6 +65,7 @@ export interface McpServerFormData {
   url?: string;
   headers?: Record<string, string>;
   auth?: McpAuthMode;
+  oauthConfig?: McpOAuthPublicClientConfig;
   tokenValues?: Record<string, string>;
   toolFilter?: McpToolFilter;
   supportsParallelToolCalls?: boolean;
@@ -81,6 +94,7 @@ interface McpConfigJson {
   url?: string;
   headers?: Record<string, string>;
   auth?: McpAuthMode;
+  oauthConfig?: McpOAuthPublicClientConfig;
   tokenValues?: Record<string, string>;
   toolFilter?: McpToolFilter;
   supportsParallelToolCalls?: boolean;
@@ -235,6 +249,7 @@ export class McpStore {
       url: config.url,
       headers: config.headers,
       auth: normalizeMcpAuthMode(config.auth),
+      oauthConfig: normalizeOAuthPublicClientConfig(config.oauthConfig),
       tokenValues: normalizeTokenValues(config.tokenValues),
       toolFilter: normalizeMcpToolFilter(config.toolFilter),
       supportsParallelToolCalls:
@@ -259,6 +274,8 @@ export class McpStore {
     if (data.headers !== undefined && Object.keys(data.headers).length > 0) config.headers = data.headers;
     const auth = normalizeMcpAuthMode(data.auth);
     if (auth) config.auth = auth;
+    const oauthConfig = normalizeOAuthPublicClientConfig(data.oauthConfig);
+    if (auth === McpAuthMode.OAuth && oauthConfig) config.oauthConfig = oauthConfig;
     const tokenValues = normalizeTokenValues(data.tokenValues);
     if (tokenValues) config.tokenValues = tokenValues;
     const toolFilter = normalizeMcpToolFilter(data.toolFilter);
@@ -283,6 +300,7 @@ export class McpStore {
         url: undefined,
         headers: undefined,
         auth: undefined,
+        oauthConfig: undefined,
         tokenValues: undefined,
       };
     }
@@ -335,6 +353,7 @@ export class McpStore {
     if (!existing) return null;
 
     const now = Date.now();
+    const hasOAuthConfigPatch = Object.prototype.hasOwnProperty.call(data, 'oauthConfig');
     const merged = this.normalizeTransportConfig({
       name: data.name ?? existing.name,
       description: data.description ?? existing.description,
@@ -345,6 +364,7 @@ export class McpStore {
       url: data.url !== undefined ? data.url : existing.url,
       headers: data.headers !== undefined ? data.headers : existing.headers,
       auth: data.auth !== undefined ? data.auth : existing.auth,
+      oauthConfig: hasOAuthConfigPatch ? data.oauthConfig : existing.oauthConfig,
       tokenValues: data.tokenValues !== undefined ? data.tokenValues : existing.tokenValues,
       toolFilter: data.toolFilter !== undefined ? data.toolFilter : existing.toolFilter,
       supportsParallelToolCalls:

@@ -1,8 +1,16 @@
+import { parseModelThinkingLevel } from '../providers/modelThinking';
 import { DefaultAgentAvatarIcon, parseAgentAvatarIcon, parseAgentAvatarImageUrl } from './avatar';
+import { AgentModelSelectionMode, SubagentCollaborationMode } from './constants';
 import { isExpertAssetUrl } from './expertAssets';
 import {
-  type ExpertCatalog, ExpertCatalogSchemaVersion,   ExpertScenarioAccent, type ExpertStoreManifest,
-type LocalizedExpertText,
+  type ExpertCatalog,
+  ExpertCatalogSchemaVersion,
+  ExpertOrigin,
+  ExpertScenarioAccent,
+  type ExpertStoreManifest,
+  type ExpertTeamMember,
+  ExpertType,
+  type LocalizedExpertText,
 } from './presets';
 
 function object(value: unknown): Record<string, unknown> {
@@ -51,9 +59,27 @@ export function parseExpertCatalog(value: unknown): ExpertCatalog {
   if (item.schemaVersion !== ExpertCatalogSchemaVersion) throw new Error('Unsupported expert catalog schema');
   const categories = list(item.categories, 100).map(value => {
     const category = object(value);
-    return { id: id(category.id), label: localized(category.label, 100) };
+    const categoryId = id(category.id);
+    const parentId = category.parentId === undefined || category.parentId === null
+      ? undefined
+      : id(category.parentId);
+    return {
+      id: categoryId,
+      ...(parentId ? { parentId } : {}),
+      label: localized(category.label, 100),
+    };
   });
   const categoryIds = unique(categories.map(category => category.id));
+  const categoryById = new Map(categories.map(category => [category.id, category]));
+  for (const category of categories) {
+    if (!category.parentId) continue;
+    if (category.parentId === category.id || !categoryIds.has(category.parentId)) {
+      throw new Error('Unknown expert parent category');
+    }
+    if (categoryById.get(category.parentId)?.parentId) {
+      throw new Error('Only two expert category levels are supported');
+    }
+  }
   const experts = list(item.experts, 1000).map(value => {
     const expert = object(value);
     const category = id(expert.category);
@@ -70,10 +96,126 @@ export function parseExpertCatalog(value: unknown): ExpertCatalog {
     if (revision !== undefined && (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1)) {
       throw new Error('Invalid expert revision');
     }
+    const rawExpertType = expert.expertType;
+    let expertType: ExpertType | undefined;
+    if (rawExpertType !== undefined) {
+      if (rawExpertType !== ExpertType.Agent && rawExpertType !== ExpertType.Team) {
+        throw new Error('Invalid expert type');
+      }
+      expertType = rawExpertType as ExpertType;
+    }
+    const rawOrigin = expert.origin;
+    let origin: ExpertOrigin | undefined;
+    if (rawOrigin !== undefined) {
+      if (rawOrigin !== ExpertOrigin.Enterprise && rawOrigin !== ExpertOrigin.Builtin) {
+        throw new Error('Invalid expert origin');
+      }
+      origin = rawOrigin as ExpertOrigin;
+    }
+    let version: string | undefined;
+    if (expert.version !== undefined) {
+      if (typeof expert.version !== 'string' || expert.version.length > 40) {
+        throw new Error('Invalid expert version');
+      }
+      version = expert.version.trim().replace(/^v/iu, '');
+      if (!version || !/^[0-9A-Za-z][0-9A-Za-z._-]*$/u.test(version)) {
+        throw new Error('Invalid expert version');
+      }
+    }
+    let teamMembers: ExpertTeamMember[] | undefined;
+    if (expert.teamMembers !== undefined) {
+      teamMembers = list(expert.teamMembers, 20).map(value => {
+        const member = object(value);
+        const name = localized(member.name, 80);
+        const role = member.role === undefined ? undefined : localized(member.role, 80);
+        return { name, ...(role ? { role } : {}) };
+      });
+      if (teamMembers.length === 0) teamMembers = undefined;
+    }
+    let modelSelectionMode: AgentModelSelectionMode | undefined;
+    if (expert.modelSelectionMode !== undefined) {
+      if (expert.modelSelectionMode !== AgentModelSelectionMode.Inherit
+        && expert.modelSelectionMode !== AgentModelSelectionMode.Explicit) {
+        throw new Error('Invalid expert model selection mode');
+      }
+      modelSelectionMode = expert.modelSelectionMode;
+    }
+    let model: string | undefined;
+    if (expert.model !== undefined) {
+      if (typeof expert.model !== 'string' || expert.model.length > 200) {
+        throw new Error('Invalid expert model');
+      }
+      model = expert.model.trim() || undefined;
+    }
+    if (modelSelectionMode === AgentModelSelectionMode.Explicit && !model) {
+      throw new Error('Explicit expert model selection requires a model');
+    }
+    let thinkingLevel: ReturnType<typeof parseModelThinkingLevel>;
+    if (expert.thinkingLevel !== undefined && expert.thinkingLevel !== '') {
+      thinkingLevel = parseModelThinkingLevel(expert.thinkingLevel);
+      if (!thinkingLevel) throw new Error('Invalid expert thinking level');
+    }
+    let subagentCollaborationMode: SubagentCollaborationMode | undefined;
+    if (expert.subagentCollaborationMode !== undefined) {
+      if (expert.subagentCollaborationMode !== SubagentCollaborationMode.All
+        && expert.subagentCollaborationMode !== SubagentCollaborationMode.Disabled) {
+        throw new Error('Invalid expert collaboration mode');
+      }
+      subagentCollaborationMode = expert.subagentCollaborationMode;
+    }
+    let memoryEnabled: boolean | undefined;
+    if (expert.memoryEnabled !== undefined) {
+      if (typeof expert.memoryEnabled !== 'boolean') {
+        throw new Error('Invalid expert memory policy');
+      }
+      memoryEnabled = expert.memoryEnabled;
+    }
+    let minClientVersion: string | null | undefined;
+    if (expert.minClientVersion !== undefined) {
+      if (expert.minClientVersion === null || expert.minClientVersion === '') {
+        minClientVersion = null;
+      } else if (typeof expert.minClientVersion === 'string'
+        && expert.minClientVersion.length <= 40) {
+        minClientVersion = expert.minClientVersion.trim() || null;
+      } else {
+        throw new Error('Invalid expert minimum client version');
+      }
+    }
+    let blockedVersions: string[] | undefined;
+    if (expert.blockedVersions !== undefined) {
+      if (!Array.isArray(expert.blockedVersions) || expert.blockedVersions.length > 50) {
+        throw new Error('Invalid expert blocked versions');
+      }
+      blockedVersions = expert.blockedVersions.map(value => {
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 40) {
+          throw new Error('Invalid expert blocked version');
+        }
+        return value.trim();
+      });
+    }
+    let allowLocalModify: boolean | undefined;
+    if (expert.allowLocalModify !== undefined) {
+      if (typeof expert.allowLocalModify !== 'boolean') {
+        throw new Error('Invalid expert local modification policy');
+      }
+      allowLocalModify = expert.allowLocalModify;
+    }
     return {
       id: id(expert.id), category, tags, starterPrompts, icon: normalizedIcon, skillIds,
       ...(typeof expert.isNew === 'boolean' ? { isNew: expert.isNew } : {}),
       ...(typeof revision === 'number' ? { revision } : {}),
+      ...(expertType ? { expertType } : {}),
+      ...(teamMembers ? { teamMembers } : {}),
+      ...(modelSelectionMode ? { modelSelectionMode } : {}),
+      ...(model ? { model } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      ...(subagentCollaborationMode ? { subagentCollaborationMode } : {}),
+      ...(memoryEnabled !== undefined ? { memoryEnabled } : {}),
+      ...(minClientVersion !== undefined ? { minClientVersion } : {}),
+      ...(blockedVersions !== undefined ? { blockedVersions } : {}),
+      ...(allowLocalModify !== undefined ? { allowLocalModify } : {}),
+      ...(version ? { version } : {}),
+      ...(origin ? { origin } : {}),
       name: text(expert.name, 100), nameEn: text(expert.nameEn, 100),
       description: text(expert.description), descriptionEn: text(expert.descriptionEn),
       identity: text(expert.identity, 4000), identityEn: text(expert.identityEn, 4000),

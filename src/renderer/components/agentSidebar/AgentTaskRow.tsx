@@ -1,9 +1,22 @@
 import { ShareIcon } from '@heroicons/react/20/solid';
-import { PuzzlePieceIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowsRightLeftIcon,
+  DocumentDuplicateIcon,
+  EnvelopeIcon,
+  EnvelopeOpenIcon,
+  FolderOpenIcon,
+  PuzzlePieceIcon,
+} from '@heroicons/react/24/outline';
+import { CoworkSessionStatusValue } from '@shared/cowork/constants';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { copyTextToClipboard } from '../../services/clipboard';
+import { coworkService } from '../../services/cowork';
 import { i18nService } from '../../services/i18n';
+import { store } from '../../store';
+import { setSessionUnread } from '../../store/slices/coworkSlice';
+import { emitToast } from '../../utils/toast';
 import { isForkedSession, splitForkTitleSuffix } from '../cowork/forkDisplay';
 import {
   getIMSessionDisplayTitle,
@@ -18,6 +31,7 @@ import ListChecksIcon from '../icons/ListChecksIcon';
 import LoadingIcon from '../icons/LoadingIcon';
 import PushPinIcon from '../icons/PushPinIcon';
 import TrashIcon from '../icons/TrashIcon';
+import { ToastTone } from '../Toast';
 import AgentTaskDeleteDialog from './AgentTaskDeleteDialog';
 import AgentTaskHoverCard, {
   type AgentTaskHoverCardMeta,
@@ -26,7 +40,11 @@ import AgentTaskHoverCard, {
   notifyTaskHoverCardOpened,
   subscribeOtherTaskHoverCardOpen,
 } from './AgentTaskHoverCard';
-import { AgentSidebarIndicator, AgentTaskRowVariant } from './constants';
+import {
+  AgentSidebarIndicator,
+  AgentTaskPinScope,
+  AgentTaskRowVariant,
+} from './constants';
 import {
   getScheduledTaskDisplayTitle,
   hasLegacyScheduledTaskTitle,
@@ -40,6 +58,7 @@ interface AgentTaskRowProps {
   isBatchMode: boolean;
   isSelected: boolean;
   variant?: AgentTaskRowVariant;
+  pinScope?: AgentTaskPinScope;
   contextLabel?: string;
   contextIcon?: React.ReactNode;
   hoverMeta?: AgentTaskHoverCardMeta;
@@ -73,14 +92,20 @@ interface AgentTaskRowProps {
 
 const ACTION_MENU_VIEWPORT_PADDING = 8;
 const ACTION_MENU_VERTICAL_GAP = 4;
-const ACTION_MENU_HEIGHT = 228;
-const ACTION_MENU_WITH_BATCH_HEIGHT = 260;
+const ACTION_MENU_WIDTH = 220;
+const ACTION_MENU_HEIGHT = 360;
+const ACTION_MENU_WITH_BATCH_HEIGHT = 392;
+
+const showAppToast = (detail: string, tone: ToastTone = ToastTone.Info): void => {
+  emitToast(detail, tone);
+};
 
 const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
   task,
   isBatchMode,
   isSelected,
   variant,
+  pinScope = AgentTaskPinScope.Conversation,
   contextLabel,
   contextIcon,
   hoverMeta,
@@ -116,7 +141,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
   const editableTitle = task.isScheduledTask && hasLegacyScheduledTaskTitle(task.title)
     ? task.title
     : displayTitle;
-  const [menuPosition, setMenuPosition] = useState<{ right: number; top: number } | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [hoverAnchor, setHoverAnchor] = useState<TaskHoverCardAnchor | null>(null);
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
@@ -133,6 +158,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
     ?? (contextLabel ? AgentTaskRowVariant.Activity : AgentTaskRowVariant.Nested);
   const isActivityRow = resolvedVariant === AgentTaskRowVariant.Activity;
   const isPinnedRow = resolvedVariant === AgentTaskRowVariant.Pinned;
+  const isFlatRow = resolvedVariant === AgentTaskRowVariant.Flat;
   const canShowHoverCard = Boolean(hoverMeta)
     && !isBatchMode
     && !isRenaming
@@ -188,7 +214,13 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
     if (!rect) return null;
 
     const menuHeight = showBatchOption ? ACTION_MENU_WITH_BATCH_HEIGHT : ACTION_MENU_HEIGHT;
-    const right = Math.max(ACTION_MENU_VIEWPORT_PADDING, window.innerWidth - rect.right);
+    const left = Math.max(
+      ACTION_MENU_VIEWPORT_PADDING,
+      Math.min(
+        rect.left - 4,
+        window.innerWidth - ACTION_MENU_WIDTH - ACTION_MENU_VIEWPORT_PADDING,
+      ),
+    );
     const top = Math.max(
       ACTION_MENU_VIEWPORT_PADDING,
       Math.min(
@@ -197,7 +229,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
       ),
     );
 
-    return { right, top };
+    return { left, top };
   }, [showBatchOption]);
 
   const closeMenu = useCallback(() => {
@@ -335,6 +367,22 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       handleRowClick();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey && event.altKey && key === 'g' && !isBatchMode) {
+      event.preventDefault();
+      startRename('task_rename_start');
+      return;
+    }
+    if (event.ctrlKey && event.shiftKey && key === 'u' && !isBatchMode) {
+      event.preventDefault();
+      void handleToggleUnread();
+      return;
+    }
+    if (event.ctrlKey && event.altKey && key === 'f' && !isBatchMode) {
+      event.preventDefault();
+      void handleForkTask();
     }
   };
 
@@ -387,22 +435,87 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
     setIsRenaming(false);
   };
 
+  const isUnread = task.indicator === AgentSidebarIndicator.CompletedUnread;
+
+  const handleToggleUnread = async () => {
+    const nextUnread = !isUnread;
+    store.dispatch(setSessionUnread({ sessionId: task.id, unread: nextUnread }));
+    if (!nextUnread) {
+      try {
+        await window.electron?.cowork?.markSessionViewed?.(task.id);
+      } catch (error) {
+        console.warn('[AgentTaskRow] failed to mark session viewed:', error);
+      }
+    }
+  };
+
+  const handleForkTask = async () => {
+    if (task.status === CoworkSessionStatusValue.Running) {
+      showAppToast(i18nService.t('coworkForkRunningBlocked'), ToastTone.Warning);
+      return;
+    }
+    try {
+      const result = await coworkService.forkSession({ sessionId: task.id });
+      showAppToast(
+        i18nService.t(result.session ? 'coworkForkCreated' : 'coworkForkFailed'),
+        result.session ? ToastTone.Success : ToastTone.Error,
+      );
+    } catch (error) {
+      console.warn('[AgentTaskRow] failed to fork session:', error);
+      showAppToast(i18nService.t('coworkForkFailed'), ToastTone.Error);
+    }
+  };
+
+  const handleCopySessionId = async () => {
+    const copied = await copyTextToClipboard(task.id);
+    showAppToast(
+      i18nService.t(copied ? 'copied' : 'copyFailed'),
+      copied ? ToastTone.Success : ToastTone.Error,
+    );
+  };
+
+  const handleOpenInFolder = async () => {
+    const cwd = task.cwd?.trim();
+    if (!cwd) return;
+    try {
+      const result = await window.electron?.shell?.openPath(cwd);
+      if (result && !result.success && result.error) {
+        showAppToast(result.error, ToastTone.Error);
+      }
+    } catch (error) {
+      console.warn('[AgentTaskRow] failed to open session folder:', error);
+    }
+  };
+
+  const openDeleteConfirm = () => {
+    closeMenu();
+    onSidebarAction?.('task_delete_confirm_open', analyticsParams);
+    setShowConfirmDelete(true);
+  };
+
   const indicatorLabel = task.indicator === AgentSidebarIndicator.PendingPermission
     ? i18nService.t('myAgentSidebarPendingPermission')
     : task.indicator === AgentSidebarIndicator.Running
       ? i18nService.t('myAgentSidebarRunning')
       : i18nService.t('myAgentSidebarUnreadResult');
   const menuItemClassName =
-    'flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[13px] text-foreground transition-colors hover:bg-surface-raised';
+    'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[7px] px-2 text-left text-[12.5px] text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35';
   const dangerMenuItemClassName =
-    'flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[13px] text-red-500 transition-colors hover:bg-red-500/10';
-  const menuIconClassName = 'h-3.5 w-3.5';
+    'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[7px] px-2 text-left text-[12.5px] text-red-500 transition-colors hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-red-400/40';
+  const menuIconClassName = 'h-3.5 w-3.5 shrink-0 text-secondary';
+  const menuShortcutClassName = 'ml-auto pl-5 text-[10.5px] font-normal text-secondary/65';
+  const menuSeparatorClassName = 'my-1 h-px bg-border-subtle';
   const taskTimestamp = task.updatedAt || task.createdAt;
   const relativeTime = formatAgentTaskRelativeTime(taskTimestamp);
-  const showRelativeTime = !isActivityRow && task.indicator === AgentSidebarIndicator.None;
-  const showStatusOrTime = task.indicator !== AgentSidebarIndicator.None || showRelativeTime;
+  const showRelativeTime = !isActivityRow;
   const showRowActions = !isBatchMode && !isRenaming && !isSelectionDisabled;
-  const pinLabel = task.pinned ? i18nService.t('coworkUnpinSession') : i18nService.t('coworkPinSession');
+  const pinLabel = pinScope === AgentTaskPinScope.Project
+    ? (task.pinned
+      ? i18nService.t('projectUnpinSession')
+      : i18nService.t('projectPinSession'))
+    : (task.pinned
+      ? i18nService.t('coworkUnpinSession')
+      : i18nService.t('coworkPinSession'));
   const scheduledTaskLabel = i18nService.t('myAgentSidebarScheduledTask');
   // Nested and pinned tasks keep full 14px legibility; hierarchy comes from indentation,
   // icon-less alignment on the agent text rail, and a slightly softer ink step.
@@ -411,15 +524,15 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
     : 'text-[length:var(--lobster-text-sidebarTask)]';
   const leftPaddingClassName = isBatchMode
     ? 'pl-2'
-    : isActivityRow || isPinnedRow
+    : isFlatRow || isActivityRow || isPinnedRow
       ? 'pl-2.5'
       : 'pl-[38px]';
 
   const contextMenu = menuPosition ? (
     <div
       ref={menuRef}
-      className="fixed z-[60] w-max min-w-[136px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-popover"
-      style={{ top: menuPosition.top, right: menuPosition.right }}
+      className="fixed z-[60] w-[220px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[12px] border border-border bg-surface p-1 shadow-popover"
+      style={{ top: menuPosition.top, left: menuPosition.left }}
       role="menu"
       onKeyDown={handleMenuKeyDown}
     >
@@ -443,27 +556,90 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
         onClick={(event) => {
           event.stopPropagation();
           closeMenu();
-          startRename('task_rename_start');
-        }}
-        className={menuItemClassName}
-        role="menuitem"
-      >
-        <EditIcon className={menuIconClassName} />
-        {i18nService.t('renameConversation')}
-      </button>
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          closeMenu();
           void onTogglePin(!task.pinned);
         }}
         className={menuItemClassName}
         role="menuitem"
       >
         <PushPinIcon slashed={task.pinned} className={menuIconClassName} />
-        {pinLabel}
+        <span>{pinLabel}</span>
       </button>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          closeMenu();
+          startRename('task_rename_start');
+        }}
+        className={menuItemClassName}
+        role="menuitem"
+      >
+        <EditIcon className={menuIconClassName} />
+        <span>{i18nService.t('renameConversation')}</span>
+        <span className={menuShortcutClassName} aria-hidden="true">Ctrl+Alt+G</span>
+      </button>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          closeMenu();
+          void handleToggleUnread();
+        }}
+        className={menuItemClassName}
+        role="menuitem"
+      >
+        {isUnread
+          ? <EnvelopeOpenIcon className={menuIconClassName} />
+          : <EnvelopeIcon className={menuIconClassName} />}
+        <span>
+          {i18nService.t(isUnread ? 'coworkMarkSessionRead' : 'coworkMarkSessionUnread')}
+        </span>
+        <span className={menuShortcutClassName} aria-hidden="true">Ctrl+Shift+U</span>
+      </button>
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          closeMenu();
+          void handleForkTask();
+        }}
+        className={menuItemClassName}
+        role="menuitem"
+      >
+        <ArrowsRightLeftIcon className={menuIconClassName} />
+        <span>{i18nService.t('coworkForkSession')}</span>
+        <span className={menuShortcutClassName} aria-hidden="true">Ctrl+Alt+F</span>
+      </button>
+      <div className={menuSeparatorClassName} role="separator" />
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          closeMenu();
+          void handleCopySessionId();
+        }}
+        className={menuItemClassName}
+        role="menuitem"
+      >
+        <DocumentDuplicateIcon className={menuIconClassName} />
+        <span>{i18nService.t('coworkCopySessionId')}</span>
+      </button>
+      {task.cwd?.trim() && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            closeMenu();
+            void handleOpenInFolder();
+          }}
+          className={menuItemClassName}
+          role="menuitem"
+        >
+          <FolderOpenIcon className={menuIconClassName} />
+          <span>{i18nService.t('coworkOpenSessionInFolder')}</span>
+        </button>
+      )}
+      <div className={menuSeparatorClassName} role="separator" />
       <button
         type="button"
         onClick={(event) => {
@@ -475,7 +651,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
         role="menuitem"
       >
         <ShareIcon className={menuIconClassName} />
-        {i18nService.t('coworkShareSession')}
+        <span>{i18nService.t('coworkShareSession')}</span>
       </button>
       <button
         type="button"
@@ -489,7 +665,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
         role="menuitem"
       >
         <TrashIcon className={menuIconClassName} />
-        {i18nService.t('deleteSession')}
+        <span>{i18nService.t('deleteSession')}</span>
       </button>
     </div>
   ) : null;
@@ -497,13 +673,13 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
   return (
     <div
       ref={rowRef}
-      className={`group relative flex w-full items-center gap-2 rounded-[9px] ${
+      className={`group/task relative flex w-full items-center gap-1.5 rounded-[8px] ${
         isActivityRow ? 'min-h-[48px] py-1.5' : 'min-h-[32px] py-1'
       } ${leftPaddingClassName} pr-2 ${textSizeClassName} transition-all duration-150 ${
         isSelectionDisabled
           ? 'cursor-default font-normal text-foreground/30'
           : task.isSelected && !hasActiveSubagent
-            ? 'cursor-pointer bg-[var(--lobster-sidebar-item-hover)] font-medium text-foreground'
+            ? 'lobster-sidebar-item-active lobster-sidebar-task-active cursor-pointer font-medium text-foreground'
             : `cursor-pointer font-normal hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground ${
               isActivityRow ? 'text-foreground' : 'text-foreground/85'
             }`
@@ -518,7 +694,7 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
       onPointerDown={hideHoverCard}
       role="treeitem"
       tabIndex={isSelectionDisabled ? -1 : 0}
-      aria-level={isActivityRow || isPinnedRow ? 1 : 2}
+      aria-level={isFlatRow || isActivityRow || isPinnedRow ? 1 : 2}
       aria-selected={task.isSelected}
       aria-disabled={isSelectionDisabled || undefined}
     >
@@ -554,45 +730,66 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
         />
       ) : (
         <>
-          {task.isScheduledTask && (
-            <span
-              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center ${
-                isSelectionDisabled ? 'text-foreground/30' : 'text-secondary'
-              }`}
-              role="img"
-              title={scheduledTaskLabel}
-              aria-label={scheduledTaskLabel}
-            >
-              <ClockIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-          )}
-          {imPlatformLogo && imPlatformLabel && (
-            <span
-              className="inline-flex h-4 w-4 shrink-0 items-center justify-center"
-              role="img"
-              title={imPlatformLabel}
-              aria-label={imPlatformLabel}
-            >
-              <img
-                src={imPlatformLogo}
-                alt=""
-                className={imPlatformIconClassName ?? undefined}
-                draggable={false}
-              />
-            </span>
-          )}
-          {showExternalDshIcon && externalDshTaskLabel && (
-            <span
-              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center ${
-                isSelectionDisabled ? 'text-foreground/30' : 'text-secondary'
-              }`}
-              role="img"
-              title={externalDshTaskLabel}
-              aria-label={externalDshTaskLabel}
-            >
-              <PuzzlePieceIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
-          )}
+          <span
+            data-task-leading-slot="true"
+            className={`inline-flex h-5 w-4 shrink-0 items-center justify-center ${
+              isSelectionDisabled ? 'text-foreground/30' : 'text-secondary'
+            }`}
+            title={task.indicator === AgentSidebarIndicator.None ? undefined : indicatorLabel}
+            aria-label={task.indicator === AgentSidebarIndicator.None ? undefined : indicatorLabel}
+          >
+            {task.indicator === AgentSidebarIndicator.PendingPermission && (
+              <span className="h-[7px] w-[7px] rounded-full bg-amber-500" aria-hidden="true" />
+            )}
+            {task.indicator === AgentSidebarIndicator.Running && (
+              <LoadingIcon className="h-3 w-3 animate-spin text-secondary" aria-hidden="true" />
+            )}
+            {task.indicator === AgentSidebarIndicator.CompletedUnread && (
+              <span className="h-[7px] w-[7px] rounded-full bg-primary" aria-hidden="true" />
+            )}
+            {task.indicator === AgentSidebarIndicator.None && task.isScheduledTask && (
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center"
+                role="img"
+                title={scheduledTaskLabel}
+                aria-label={scheduledTaskLabel}
+              >
+                <ClockIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            )}
+            {task.indicator === AgentSidebarIndicator.None
+              && !task.isScheduledTask
+              && imPlatformLogo
+              && imPlatformLabel && (
+                <span
+                  className="inline-flex h-4 w-4 items-center justify-center"
+                  role="img"
+                  title={imPlatformLabel}
+                  aria-label={imPlatformLabel}
+                >
+                  <img
+                    src={imPlatformLogo}
+                    alt=""
+                    className={imPlatformIconClassName ?? undefined}
+                    draggable={false}
+                  />
+                </span>
+              )}
+            {task.indicator === AgentSidebarIndicator.None
+              && !task.isScheduledTask
+              && !imPlatformLogo
+              && showExternalDshIcon
+              && externalDshTaskLabel && (
+                <span
+                  className="inline-flex h-4 w-4 items-center justify-center"
+                  role="img"
+                  title={externalDshTaskLabel}
+                  aria-label={externalDshTaskLabel}
+                >
+                  <PuzzlePieceIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              )}
+          </span>
           <span
             className={`min-w-0 flex-1 ${isActivityRow ? 'flex flex-col gap-0.5' : ''}`}
             onDoubleClick={handleTitleDoubleClick}
@@ -617,107 +814,86 @@ const AgentTaskRow: React.FC<AgentTaskRowProps> = ({
             )}
           </span>
 
-          {(showStatusOrTime || showRowActions) && (
-            <div className="flex shrink-0 items-center">
-              {showStatusOrTime && (
-                <div
-                  className={`flex items-center ${
-                    showRowActions
-                      ? isMenuOpen
-                        ? 'w-0 overflow-hidden opacity-0'
-                        : 'group-hover:w-0 group-hover:overflow-hidden group-hover:opacity-0 group-has-[:focus-visible]:w-0 group-has-[:focus-visible]:overflow-hidden group-has-[:focus-visible]:opacity-0'
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {showRelativeTime && (
+              <span
+                className={`flex items-center gap-1.5 whitespace-nowrap pr-0.5 text-[length:var(--lobster-text-sidebarMeta)] font-normal tabular-nums text-secondary/90 ${
+                  showRowActions && !isMenuOpen
+                    ? 'group-hover/task:hidden group-focus-within/task:hidden'
+                    : ''
+                }`}
+                title={relativeTime.full}
+              >
+                <span>{relativeTime.compact}</span>
+                {task.pinned && <PushPinIcon filled className="h-3.5 w-3.5 text-secondary/75" />}
+              </span>
+            )}
+
+            {showRowActions && (
+              <div
+                className={`items-center gap-1 ${
+                  isMenuOpen
+                    ? 'flex'
+                    : 'hidden group-hover/task:flex group-focus-within/task:flex'
+                }`}
+                onMouseEnter={() => {
+                  isHoveringActionsRef.current = true;
+                  hideHoverCard();
+                }}
+                onMouseLeave={() => {
+                  isHoveringActionsRef.current = false;
+                  scheduleHoverCard();
+                }}
+              >
+                <button
+                  ref={actionButtonRef}
+                  type="button"
+                  onClick={toggleMenu}
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-secondary transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+                    isMenuOpen
+                      ? 'bg-[var(--lobster-sidebar-item-hover)] text-foreground'
                       : ''
                   }`}
+                  aria-label={i18nService.t('coworkSessionActions')}
                 >
-                  {task.indicator === AgentSidebarIndicator.PendingPermission && (
-                    <span
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-3 text-primary"
-                      title={indicatorLabel}
-                      aria-label={indicatorLabel}
-                    >
-                      <span className="h-1 w-1 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true" />
-                      {indicatorLabel}
-                    </span>
-                  )}
-                  {task.indicator === AgentSidebarIndicator.Running && (
-                    <span
-                      className="inline-flex h-3 w-3 shrink-0 items-center justify-center"
-                      title={indicatorLabel}
-                      aria-label={indicatorLabel}
-                    >
-                      <LoadingIcon className="h-3 w-3 animate-spin text-secondary" aria-hidden="true" />
-                    </span>
-                  )}
-                  {task.indicator === AgentSidebarIndicator.CompletedUnread && (
-                    <span
-                      className="h-[7px] w-[7px] shrink-0 rounded-full bg-primary"
-                      title={indicatorLabel}
-                      aria-label={indicatorLabel}
-                    />
-                  )}
-                  {showRelativeTime && (
-                    <span
-                      className="shrink-0 whitespace-nowrap pr-0.5 text-[length:var(--lobster-text-sidebarMeta)] font-normal tabular-nums text-secondary/90"
-                      title={relativeTime.full}
-                    >
-                      {relativeTime.compact}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {showRowActions && (
-                <div
-                  className={`flex items-center gap-0.5 ${
-                    isMenuOpen
-                      ? 'pointer-events-auto w-auto overflow-visible opacity-100'
-                      : 'pointer-events-none w-0 overflow-hidden opacity-0 group-hover:pointer-events-auto group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:w-auto group-has-[:focus-visible]:overflow-visible group-has-[:focus-visible]:opacity-100'
-                  }`}
-                  onMouseEnter={() => {
-                    isHoveringActionsRef.current = true;
+                  <EllipsisHorizontalIcon className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
                     hideHoverCard();
+                    event.currentTarget.blur();
+                    openDeleteConfirm();
                   }}
-                  onMouseLeave={() => {
-                    isHoveringActionsRef.current = false;
-                    scheduleHoverCard();
-                  }}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-secondary transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  aria-label={i18nService.t('deleteSession')}
+                  title={i18nService.t('deleteSession')}
                 >
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      hideHoverCard();
-                      event.currentTarget.blur();
-                      void onTogglePin(!task.pinned);
-                    }}
-                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] focus:outline-none focus-visible:opacity-100 ${
-                      task.pinned
-                        ? 'text-foreground/85 hover:text-foreground'
-                        : 'text-secondary hover:text-foreground'
-                    }`}
-                    aria-label={pinLabel}
-                    aria-pressed={task.pinned}
-                    title={pinLabel}
-                  >
-                    <PushPinIcon filled={task.pinned} className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    ref={actionButtonRef}
-                    type="button"
-                    onClick={toggleMenu}
-                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-secondary transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground focus-visible:opacity-100 ${
-                      isMenuOpen
-                        ? 'bg-[var(--lobster-sidebar-item-hover)] text-foreground opacity-100'
-                        : ''
-                    }`}
-                    aria-label={i18nService.t('coworkSessionActions')}
-                  >
-                    <EllipsisHorizontalIcon className="h-4 w-4" />
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+                  <TrashIcon className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    hideHoverCard();
+                    event.currentTarget.blur();
+                    void onTogglePin(!task.pinned);
+                  }}
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-[6px] transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+                    task.pinned
+                      ? 'text-foreground/85 hover:text-foreground'
+                      : 'text-secondary hover:text-foreground'
+                  }`}
+                  aria-label={pinLabel}
+                  aria-pressed={task.pinned}
+                  title={pinLabel}
+                >
+                  <PushPinIcon filled={task.pinned} className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
         </>
       )}
 

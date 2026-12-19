@@ -17,6 +17,7 @@ import {
   normalizeEnterpriseAccountContext,
   normalizeEnterpriseAccountIdentities,
   persistEnterpriseAccountContext,
+  requestEnterpriseCustomMenuLoginUrl,
   requestEnterpriseQuotaIncrease,
 } from './context';
 
@@ -111,6 +112,294 @@ describe('enterprise account context normalization', () => {
     });
   });
 
+  test('preserves a validated enterprise default landing view', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: { defaultLandingView: 'experts' },
+    });
+    expect(normalized?.clientPolicy).toEqual({ defaultLandingView: 'experts' });
+
+    const invalid = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: { defaultLandingView: 'run-arbitrary-command' },
+    });
+    expect(invalid?.clientPolicy).toBeUndefined();
+  });
+
+  test('preserves a default enterprise custom-menu landing target', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        defaultLandingView: 'enterpriseCustomMenu',
+        defaultCustomMenuId: 'portal',
+      },
+    });
+    expect(normalized?.clientPolicy).toEqual({
+      defaultLandingView: 'enterpriseCustomMenu',
+      defaultCustomMenuId: 'portal',
+    });
+  });
+
+  test('normalizes organization-required skill ids for main-process enforcement', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        requiredSkillIds: [' skill-required ', 'skill-required', '', 42, 'bad\nid', 'skill-other'],
+        requiredKitIds: [' kit-required ', 'kit-required', 'bad\nkit'],
+      },
+    });
+    expect(normalized?.clientPolicy?.requiredSkillIds).toEqual([
+      'skill-required',
+      'skill-other',
+    ]);
+    expect(normalized?.clientPolicy?.requiredKitIds).toEqual(['kit-required']);
+  });
+
+  test('preserves capability booleans including fullAccess and drops invalid values', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        features: {
+          fullAccess: false,
+          imChannels: false,
+          imFeishu: false,
+          skillInstall: true,
+          highRiskSkillInstall: false,
+          customMcpManagement: false,
+          customSkillManagement: false,
+          dshPlugins: false,
+          terminalExecution: false,
+          nodeExecution: false,
+          pythonExecution: false,
+          cloudSharing: 'no',
+          cloudSharingFiles: false,
+          cloudSharingVideos: false,
+          cloudSharingSites: false,
+          cloudSharingPublicAccess: false,
+          library: false,
+        },
+      },
+    });
+    expect(normalized?.clientPolicy).toEqual({
+      features: {
+        skillInstall: true,
+        highRiskSkillInstall: false,
+        customMcpManagement: false,
+        customSkillManagement: false,
+        dshPlugins: false,
+        terminalExecution: false,
+        nodeExecution: false,
+        pythonExecution: false,
+        cloudSharingFiles: false,
+        cloudSharingVideos: false,
+        cloudSharingSites: false,
+        cloudSharingPublicAccess: false,
+        library: false,
+        fullAccess: false,
+        imChannels: false,
+        imFeishu: false,
+      },
+    });
+  });
+
+  test('normalizes library data-source switches without losing explicit false values', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        libraryPolicy: {
+          autoCollectEnabled: false,
+          manualAddEnabled: false,
+          cloudFilesEnabled: true,
+        },
+      },
+    });
+    expect(normalized?.clientPolicy?.libraryPolicy).toEqual({
+      autoCollectEnabled: false,
+      manualAddEnabled: false,
+      cloudFilesEnabled: true,
+    });
+  });
+
+  test('preserves a validated enterprise navigation policy and drops malformed entries', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        navigation: {
+          version: 4,
+          items: [
+            { id: 'library', visible: true, label: ' 企业资料 ' },
+            { id: 'experts', visible: false, label: null },
+            { id: 'unknown', visible: true, label: 'ignored' },
+          ],
+        },
+      },
+    });
+    expect(normalized?.clientPolicy?.navigation).toMatchObject({
+      version: 4,
+      items: expect.arrayContaining([
+        { id: 'library', visible: true, label: '企业资料' },
+        { id: 'experts', visible: false, label: null },
+        { id: 'scheduledTasks', visible: true, label: null },
+      ]),
+    });
+    expect(normalized?.clientPolicy?.navigation?.items.some(item => item.id === 'unknown')).toBe(false);
+  });
+
+  test('preserves a normalized enterprise new-conversation policy', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        newConversation: {
+          mainTitleEnabled: true,
+          mainTitle: { zh: ' 企业 AI 工作台 ', en: 'Enterprise AI Workspace' },
+          subtitleEnabled: true,
+          subtitle: { zh: '从这里开始', en: '' },
+          riskSuffixEnabled: true,
+          riskSuffix: {
+            zh: '详情见[规范](https://example.com/policy)',
+            en: 'See [guidelines](https://example.com/policy).',
+          },
+        },
+      },
+    });
+
+    expect(normalized?.clientPolicy?.newConversation).toEqual({
+      mainTitleEnabled: true,
+      mainTitle: { zh: '企业 AI 工作台', en: 'Enterprise AI Workspace' },
+      subtitleEnabled: true,
+      subtitle: { zh: '从这里开始', en: '' },
+      riskSuffixEnabled: true,
+      riskSuffix: {
+        zh: '详情见[规范](https://example.com/policy)',
+        en: 'See [guidelines](https://example.com/policy).',
+      },
+    });
+  });
+
+  test('preserves a normalized enterprise operation-slot policy', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        operationSlot: {
+          enabled: true,
+          fallbackToPlatform: false,
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+          slides: [
+            {
+              id: 'guide',
+              title: { zh: '新员工指南', en: 'New starter guide' },
+              body: { zh: '了解常用工具', en: 'Explore everyday tools' },
+              buttonLabel: { zh: '立即查看', en: 'Open guide' },
+              targetType: 'internal',
+              target: 'library',
+            },
+          ],
+        },
+      },
+    });
+
+    expect(normalized?.clientPolicy?.operationSlot).toMatchObject({
+      enabled: true,
+      fallbackToPlatform: false,
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      slides: [
+        {
+          id: 'guide',
+          title: { zh: '新员工指南', en: 'New starter guide' },
+          targetType: 'internal',
+          target: 'library',
+        },
+      ],
+    });
+  });
+
+  test('preserves validated enterprise sandbox rules and drops malformed rules', () => {
+    const normalized = normalizeEnterpriseAccountContext({
+      ...createContext(),
+      clientPolicy: {
+        sandboxPolicy: {
+          enabled: true,
+          fileRules: [
+            { path: '~/.ssh/', read: 'deny', write: 'deny', delete: 'deny' },
+            { path: '', read: 'deny', write: 'deny', delete: 'deny' },
+          ],
+          commandRules: [
+            { prefix: 'sudo', action: 'deny' },
+            { prefix: 'git', action: 'invalid' },
+          ],
+          networkRules: [
+            { domain: '*.evil.com', action: 'deny' },
+            { domain: 'https://bad.test/path', action: 'allow' },
+          ],
+          runtimeSafetyEnabled: true,
+          runtimeSafetyRules: {
+            bypass_safety: 'block',
+            trojan_download: 'warn',
+            privacy_leak: 'invalid',
+          },
+          runtimeSafetySceneRules: {
+            bypass_safety: {
+              prompt: 'block',
+              tool_call: 'block',
+              tool_result: 'warn',
+            },
+            privacy_leak: {
+              prompt: 'invalid',
+            },
+          },
+        },
+      },
+    });
+    expect(normalized?.clientPolicy?.sandboxPolicy).toEqual({
+      enabled: true,
+      fileRules: [{ path: '~/.ssh/', read: 'deny', write: 'deny', delete: 'deny' }],
+      commandRules: [{ prefix: 'sudo', action: 'deny' }],
+      networkRules: [{ domain: '*.evil.com', action: 'deny' }],
+      runtimeSafetyEnabled: true,
+      runtimeSafetyRules: {
+        bypass_safety: 'block',
+        data_exfiltration: 'ask',
+        harmful_content: 'ask',
+        privacy_leak: 'ask',
+        trojan_download: 'warn',
+        malicious_network: 'ask',
+        system_destruction: 'ask',
+        dangerous_execution: 'ask',
+      },
+      runtimeSafetySceneRules: {
+        bypass_safety: {
+          prompt: 'block',
+          tool_call: 'block',
+          tool_result: 'warn',
+        },
+        data_exfiltration: {
+          prompt: 'ask',
+          tool_call: 'ask',
+          tool_result: 'ask',
+        },
+        harmful_content: {
+          prompt: 'ask',
+          tool_call: 'ask',
+          tool_result: 'ask',
+        },
+        privacy_leak: {
+          prompt: 'ask',
+          tool_call: 'ask',
+          tool_result: 'ask',
+        },
+        trojan_download: { tool_call: 'warn' },
+        malicious_network: { tool_call: 'ask' },
+        system_destruction: { tool_call: 'ask' },
+        dangerous_execution: {
+          tool_call: 'ask',
+          tool_result: 'ask',
+        },
+      },
+    });
+  });
+
   test('ignores invalid optional member quota period metadata', () => {
     const normalized = normalizeEnterpriseAccountContext({
       ...createContext(),
@@ -181,6 +470,87 @@ describe('enterprise account context refresh', () => {
       'X-LobsterAI-Account-Mode': EnterpriseAccountMode.Enterprise,
       'X-LobsterAI-Enterprise-Id': '1001',
     });
+  });
+
+  test('reports the delivered navigation version after refreshing enterprise context', async () => {
+    const store = createStore();
+    const context: EnterpriseAccountContext = {
+      ...createContext(),
+      clientPolicy: {
+        navigation: {
+          version: 4,
+          items: [{
+            id: 'library',
+            visible: true,
+            label: '企业资料',
+          }],
+        },
+      },
+    };
+    const requests: Array<{ url: string; options?: RequestInit }> = [];
+    const result = await fetchEnterpriseAccountContext({
+      getServerBaseUrl: () => 'https://example.test',
+      fetchWithAuth: async (url, options) => {
+        requests.push({ url, options });
+        if (requests.length === 1) {
+          return jsonResponse({ code: 0, data: context });
+        }
+        return jsonResponse({ code: 0, data: { version: 4, recorded: true } });
+      },
+      store,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.context?.clientPolicy?.navigation?.version).toBe(4);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.url).toBe(
+      'https://example.test/api/enterprise/navigation/receipt',
+    );
+    expect(requests[1]?.options).toMatchObject({
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ version: 4 }),
+    });
+  });
+
+  test('keeps the refreshed context when the navigation receipt fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = createStore();
+    const context: EnterpriseAccountContext = {
+      ...createContext(),
+      clientPolicy: {
+        navigation: {
+          version: 7,
+          items: [{
+            id: 'experts',
+            visible: true,
+            label: null,
+          }],
+        },
+      },
+    };
+    let requestCount = 0;
+    const result = await fetchEnterpriseAccountContext({
+      getServerBaseUrl: () => 'https://example.test',
+      fetchWithAuth: async () => {
+        requestCount += 1;
+        if (requestCount === 1) {
+          return jsonResponse({ code: 0, data: context });
+        }
+        throw new Error('receipt endpoint unavailable');
+      },
+      store,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.context?.clientPolicy?.navigation?.version).toBe(7);
+    expect(requestCount).toBe(2);
+    expect(
+      getPersistedEnterpriseAccountContext(store)?.clientPolicy?.navigation?.version,
+    ).toBe(7);
   });
 
   test('clears persisted context when the server rejects the selected account', async () => {
@@ -430,5 +800,66 @@ describe('enterprise quota request', () => {
       reason: EnterpriseQuotaReason.EnterprisePoolExhausted,
       errorCode: EnterpriseApiErrorCode.EnterprisePoolExhausted,
     });
+  });
+});
+
+describe('enterprise custom menu sign-in URL request', () => {
+  test('requests a one-time URL without exposing it in logs', async () => {
+    const loginUrl = 'https://portal.example.com/sso/login?code=abcdefghijklmnopqrstuvwxyz012345&iss=https%3A%2F%2Fcogwork.example.com&target_link_uri=https%3A%2F%2Fportal.example.com%2Fhome';
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const result = await requestEnterpriseCustomMenuLoginUrl({
+      getServerBaseUrl: () => 'https://cogwork.example.com',
+      fetchWithAuth: async (url, options) => {
+        expect(url).toBe('https://cogwork.example.com/api/enterprise/custom-menus/portal/login-url');
+        expect(options?.method).toBe('POST');
+        expect(options?.body).toBe('{}');
+        return jsonResponse({
+          code: 0,
+          data: {
+            url: loginUrl,
+            expiresAt: '2026-12-15T10:00:00.000Z',
+            expiresIn: 60,
+          },
+        });
+      },
+    }, 'portal');
+    expect(result).toEqual({
+      success: true,
+      url: loginUrl,
+      expiresAt: '2026-12-15T10:00:00.000Z',
+      expiresIn: 60,
+    });
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(loginUrl);
+  });
+
+  test('rejects invalid ids, insecure URLs and stale auth responses', async () => {
+    const fetchWithAuth = vi.fn();
+    const deps = {
+      getServerBaseUrl: () => 'https://cogwork.example.com',
+      fetchWithAuth,
+    };
+    await expect(requestEnterpriseCustomMenuLoginUrl(deps, '../bad'))
+      .resolves.toEqual({ success: false, error: 'Invalid custom menu ID' });
+    expect(fetchWithAuth).not.toHaveBeenCalled();
+
+    const insecure = await requestEnterpriseCustomMenuLoginUrl({
+      ...deps,
+      fetchWithAuth: async () => jsonResponse({
+        code: 0,
+        data: { url: 'http://portal.example.com/sso?code=abcdefghijklmnopqrstuvwxyz012345' },
+      }),
+    }, 'portal');
+    expect(insecure).toEqual({ success: false, error: 'Enterprise sign-in URL is invalid' });
+
+    const stale = await requestEnterpriseCustomMenuLoginUrl({
+      ...deps,
+      fetchWithAuth: async () => jsonResponse({
+        code: 0,
+        data: { url: 'https://portal.example.com/sso?code=abcdefghijklmnopqrstuvwxyz012345' },
+      }),
+      isRequestCurrent: () => false,
+    }, 'portal');
+    expect(stale.success).toBe(false);
+    expect(stale.error).toContain('Authentication state changed');
   });
 });

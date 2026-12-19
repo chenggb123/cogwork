@@ -1,0 +1,1 @@
+export { registerLocalResourceHandlers } from './handlers';

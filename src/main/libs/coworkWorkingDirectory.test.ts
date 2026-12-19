@@ -3,7 +3,12 @@ import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
-import { checkCoworkWorkingDirectory, CoworkWorkingDirectoryIssue } from './coworkWorkingDirectory';
+import {
+  checkCoworkWorkingDirectory,
+  CoworkWorkingDirectoryIssue,
+  getDefaultCoworkProjectDirectory,
+  normalizeDefaultCoworkProjectDirectory,
+} from './coworkWorkingDirectory';
 
 describe('checkCoworkWorkingDirectory', () => {
   let root: string;
@@ -68,5 +73,15 @@ describe('checkCoworkWorkingDirectory', () => {
       issue: CoworkWorkingDirectoryIssue.DriveRoot,
       directory: 'D:\\',
     });
+  });
+
+  test('uses the cogwork default directory and migrates the legacy stored default', () => {
+    const current = path.join(os.homedir(), 'cogwork', 'default');
+    const legacy = path.join(os.homedir(), 'lobsterai', 'project');
+    const custom = path.join(root, 'custom-workspace');
+
+    expect(getDefaultCoworkProjectDirectory()).toBe(current);
+    expect(normalizeDefaultCoworkProjectDirectory(legacy)).toBe(current);
+    expect(normalizeDefaultCoworkProjectDirectory(custom)).toBe(custom);
   });
 });

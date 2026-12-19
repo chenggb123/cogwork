@@ -3,8 +3,11 @@ import {
   ArrowDownTrayIcon,
   CheckIcon,
   ExclamationTriangleIcon,
+  LockClosedIcon,
   PlusIcon,
   PuzzlePieceIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,20 +16,29 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import type { SkillSecurityReport as SkillSecurityReportData } from '../../../main/libs/skillSecurity/skillSecurityTypes';
 import { ENABLE_OPENCLAW_SKILL_SYNC } from '../../../shared/featureFlags';
+import {
+  type LocalResourceInstance,
+  LocalResourceOrigin,
+  LocalResourceSecurityStatus,
+} from '../../../shared/resources/localInstances';
 import { isHostnameOnDomain } from '../../../shared/url/hostname';
+import { selectEnterpriseAccountContext } from '../../features/enterpriseAccount/selectors';
+import { getBulkUninstallableSkills } from '../../services/bulkSkillSelection';
 import {
   DSH_PLUGINS_CHANGED_EVENT,
   dshHostService,
   type DshPluginSkillEntry,
 } from '../../services/dshHost';
 import { i18nService } from '../../services/i18n';
+import { listLocalResources, onLocalResourcesChanged } from '../../services/localResources';
 import { compareVersions,resolveLocalizedText, skillService } from '../../services/skill';
 import { RootState } from '../../store';
 import { setSkills } from '../../store/slices/skillSlice';
 import { MarketplaceSkill, MarketTag,Skill } from '../../types/skill';
+import { emitToast } from '../../utils/toast';
 import CardOverflowMenu, { type CardOverflowMenuItem } from '../common/CardOverflowMenu';
 import CardToggle from '../common/CardToggle';
-import ManagementSearchHeader from '../common/ManagementSearchHeader';
+import LocalResourceBadges from '../common/LocalResourceBadges';
 import { MANAGEMENT_BODY_TEXT, MANAGEMENT_META_TEXT, MANAGEMENT_TITLE_TEXT } from '../common/managementTypography';
 import Modal from '../common/Modal';
 import ContextCleanupBanner from '../cowork/ContextCleanupBanner';
@@ -37,13 +49,21 @@ import LinkIcon from '../icons/LinkIcon';
 import SearchIcon from '../icons/SearchIcon';
 import TrashIcon from '../icons/TrashIcon';
 import UploadIcon from '../icons/UploadIcon';
+import { ToastTone } from '../Toast';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   getInstalledSkillAnalyticsParams,
   getMarketplaceSkillAnalyticsParams,
   reportSkillAction,
 } from './analytics';
+import { BUNDLED_SKILL_DISPLAY_NAMES } from './bundledSkillNames';
 import SkillIconTile from './SkillIconTile';
 import { SKILL_LOAD_ISSUE_I18N_KEYS } from './skillLoadIssue';
+import {
+  selectBuiltInSkillLibrary,
+  selectSkillPlazaEntries,
+  sortUserAddedSkills,
+} from './skillOwnership';
 import {
   filterDshPluginSkills,
   MineEmptyGuideVariant,
@@ -51,7 +71,9 @@ import {
   resolveInstalledSkillsLayout,
 } from './skillSearchLayout';
 import SkillSecurityReport from './SkillSecurityReport';
+import SkillSubmissionModal from './SkillSubmissionModal';
 import { SKILL_TAB_LABEL_KEYS, SKILL_TAB_ORDER, SkillTab } from './skillTabs';
+import { canCheckSkillUpdates } from './skillUpdateEligibility';
 
 type ImportSourceType = 'github' | 'clawhub';
 type DirectImportSource = 'zip' | 'folder' | 'remote';
@@ -81,12 +103,12 @@ const importTabConfig: Record<ImportSourceType, {
   },
 };
 
-/** Match Expert Plaza's hover/focus reveal and neutral primary action. */
+/** Keep the menu visible at rest and slightly stronger on hover/focus. */
 const CARD_ACTION_REVEAL_CLASS =
-  'invisible group-hover:visible group-focus-within:visible';
+  'opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100';
 const SKILL_CARD_ACTION_CLASS =
-  'inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg bg-action px-3 '
-  + `${MANAGEMENT_META_TEXT} font-semibold text-action-foreground transition-colors hover:bg-action-hover `
+  'inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[9px] bg-primary px-3 '
+  + `${MANAGEMENT_META_TEXT} font-semibold text-primary-foreground transition-colors hover:bg-primary-hover `
   + 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 '
   + 'focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50';
 const SKILL_DETAIL_USE_CLASS =
@@ -96,17 +118,91 @@ const SKILL_DETAIL_USE_CLASS =
 
 interface SkillsManagerProps {
   readOnly?: boolean;
+  customSkillManagementDisabled?: boolean;
   onCreateByChat?: () => void;
+  initialTab?: SkillTab;
+  hideDescription?: boolean;
+  hideSearchBox?: boolean;
+  searchQuery?: string;
+  onSearchQueryChange?: (value: string) => void;
   /** Opens a new conversation with this skill pre-selected. */
   onUseSkill?: (skillId: string) => void;
 }
 
-const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat, onUseSkill }) => {
+const SkillsManager: React.FC<SkillsManagerProps> = ({
+  readOnly,
+  customSkillManagementDisabled = false,
+  onCreateByChat,
+  initialTab,
+  hideDescription = false,
+  hideSearchBox = false,
+  searchQuery,
+  onSearchQueryChange,
+  onUseSkill,
+}) => {
   const dispatch = useDispatch();
   const skills = useSelector((state: RootState) => state.skill.skills);
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
 
-  const [skillSearchQuery, setSkillSearchQuery] = useState('');
+  const [internalSkillSearchQuery, setInternalSkillSearchQuery] = useState('');
+  const skillSearchQuery = searchQuery ?? internalSkillSearchQuery;
+  const setSkillSearchQuery = onSearchQueryChange ?? setInternalSkillSearchQuery;
   const [dshPluginSkills, setDshPluginSkills] = useState<DshPluginSkillEntry[]>([]);
+  const [localSkillInstances, setLocalSkillInstances] = useState<Record<string, LocalResourceInstance>>({});
+  const [submittingSkill, setSubmittingSkill] = useState<Skill | null>(null);
+  const refreshLocalSkillInstances = async (): Promise<void> => {
+    try {
+      const items = await listLocalResources('skill');
+      setLocalSkillInstances(Object.fromEntries(items.map(item => [item.id, item])));
+    } catch {
+      // Keep the last known local state.
+    }
+  };
+  useEffect(() => {
+    void refreshLocalSkillInstances();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const storageKey = 'lobsterai.skillSubmissionStatuses.v1';
+    void skillService.listSkillSubmissions().then((response) => {
+      if (!active || !response.success || !response.submissions) return;
+      let previous: Record<string, string> = {};
+      try {
+        previous = JSON.parse(window.localStorage.getItem(storageKey) || '{}') as Record<string, string>;
+      } catch {
+        previous = {};
+      }
+      const next: Record<string, string> = {};
+      for (const submission of response.submissions) {
+        next[submission.id] = submission.status;
+        const before = previous[submission.id];
+        if (!before || before === submission.status) continue;
+        if (submission.status === 'approved') {
+          emitToast(
+            i18nService.t('skillSubmissionApprovedToast').replace('{name}', submission.requestedName),
+            ToastTone.Success,
+          );
+        } else if (submission.status === 'rejected') {
+          emitToast(
+            i18nService.t('skillSubmissionRejectedToast')
+              .replace('{name}', submission.requestedName)
+              .replace('{reason}', submission.reviewNote || '—'),
+            ToastTone.Warning,
+          );
+        }
+      }
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Best-effort notification dedupe.
+      }
+      void refreshLocalSkillInstances();
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -143,7 +239,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   const [isAddSkillMenuOpen, setIsAddSkillMenuOpen] = useState(false);
   const [isRemoteImportOpen, setIsRemoteImportOpen] = useState(false);
   const [importTab, setImportTab] = useState<ImportSourceType>('github');
-  const [activeTab, setActiveTab] = useState<SkillTab>(SKILL_TAB_ORDER[0]);
+  const [activeTab, setActiveTab] = useState<SkillTab>(initialTab ?? SKILL_TAB_ORDER[0]);
   const [marketplaceSkills, setMarketplaceSkills] = useState<MarketplaceSkill[]>([]);
   const [marketTags, setMarketTags] = useState<MarketTag[]>([]);
   const [activeMarketTag, setActiveMarketTag] = useState('all');
@@ -153,7 +249,13 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
   const [skillPendingDelete, setSkillPendingDelete] = useState<Skill | null>(null);
   const [isDeletingSkill, setIsDeletingSkill] = useState(false);
+  const [bulkSkillMode, setBulkSkillMode] = useState(false);
+  const [selectedSkillIds, setSelectedSkillIds] = useState<Set<string>>(() => new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [isBulkToggling, setIsBulkToggling] = useState(false);
   const [securityReport, setSecurityReport] = useState<SkillSecurityReportData | null>(null);
+  const [securityReportBlockedByPolicy, setSecurityReportBlockedByPolicy] = useState(false);
   const [pendingInstallId, setPendingInstallId] = useState<string | null>(null);
   const [pendingImportSource, setPendingImportSource] = useState<DirectImportSource | null>(null);
   const [isConfirmingInstall, setIsConfirmingInstall] = useState(false);
@@ -165,6 +267,18 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     currentSkillVersion: string;
   } | null>(null);
   const upgradeCancelledRef = useRef(false);
+  const customSkillManagementError = i18nService.t(
+    'enterpriseCustomSkillManagementDisabled',
+  );
+  const ensureCustomSkillManagementAllowed = (): boolean => {
+    if (!customSkillManagementDisabled) return true;
+    setSkillActionError(customSkillManagementError);
+    return false;
+  };
+
+  useEffect(() => {
+    if (customSkillManagementDisabled) setIsAddSkillMenuOpen(false);
+  }, [customSkillManagementDisabled]);
 
   const [detectedOpenClawSkills, setDetectedOpenClawSkills] = useState<Array<{ name: string; description: string; skillKey: string }> | null>(null);
   const [isSyncingFromOpenClaw, setIsSyncingFromOpenClaw] = useState(false);
@@ -173,16 +287,13 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   const addSkillButtonRef = useRef<HTMLButtonElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
 
-  const showToast = (message: string) => {
-    window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+  const showToast = (message: string, tone: ToastTone = ToastTone.Info) => {
+    emitToast(message, tone);
   };
 
   useEffect(() => {
     let isActive = true;
     const loadSkills = async () => {
-      // Refresh plugin skill IDs from OpenClaw before loading skills,
-      // so that plugin-provided skills are correctly marked as built-in.
-      await window.electron?.skills.refreshPluginSkillIds().catch(() => {});
       const loadedSkills = await skillService.loadSkills();
       if (!isActive) return;
       dispatch(setSkills(loadedSkills));
@@ -193,14 +304,29 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       const loadedSkills = await skillService.loadSkills();
       if (!isActive) return;
       dispatch(setSkills(loadedSkills));
+      try {
+        const items = await listLocalResources('skill');
+        if (isActive) {
+          setLocalSkillInstances(Object.fromEntries(items.map(item => [item.id, item])));
+        }
+      } catch {
+        // Keep the last known local state.
+      }
+    });
+    const unsubscribeLocalResources = onLocalResourcesChanged(() => {
+      void listLocalResources('skill').then((items) => {
+        if (isActive) {
+          setLocalSkillInstances(Object.fromEntries(items.map(item => [item.id, item])));
+        }
+      }).catch(() => undefined);
     });
 
     return () => {
       isActive = false;
       unsubscribe();
+      unsubscribeLocalResources();
     };
   }, [dispatch]);
-
   useEffect(() => {
     let isActive = true;
     setIsLoadingMarketplace(true);
@@ -288,10 +414,30 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   // User-added skills surface first, newest install/update on top; built-in
   // skills keep their configured order from the main process.
   const mySkills = useMemo(
-    () => skills.filter(skill => !skill.isBuiltIn).sort((a, b) => b.updatedAt - a.updatedAt),
+    () => sortUserAddedSkills(skills),
     [skills],
   );
-  const builtInSkills = useMemo(() => skills.filter(skill => skill.isBuiltIn), [skills]);
+  const bulkSelectableSkills = useMemo(
+    () => getBulkUninstallableSkills(mySkills),
+    [mySkills],
+  );
+  useEffect(() => {
+    if (activeTab !== SkillTab.Mine || readOnly) {
+      setBulkSkillMode(false);
+      setSelectedSkillIds(new Set());
+      return;
+    }
+    const selectableIds = new Set(bulkSelectableSkills.map(skill => skill.id));
+    setSelectedSkillIds(current => {
+      const next = new Set([...current].filter(id => selectableIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [activeTab, bulkSelectableSkills, readOnly]);
+  const builtInSkills = useMemo(() => selectBuiltInSkillLibrary(skills), [skills]);
+  const bundledSkillIds = useMemo(() => new Set([
+    ...Object.keys(BUNDLED_SKILL_DISPLAY_NAMES),
+    ...skills.filter(skill => skill.isBuiltIn).map(skill => skill.id),
+  ]), [skills]);
 
   const isSkillSearchActive = skillSearchQuery.trim().length > 0;
 
@@ -318,7 +464,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
 
   const filteredMarketplaceSkills = useMemo(() => {
     const query = normalizeSkillSearchQuery(skillSearchQuery);
-    let results = marketplaceSkills;
+    let results = selectSkillPlazaEntries(marketplaceSkills, bundledSkillIds);
     if (query) {
       results = results.filter(skill => {
         return skill.name.toLowerCase().includes(query)
@@ -329,7 +475,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       results = results.filter(skill => skill.tags?.includes(activeMarketTag));
     }
     return results;
-  }, [marketplaceSkills, skillSearchQuery, activeMarketTag]);
+  }, [activeMarketTag, bundledSkillIds, marketplaceSkills, skillSearchQuery]);
 
   const searchResultCount = activeTab === SkillTab.Marketplace
     ? filteredMarketplaceSkills.length
@@ -373,7 +519,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
 
   const handleToggleSkill = async (skillId: string) => {
     const targetSkill = skills.find(skill => skill.id === skillId);
-    if (!targetSkill || targetSkill.canDisable === false) return;
+    if (!targetSkill || targetSkill.isBuiltIn || targetSkill.canDisable === false) return;
     const marketplaceSkill = marketplaceSkills.find(skill => skill.id === skillId);
     const targetEnabled = !targetSkill.enabled;
     reportSkillAction('toggle_enabled', {
@@ -471,7 +617,86 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     setSkillPendingDelete(null);
   };
 
+  const toggleBulkSkill = (skillId: string) => {
+    if (!bulkSelectableSkills.some(skill => skill.id === skillId)) return;
+    setSelectedSkillIds(current => {
+      const next = new Set(current);
+      if (next.has(skillId)) next.delete(skillId);
+      else next.add(skillId);
+      return next;
+    });
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (isBulkDeleting) return;
+    const targetIds = bulkSelectableSkills
+      .filter(skill => selectedSkillIds.has(skill.id))
+      .map(skill => skill.id);
+    if (targetIds.length === 0) {
+      setBulkDeleteOpen(false);
+      return;
+    }
+    setIsBulkDeleting(true);
+    setSkillActionError('');
+    let latestSkills: Skill[] | null = null;
+    let failedCount = 0;
+    const failedIds: string[] = [];
+    for (const skillId of targetIds) {
+      const result = await skillService.deleteSkill(skillId);
+      if (result.success && result.skills) {
+        latestSkills = result.skills;
+      } else {
+        failedCount += 1;
+        failedIds.push(skillId);
+      }
+    }
+    if (latestSkills) dispatch(setSkills(latestSkills));
+    setSelectedSkillIds(new Set(failedIds));
+    setIsBulkDeleting(false);
+    setBulkDeleteOpen(false);
+    if (failedCount > 0) {
+      setBulkSkillMode(true);
+      setSkillActionError(
+        i18nService.t('skillBulkUninstallFailed').replace('{count}', String(failedCount)),
+      );
+    } else {
+      setBulkSkillMode(false);
+      showToast(i18nService.t('skillBulkUninstallSuccess'), ToastTone.Success);
+    }
+  };
+
+  const handleBulkToggle = async (enabled: boolean) => {
+    if (isBulkToggling) return;
+    const targetIds = bulkSelectableSkills
+      .filter(skill => selectedSkillIds.has(skill.id))
+      .map(skill => skill.id);
+    if (targetIds.length === 0) return;
+    setIsBulkToggling(true);
+    setSkillActionError('');
+    let latestSkills: Skill[] | null = null;
+    const failedIds: string[] = [];
+    for (const skillId of targetIds) {
+      try {
+        latestSkills = await skillService.setSkillEnabled(skillId, enabled);
+      } catch {
+        failedIds.push(skillId);
+      }
+    }
+    if (latestSkills) dispatch(setSkills(latestSkills));
+    setSelectedSkillIds(new Set(failedIds));
+    setIsBulkToggling(false);
+    if (failedIds.length > 0) {
+      setSkillActionError(
+        i18nService.t('skillBulkToggleFailed').replace('{count}', String(failedIds.length)),
+      );
+    } else {
+      setBulkSkillMode(false);
+      showToast(i18nService.t('skillBulkToggleSuccess'), ToastTone.Success);
+    }
+  };
+
   const handleAddSkillFromSource = async (source: string, sourceType: DirectImportSource) => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     const trimmedSource = source.trim();
     if (!trimmedSource) return;
     setIsDownloadingSkill(true);
@@ -507,6 +732,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     if (result.auditReport && result.pendingInstallId) {
       setIsRemoteImportOpen(false);
       setSecurityReport(result.auditReport);
+      setSecurityReportBlockedByPolicy(Boolean(result.highRiskInstallBlockedByPolicy));
       setPendingInstallId(result.pendingInstallId);
       setPendingImportSource(sourceType);
       return;
@@ -514,7 +740,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     if (result.skills) {
       dispatch(setSkills(result.skills));
     }
-    showToast(i18nService.t('skillImportSuccess'));
+    showToast(i18nService.t('skillImportSuccess'), ToastTone.Success);
     reportSkillAction('import_success', {
       source: 'skills_manager',
       sourceType,
@@ -527,6 +753,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleUploadSkillZip = async () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     if (isDownloadingSkill) return;
     reportSkillAction('upload_zip_open', {
       source: 'skills_manager',
@@ -543,6 +770,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleUploadSkillFolder = async () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     if (isDownloadingSkill) return;
     reportSkillAction('upload_folder_open', {
       source: 'skills_manager',
@@ -556,6 +784,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleOpenRemoteImport = () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     setIsAddSkillMenuOpen(false);
     setSkillActionError('');
     setSkillDownloadSource('');
@@ -568,6 +797,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleCreateByChat = () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     setIsAddSkillMenuOpen(false);
     const skillCreator = skills.find(s => s.id === 'skill-creator');
     reportSkillAction('create_by_chat', {
@@ -584,7 +814,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
         activeTab: SkillTab.Marketplace,
         skillId: 'skill-creator',
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('skillCreatorNotInstalled') }));
+      showToast(i18nService.t('skillCreatorNotInstalled'), ToastTone.Warning);
       return;
     }
 
@@ -598,7 +828,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
         activeTab: ownerTab,
         ...getInstalledSkillAnalyticsParams(skillCreator, marketplaceSkills.find(item => item.id === skillCreator.id)),
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('skillCreatorNotEnabled') }));
+      showToast(i18nService.t('skillCreatorNotEnabled'), ToastTone.Warning);
       return;
     }
 
@@ -606,6 +836,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleSyncFromOpenClaw = async () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     setIsSyncingFromOpenClaw(true);
     reportSkillAction('sync_from_openclaw_submit', {
       source: 'skills_manager',
@@ -614,13 +845,13 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     try {
       await window.electron?.skills.syncFromOpenClaw();
       setDetectedOpenClawSkills(null);
-      showToast(i18nService.t('skillsSyncSuccess'));
+      showToast(i18nService.t('skillsSyncSuccess'), ToastTone.Success);
       reportSkillAction('sync_from_openclaw_success', {
         source: 'skills_manager',
         result: 'success',
       });
     } catch {
-      showToast(i18nService.t('skillsSyncFailed'));
+      showToast(i18nService.t('skillsSyncFailed'), ToastTone.Error);
       reportSkillAction('sync_from_openclaw_failed', {
         source: 'skills_manager',
         result: 'failed',
@@ -632,6 +863,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   };
 
   const handleManualOpenClawSync = async () => {
+    if (!ensureCustomSkillManagementAllowed()) return;
     setIsAddSkillMenuOpen(false);
     reportSkillAction('manual_openclaw_sync', {
       source: 'skills_manager',
@@ -681,7 +913,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   const getSkillInstallStatus = (marketplaceSkill: MarketplaceSkill): 'not_installed' | 'installed' | 'update_available' => {
     const installed = skills.find(s => s.id === marketplaceSkill.id);
     if (!installed) return 'not_installed';
-    if (installed.isBuiltIn) return 'installed';
+    if (!canCheckSkillUpdates(installed, localSkillInstances[installed.id])) return 'installed';
     if (!marketplaceSkill.version) return 'installed';
     const localVersion = installed.version || '0.0.0';
     if (compareVersions(marketplaceSkill.version, localVersion) > 0) return 'update_available';
@@ -691,19 +923,52 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
   const updatableSkills = useMemo(() => {
     return marketplaceSkills.filter(ms => {
       const installed = skills.find(s => s.id === ms.id);
-      if (!installed || installed.isBuiltIn || !ms.version) return false;
+      if (!installed || !ms.version || !canCheckSkillUpdates(installed, localSkillInstances[installed.id])) {
+        return false;
+      }
       const localVersion = installed.version || '0.0.0';
       return compareVersions(ms.version, localVersion) > 0;
     });
-  }, [skills, marketplaceSkills]);
+  }, [skills, localSkillInstances, marketplaceSkills]);
+
+  const mySkillsSummary = useMemo(() => {
+    const updatableIds = new Set(updatableSkills.map(skill => skill.id));
+    let attention = 0;
+    let safe = 0;
+    for (const skill of mySkills) {
+      const instance = localSkillInstances[skill.id];
+      const security = instance?.securityStatus;
+      if (security === LocalResourceSecurityStatus.Safe) safe += 1;
+      if (
+        skill.loadIssue
+        || updatableIds.has(skill.id)
+        || security === LocalResourceSecurityStatus.Pending
+        || security === LocalResourceSecurityStatus.Warning
+        || security === LocalResourceSecurityStatus.Blocked
+      ) {
+        attention += 1;
+      }
+    }
+    return { total: mySkills.length, attention, safe };
+  }, [localSkillInstances, mySkills, updatableSkills]);
 
   const getInstalledVersion = (skillId: string): string | undefined => {
     return skills.find(s => s.id === skillId)?.version;
   };
 
+  const confirmOverwriteLocalModifications = (skillId: string): boolean => {
+    if (!localSkillInstances[skillId]?.localModified) return true;
+    return window.confirm(i18nService.t('skillUpgradeOverwriteLocalModified'));
+  };
+
   const handleUpgradeSkill = async (skill: MarketplaceSkill) => {
     if (upgradeState?.isActive || !skill.url) return;
     const installedSkill = skills.find(item => item.id === skill.id);
+    if (!installedSkill || !canCheckSkillUpdates(installedSkill, localSkillInstances[installedSkill.id])) {
+      return;
+    }
+    const overwriteConfirmed = confirmOverwriteLocalModifications(skill.id);
+    if (!overwriteConfirmed) return;
     setSkillActionError('');
     console.log('[SkillsManager] upgrade started', {
       skillId: skill.id,
@@ -725,7 +990,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       currentSkillVersion: skill.version,
     });
     try {
-      const result = await skillService.upgradeSkill(skill.id, skill.url);
+      const result = await skillService.upgradeSkill(skill.id, skill.url, overwriteConfirmed);
       if (!result.success) {
         setSkillActionError(result.error || i18nService.t('skillUpgradeFailed'));
         setUpgradeState(null);
@@ -757,6 +1022,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
           riskLevel: result.auditReport.riskLevel,
         });
         setSecurityReport(result.auditReport);
+        setSecurityReportBlockedByPolicy(Boolean(result.highRiskInstallBlockedByPolicy));
         setPendingInstallId(result.pendingInstallId);
         setPendingImportSource(null);
         return;
@@ -843,7 +1109,9 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       });
 
       try {
-        const result = await skillService.upgradeSkill(skill.id, skill.url);
+        const overwriteConfirmed = confirmOverwriteLocalModifications(skill.id);
+        if (!overwriteConfirmed) continue;
+        const result = await skillService.upgradeSkill(skill.id, skill.url, overwriteConfirmed);
         if (!result.success) {
           console.warn('[SkillsManager] upgrade all item failed', {
             skillId: skill.id,
@@ -868,6 +1136,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
             riskLevel: result.auditReport.riskLevel,
           });
           setSecurityReport(result.auditReport);
+          setSecurityReportBlockedByPolicy(Boolean(result.highRiskInstallBlockedByPolicy));
           setPendingInstallId(result.pendingInstallId);
           return;
         }
@@ -911,7 +1180,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       ...getMarketplaceSkillAnalyticsParams(skill, installedSkill),
     });
     try {
-      const result = await skillService.downloadSkill(skill.url);
+      const result = await skillService.downloadSkill(skill.url, 'enterprise');
       if (!result.success) {
         setSkillActionError(result.error || i18nService.t('skillInstallFailed'));
         reportSkillAction('marketplace_install_failed', {
@@ -926,6 +1195,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       // Security audit returned — show report modal
       if (result.auditReport && result.pendingInstallId) {
         setSecurityReport(result.auditReport);
+        setSecurityReportBlockedByPolicy(Boolean(result.highRiskInstallBlockedByPolicy));
         setPendingInstallId(result.pendingInstallId);
         setPendingImportSource(null);
         return;
@@ -955,6 +1225,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
 
   const handleSecurityReportAction = async (action: 'install' | 'installDisabled' | 'cancel') => {
     if (!pendingInstallId) return;
+    if (securityReportBlockedByPolicy && action !== 'cancel') return;
     setIsConfirmingInstall(true);
     reportSkillAction('security_report_action', {
       source: 'skills_manager',
@@ -969,7 +1240,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       if (result.success && result.skills) {
         dispatch(setSkills(result.skills));
         if (action !== 'cancel' && pendingImportSource) {
-          showToast(i18nService.t('skillImportSuccess'));
+          showToast(i18nService.t('skillImportSuccess'), ToastTone.Success);
         }
       }
       if (!result.success && result.error) {
@@ -979,6 +1250,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       setSkillActionError(i18nService.t('skillInstallFailed'));
     } finally {
       setSecurityReport(null);
+      setSecurityReportBlockedByPolicy(false);
       setPendingInstallId(null);
       setPendingImportSource(null);
       setIsConfirmingInstall(false);
@@ -995,7 +1267,25 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
    */
   const buildInstalledSkillMenuItems = (skill: Skill): CardOverflowMenuItem[] => {
     const items: CardOverflowMenuItem[] = [];
-    if (!readOnly && !skill.isBuiltIn) {
+    const instance = localSkillInstances[skill.id];
+    if (
+      !readOnly
+      && enterpriseAccountContext
+      && enterpriseAccountContext.clientPolicy?.features?.customSkillManagement !== false
+      && !skill.isBuiltIn
+      && instance?.origin === 'personal'
+    ) {
+      items.push({
+        key: 'submit',
+        label: i18nService.t('skillSubmitToStore'),
+        icon: <UploadIcon className="h-3.5 w-3.5" />,
+        onSelect: () => setSubmittingSkill(skill),
+      });
+    }
+    if (
+      !readOnly
+      && !skill.isBuiltIn
+    ) {
       items.push({
         key: 'delete',
         label: i18nService.t('deleteSkill'),
@@ -1028,7 +1318,11 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       stats.push({ label: i18nService.t('skillDetailCategory'), value: resolveLocalizedText(categoryTag) });
     }
     if (skill.version) {
-      stats.push({ label: i18nService.t('skillDetailVersion'), value: `v${skill.version}` });
+      const instance = localSkillInstances[skill.id];
+      const displayVersion = instance?.forkedFromStoreId && instance.localRevision > 1
+        ? `${instance.baseStoreVersion || skill.version}+local.${instance.localRevision - 1}`
+        : skill.version;
+      stats.push({ label: i18nService.t('skillDetailVersion'), value: `v${displayVersion}` });
     }
     if (skill.source?.from) {
       stats.push({ label: i18nService.t('skillDetailSource'), value: skill.source.from });
@@ -1130,37 +1424,60 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
     const displayName = skillService.getLocalizedSkillName(skill.id, skill.name);
     const marketplaceSkill = marketplaceSkills.find(m => m.id === skill.id);
     const hasUpdate = Boolean(
-      !skill.isBuiltIn
+      canCheckSkillUpdates(skill, localSkillInstances[skill.id])
       && marketplaceSkill?.version
       && compareVersions(marketplaceSkill.version, skill.version || '0.0.0') > 0,
     );
-    const isAlwaysEnabled = skill.canDisable === false;
+    const isAlwaysEnabled = skill.isBuiltIn || skill.canDisable === false;
     const menuItems = buildInstalledSkillMenuItems(skill);
+    const localInstance = localSkillInstances[skill.id] ?? null;
+    const officialLocalSkill = Boolean(
+      skill.isOfficial
+      && localInstance
+      && localInstance.origin === LocalResourceOrigin.Personal
+      && !localInstance.forkedFromStoreId
+      && !localInstance.localModified,
+    );
+    const localRevision = localInstance?.localRevision ?? 0;
+    const versionLabel = `v${skill.version || '1.0.0'}${localRevision > 0 ? `+local.${localRevision}` : ''}`;
     return (
-      <div
+      <article
         key={skill.id}
-        role="button"
-        tabIndex={0}
-        className="group flex flex-col cursor-pointer rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-raised/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        onClick={openInstalledDetail}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openInstalledDetail();
-          }
-        }}
+        className="group flex flex-col rounded-[16px] border border-border bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-primary/25 hover:shadow-md"
       >
         {/* Single-line title keeps every card the same shape; the raw id is
             reference material and lives in the detail dialog. */}
         <div className="mb-3 flex items-center gap-2.5">
-          <SkillIconTile icon={skillService.getSkillIcon(skill.id)} />
-          <div className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold leading-snug text-foreground`}>
-            {displayName}
-          </div>
-          {/* Reveal the management menu on hover or keyboard focus;
-              keep the enable switch visible at rest, or show an always-enabled
-              pill for core built-in skills that cannot be disabled. */}
+          {activeTab === SkillTab.Mine
+            && bulkSkillMode
+            && !skill.isBuiltIn
+            && (
+              <input
+                type="checkbox"
+                checked={selectedSkillIds.has(skill.id)}
+                aria-label={`${i18nService.t('skillBulkUninstall')} ${displayName}`}
+                onClick={event => event.stopPropagation()}
+                onChange={() => toggleBulkSkill(skill.id)}
+                className="h-4 w-4 flex-shrink-0 accent-primary"
+              />
+            )}
+          <button
+            type="button"
+            onClick={openInstalledDetail}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+          >
+            <SkillIconTile
+              icon={skillService.getSkillIcon(skill.id)}
+              seed={skill.id}
+              className="h-11 w-11 rounded-[12px]"
+            />
+            <span className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold leading-snug text-foreground`}>
+              {displayName}
+            </span>
+          </button>
+          {/* Reveal the management menu on hover or keyboard focus.
+              User-added skills keep an enable switch; bundled skills show a
+              non-interactive always-enabled badge. */}
           <div className="flex flex-shrink-0 items-center gap-1">
             {menuItems.length > 0 && (
               <div className={`flex items-center gap-1 ${CARD_ACTION_REVEAL_CLASS}`}>
@@ -1168,7 +1485,8 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
               </div>
             )}
             {isAlwaysEnabled ? (
-              <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-secondary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary-muted px-2 py-0.5 text-[11px] font-medium text-primary">
+                <LockClosedIcon className="h-3 w-3" aria-hidden="true" />
                 {i18nService.t('skillAlwaysEnabled')}
               </span>
             ) : (
@@ -1182,50 +1500,70 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
           </div>
         </div>
 
-        <p className="mb-3 line-clamp-2 min-h-[2.6em] text-xs leading-relaxed text-secondary">
-          {skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description)}
-        </p>
+        <button
+          type="button"
+          onClick={openInstalledDetail}
+          className="mb-3 block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+        >
+          <span className="line-clamp-2 min-h-[2.8em] text-[13px] leading-relaxed text-secondary">
+            {skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description)}
+          </span>
+        </button>
 
-        <div className={`mt-auto flex items-center justify-between gap-2 ${MANAGEMENT_META_TEXT} text-muted`}>
+        <div className="mb-4 flex min-h-6 flex-wrap items-center gap-1.5">
+          <LocalResourceBadges
+            instance={localInstance}
+            isBuiltIn={skill.isBuiltIn}
+            showRoute={false}
+            hideOrigin={officialLocalSkill}
+          />
+          {showOriginBadge && !localInstance && (
+            <span className={`rounded-[7px] px-2 py-0.5 text-[11px] font-medium ${
+              skill.isBuiltIn ? 'bg-surface-raised text-secondary' : 'bg-primary-muted text-primary'
+            }`}>
+              {i18nService.t(skill.isBuiltIn ? 'skillOriginBuiltIn' : 'skillOriginMine')}
+            </span>
+          )}
+          {skill.isOfficial && officialLocalSkill && (
+            <span className="rounded-[7px] bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-secondary">
+              {i18nService.t('official')}
+            </span>
+          )}
+          {/* The agent skips this skill even though it is enabled here; the
+              detail dialog explains why. */}
+          {skill.loadIssue && (
+            <span
+              className="flex-shrink-0 rounded-[7px] bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+              title={i18nService.t(SKILL_LOAD_ISSUE_I18N_KEYS[skill.loadIssue].detail)}
+            >
+              {i18nService.t(SKILL_LOAD_ISSUE_I18N_KEYS[skill.loadIssue].label)}
+            </span>
+          )}
+        </div>
+
+        <div className={`mt-auto flex items-center justify-between gap-2 border-t border-border/70 pt-3 ${MANAGEMENT_META_TEXT} text-muted`}>
           <div className="flex min-w-0 items-center gap-1.5">
-            {/* No "disabled" badge here — the switch above already carries the
-                state, and labelling it twice reads as two different facts. */}
-            {showOriginBadge ? (
-              <span className={`rounded px-1.5 py-0.5 font-medium ${
-                skill.isBuiltIn ? 'bg-surface-raised text-secondary' : 'bg-primary-muted text-primary'
-              }`}>
-                {i18nService.t(skill.isBuiltIn ? 'skillOriginBuiltIn' : 'skillOriginMine')}
-              </span>
-            ) : skill.isOfficial && (
-              <span className="rounded bg-surface-raised px-1.5 py-0.5 font-medium">
-                {i18nService.t('official')}
-              </span>
+            <span className="font-mono text-[11px] text-secondary">{versionLabel}</span>
+            {skill.updatedAt && (
+              <>
+                <span className="h-1 w-1 rounded-full bg-border" aria-hidden="true" />
+                <span className="truncate">{formatSkillDate(skill.updatedAt)}</span>
+              </>
             )}
-            {/* The agent skips this skill even though it is enabled here; the
-                detail dialog explains why. */}
-            {skill.loadIssue && (
-              <span
-                className="flex-shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 font-medium text-amber-600 dark:text-amber-400"
-                title={i18nService.t(SKILL_LOAD_ISSUE_I18N_KEYS[skill.loadIssue].detail)}
-              >
-                {i18nService.t(SKILL_LOAD_ISSUE_I18N_KEYS[skill.loadIssue].label)}
-              </span>
-            )}
-            <span className="truncate">{formatSkillDate(skill.updatedAt)}</span>
           </div>
           {hasUpdate && marketplaceSkill && (
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); handleUpgradeSkill(marketplaceSkill); }}
               disabled={upgradeState?.isActive === true}
-              className={`inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 ${MANAGEMENT_META_TEXT} font-medium text-emerald-600 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400`}
+              className={`inline-flex flex-shrink-0 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 ${MANAGEMENT_META_TEXT} font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300`}
             >
               <ArrowPathIcon className="h-3.5 w-3.5" />
               {i18nService.t('skillUpgrade')}
             </button>
           )}
         </div>
-      </div>
+      </article>
     );
   };
 
@@ -1237,173 +1575,200 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
           onClose={() => setSkillActionError('')}
         />
       )}
+      {customSkillManagementDisabled && (
+        <div
+          role="note"
+          className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300"
+        >
+          {i18nService.t('enterpriseCustomSkillManagementDisabled')}
+        </div>
+      )}
 
-      {/* Sticky toolbar: Description + Search + Tabs + Tag pills */}
+      {/* Sticky toolbar: segmented tabs + search + add */}
       <div
         data-skin-management-toolbar="true"
         className="sticky top-0 z-10 space-y-3 bg-background pb-2"
       >
-        {/* Search + Add button */}
-        <ManagementSearchHeader description={i18nService.t('skillsDescription')}>
-        <div className="management-search-header__search relative min-w-0">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-secondary" />
-          <input
-            type="text"
-            placeholder={i18nService.t('searchSkills')}
-            aria-label={i18nService.t('searchSkills')}
-            value={skillSearchQuery}
-            onChange={(e) => setSkillSearchQuery(e.target.value)}
-            className="h-9 w-full pl-9 pr-8 text-sm rounded-xl bg-surface text-foreground placeholder-secondary border border-border focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-          {skillSearchQuery && (
-            <button
-              type="button"
-              aria-label={i18nService.t('clearSearch')}
-              onClick={() => {
-                reportSkillAction('clear_search', {
-                  source: 'skills_manager',
-                  activeTab,
-                  activeMarketTag,
-                  searchKeywordLength: skillSearchQuery.trim().length,
-                  resultCount: searchResultCount,
-                });
-                setSkillSearchQuery('');
-              }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-secondary hover:text-primary transition-colors"
-            >
-              <XCircleIconSolid className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <div className="relative shrink-0">
-          <button
-            ref={addSkillButtonRef}
-            type="button"
-            onClick={() => {
-              setIsAddSkillMenuOpen(prev => {
-                const next = !prev;
-                if (next) {
-                  reportSkillAction('add_menu_open', {
+        {!hideDescription && (
+          <p className={`${MANAGEMENT_BODY_TEXT} text-secondary`}>{i18nService.t('skillsDescription')}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="tablist"
+            aria-label={i18nService.t('skillsAndConnectorsTitle')}
+            className="inline-flex max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-[11px] border border-border bg-surface-raised p-1"
+          >
+            {SKILL_TAB_ORDER.map((tab) => {
+              const count = getSkillTabCount(tab);
+              const isActive = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    reportSkillAction('tab_change', {
+                      source: 'skills_manager',
+                      activeTab,
+                      targetTab: tab,
+                    });
+                    setActiveTab(tab);
+                  }}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
+                    isActive
+                      ? 'bg-surface text-foreground shadow-subtle'
+                      : 'text-secondary hover:bg-surface/70 hover:text-foreground'
+                  }`}
+                >
+                  {i18nService.t(SKILL_TAB_LABEL_KEYS[tab])}
+                  {count !== null && count > 0 && (
+                    <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                      isActive ? 'bg-primary-muted text-primary' : 'bg-surface text-secondary'
+                    }`}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {!hideSearchBox && <div className="relative min-w-[180px] max-w-[420px] flex-1">
+            <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary" />
+            <input
+              type="text"
+              placeholder={i18nService.t('searchSkills')}
+              aria-label={i18nService.t('searchSkills')}
+              value={skillSearchQuery}
+              onChange={(e) => setSkillSearchQuery(e.target.value)}
+              className="h-9 w-full rounded-[10px] border border-border bg-surface pl-9 pr-8 text-sm text-foreground placeholder-secondary focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            {skillSearchQuery && (
+              <button
+                type="button"
+                aria-label={i18nService.t('clearSearch')}
+                onClick={() => {
+                  reportSkillAction('clear_search', {
                     source: 'skills_manager',
                     activeTab,
+                    activeMarketTag,
+                    searchKeywordLength: skillSearchQuery.trim().length,
+                    resultCount: searchResultCount,
                   });
-                }
-                return next;
-              });
-            }}
-            className="h-9 px-3.5 text-sm font-medium whitespace-nowrap rounded-xl transition-colors bg-action text-action-foreground hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface flex shrink-0 items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <PlusIcon className="h-5 w-5" aria-hidden="true" />
-            <span>{i18nService.t('addSkill')}</span>
-          </button>
+                  setSkillSearchQuery('');
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-secondary transition-colors hover:text-primary"
+              >
+                <XCircleIconSolid className="h-4 w-4" />
+              </button>
+            )}
+          </div>}
 
-          {isAddSkillMenuOpen && (
-            <div
-              ref={addSkillMenuRef}
-              className="absolute right-0 mt-2 w-72 max-w-[100cqw] rounded-xl border border-border bg-surface shadow-lg z-50 overflow-hidden"
+          {updatableSkills.length > 0 && (
+            <button
+              type="button"
+              onClick={handleUpgradeAll}
+              disabled={upgradeState?.isActive === true}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border border-primary/25 bg-primary-muted px-2.5 ${MANAGEMENT_META_TEXT} font-medium text-primary transition-colors hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50`}
             >
-              <p className={`px-3 py-2 ${MANAGEMENT_META_TEXT} text-orange-600 dark:text-orange-400 border-b border-border`}>
-                {i18nService.t('addSkillSecurityTip')}
-              </p>
-              <button
-                type="button"
-                onClick={handleUploadSkillZip}
-                disabled={isDownloadingSkill}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors disabled:opacity-50"
-              >
-                <UploadIcon className="h-4 w-4 text-secondary" />
-                <span>{i18nService.t('uploadSkillZip')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleUploadSkillFolder}
-                disabled={isDownloadingSkill}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors disabled:opacity-50"
-              >
-                <FolderOpenIcon className="h-4 w-4 text-secondary" />
-                <span>{i18nService.t('uploadSkillFolder')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenRemoteImport}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors"
-              >
-                <LinkIcon className="h-4 w-4 text-secondary" />
-                <span>{i18nService.t('remoteImport')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleCreateByChat}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors"
-              >
-                <EditIcon className="h-4 w-4 text-secondary" />
-                <span>{i18nService.t('createSkillByChat')}</span>
-              </button>
-              {ENABLE_OPENCLAW_SKILL_SYNC && (
-              <button
-                type="button"
-                onClick={handleManualOpenClawSync}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors border-t border-border"
-              >
-                <ArrowPathIcon className="h-4 w-4 text-secondary" />
-                <span>{i18nService.t('syncSkillsFromOpenClaw')}</span>
-              </button>
-              )}
-            </div>
+              <ArrowPathIcon className="h-3 w-3" />
+              {i18nService.t('skillUpgradeAll').replace('{count}', String(updatableSkills.length))}
+            </button>
           )}
+
+          <div className="relative ml-auto shrink-0">
+            <button
+              ref={addSkillButtonRef}
+              type="button"
+              disabled={readOnly || customSkillManagementDisabled}
+              onClick={() => {
+                if (readOnly || customSkillManagementDisabled) return;
+                setIsAddSkillMenuOpen(prev => {
+                  const next = !prev;
+                  if (next) {
+                    reportSkillAction('add_menu_open', {
+                      source: 'skills_manager',
+                      activeTab,
+                    });
+                  }
+                  return next;
+                });
+              }}
+              className="h-9 px-3.5 text-sm font-medium whitespace-nowrap rounded-[10px] transition-colors bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 flex shrink-0 items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <PlusIcon className="h-5 w-5" aria-hidden="true" />
+              <span>{i18nService.t('addSkill')}</span>
+            </button>
+
+            {isAddSkillMenuOpen && !customSkillManagementDisabled && (
+              <div
+                ref={addSkillMenuRef}
+                className="absolute right-0 mt-2 w-72 max-w-[100cqw] rounded-xl border border-border bg-surface shadow-lg z-50 overflow-hidden"
+              >
+                <p className={`px-3 py-2 ${MANAGEMENT_META_TEXT} text-orange-600 dark:text-orange-400 border-b border-border`}>
+                  {i18nService.t('addSkillSecurityTip')}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleUploadSkillZip}
+                  disabled={isDownloadingSkill || customSkillManagementDisabled}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors disabled:opacity-50"
+                >
+                  <UploadIcon className="h-4 w-4 text-secondary" />
+                  <span>{i18nService.t('uploadSkillZip')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUploadSkillFolder}
+                  disabled={isDownloadingSkill}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors disabled:opacity-50"
+                >
+                  <FolderOpenIcon className="h-4 w-4 text-secondary" />
+                  <span>{i18nService.t('uploadSkillFolder')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenRemoteImport}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors"
+                >
+                  <LinkIcon className="h-4 w-4 text-secondary" />
+                  <span>{i18nService.t('remoteImport')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateByChat}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors"
+                >
+                  <EditIcon className="h-4 w-4 text-secondary" />
+                  <span>{i18nService.t('createSkillByChat')}</span>
+                </button>
+                {ENABLE_OPENCLAW_SKILL_SYNC && (
+                  <button
+                    type="button"
+                    onClick={handleManualOpenClawSync}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-foreground hover:bg-surface-raised transition-colors border-t border-border"
+                  >
+                    <ArrowPathIcon className="h-4 w-4 text-secondary" />
+                    <span>{i18nService.t('syncSkillsFromOpenClaw')}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-        </ManagementSearchHeader>
 
         {!readOnly && <ContextCleanupBanner className="mb-3" />}
 
-        {/* Tabs */}
-        <div className="flex items-center border-b border-border">
-          {SKILL_TAB_ORDER.map((tab) => {
-            const count = getSkillTabCount(tab);
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  reportSkillAction('tab_change', {
-                    source: 'skills_manager',
-                    activeTab,
-                    targetTab: tab,
-                  });
-                  setActiveTab(tab);
-                }}
-                className={`relative px-2.5 pb-2.5 pt-0.5 ${MANAGEMENT_TITLE_TEXT} font-semibold transition-colors ${
-                  activeTab === tab
-                    ? 'text-foreground'
-                    : 'text-secondary hover:text-foreground'
-                }`}
-              >
-                {i18nService.t(SKILL_TAB_LABEL_KEYS[tab])}
-                {count !== null && count > 0 && (
-                  <span className={`ml-1.5 rounded-full bg-surface-raised px-1.5 py-0.5 ${MANAGEMENT_META_TEXT} font-medium text-secondary`}>
-                    {count}
-                  </span>
-                )}
-                <div className={`absolute bottom-[-1px] left-0 right-0 h-0.5 rounded-full transition-colors ${
-                  activeTab === tab ? 'bg-foreground' : 'bg-transparent'
-                }`} />
-              </button>
-            );
-          })}
-          {updatableSkills.length > 0 && (
-            <div className="ml-auto pr-1 pb-1">
-              <button
-                type="button"
-                onClick={handleUpgradeAll}
-                disabled={upgradeState?.isActive === true}
-                className={`inline-flex items-center gap-1 px-2 py-1 ${MANAGEMENT_META_TEXT} font-medium rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
-              >
-                <ArrowPathIcon className="h-3 w-3" />
-                {i18nService.t('skillUpgradeAll').replace('{count}', String(updatableSkills.length))}
-              </button>
-            </div>
-          )}
-        </div>
+        {activeTab === SkillTab.BuiltIn && (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-primary-muted/50 px-3.5 py-2.5 text-xs leading-relaxed text-secondary"
+          >
+            <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{i18nService.t('skillBuiltInPolicyHint')}</span>
+          </div>
+        )}
 
         {/* Category filters, matching Expert Plaza (Marketplace only). */}
         {activeTab === SkillTab.Marketplace && !isLoadingMarketplace && marketTags.length > 0 && (
@@ -1421,10 +1786,10 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                 });
                 setActiveMarketTag('all');
               }}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
+              className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
                 activeMarketTag === 'all'
-                  ? 'bg-surface-raised font-semibold text-foreground'
-                  : 'text-secondary hover:bg-surface-raised hover:text-foreground'
+                  ? 'border-primary/30 bg-primary-muted font-semibold text-primary'
+                  : 'border-border bg-surface text-secondary hover:text-foreground'
               }`}
             >
               {i18nService.t('skillCategoryAll')}
@@ -1444,10 +1809,10 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   });
                   setActiveMarketTag(tag.id);
                 }}
-                className={`h-9 shrink-0 whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
+                className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50 ${
                   activeMarketTag === tag.id
-                    ? 'bg-surface-raised font-semibold text-foreground'
-                    : 'text-secondary hover:bg-surface-raised hover:text-foreground'
+                    ? 'border-primary/30 bg-primary-muted font-semibold text-primary'
+                    : 'border-border bg-surface text-secondary hover:text-foreground'
                 }`}
               >
                 {resolveLocalizedText(tag)}
@@ -1458,6 +1823,37 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       </div>
 
       <div>
+      {activeTab === SkillTab.Mine && !isSkillSearchActive && mySkills.length > 0 && (
+        <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface/80 px-3.5 py-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-muted text-primary">
+              <SparklesIcon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-base font-semibold leading-none text-foreground">{mySkillsSummary.total}</div>
+              <div className="mt-1 truncate text-[11px] text-secondary">{i18nService.t('skillGroupMine')}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface/80 px-3.5 py-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-300">
+              <ArrowPathIcon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-base font-semibold leading-none text-foreground">{mySkillsSummary.attention}</div>
+              <div className="mt-1 truncate text-[11px] text-secondary">{i18nService.t('skillSummaryAttention')}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface/80 px-3.5 py-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+              <ShieldCheckIcon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-base font-semibold leading-none text-foreground">{mySkillsSummary.safe}</div>
+              <div className="mt-1 truncate text-[11px] text-secondary">{i18nService.t('skillSummaryPassed')}</div>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Search spans both installed groups, so hits from the other tab stay reachable. */}
       {installedSkillsLayout.showSearchEmptyState && (
         <div className="text-center py-8 text-sm text-secondary">
@@ -1466,7 +1862,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       )}
 
       {installedSkillsLayout.showSearchRegularGrid && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
           {filteredSkills.map((skill) => renderInstalledSkillCard(skill, true))}
         </div>
       )}
@@ -1505,7 +1901,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   });
                   handleUploadSkillZip();
                 }}
-                disabled={isDownloadingSkill}
+                disabled={isDownloadingSkill || customSkillManagementDisabled}
                 className={mineGuideButtonClass}
               >
                 <UploadIcon className="h-3.5 w-3.5 text-secondary" />
@@ -1520,6 +1916,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   });
                   handleCreateByChat();
                 }}
+                disabled={customSkillManagementDisabled}
                 className={mineGuideButtonClass}
               >
                 <EditIcon className="h-3.5 w-3.5 text-secondary" />
@@ -1530,10 +1927,94 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
         )
       )}
 
-      {activeTab === SkillTab.Mine && !isSkillSearchActive && mySkills.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-          {mySkills.map((skill) => renderInstalledSkillCard(skill, false))}
+      {activeTab === SkillTab.Mine && !readOnly && mySkills.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+          <button
+            type="button"
+            disabled={isBulkToggling || isBulkDeleting}
+            onClick={() => {
+              setBulkSkillMode(current => !current);
+              setSelectedSkillIds(new Set());
+            }}
+            className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {i18nService.t(bulkSkillMode ? 'skillBulkExit' : 'skillBulkManage')}
+          </button>
+          {bulkSkillMode && (
+            <>
+              <button
+                type="button"
+                disabled={bulkSelectableSkills.length === 0}
+                onClick={() => {
+                  const allSelected = bulkSelectableSkills.length > 0
+                    && bulkSelectableSkills.every(skill => selectedSkillIds.has(skill.id));
+                  setSelectedSkillIds(allSelected
+                    ? new Set()
+                    : new Set(bulkSelectableSkills.map(skill => skill.id)));
+                }}
+                className="rounded-lg px-2.5 py-1.5 text-xs text-secondary hover:bg-surface-raised hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {i18nService.t(
+                  bulkSelectableSkills.length > 0
+                  && bulkSelectableSkills.every(skill => selectedSkillIds.has(skill.id))
+                    ? 'skillBulkClear'
+                    : 'skillBulkSelectAll',
+                )}
+              </button>
+              <span className="text-xs text-secondary">
+                {i18nService.t('skillBulkSelected').replace(
+                  '{count}',
+                  String(selectedSkillIds.size),
+                )}
+              </span>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={selectedSkillIds.size === 0 || isBulkToggling || isBulkDeleting}
+                  onClick={() => void handleBulkToggle(true)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {i18nService.t('skillBulkEnable')}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedSkillIds.size === 0 || isBulkToggling || isBulkDeleting}
+                  onClick={() => void handleBulkToggle(false)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {i18nService.t('skillBulkDisable')}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedSkillIds.size === 0 || isBulkToggling || isBulkDeleting}
+                  onClick={() => setBulkDeleteOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <TrashIcon className="h-3.5 w-3.5" />
+                  {i18nService.t('skillBulkUninstall')}
+                </button>
+              </div>
+            </>
+          )}
         </div>
+      )}
+
+      {activeTab === SkillTab.Mine && !isSkillSearchActive && mySkills.length > 0 && (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className={`${MANAGEMENT_TITLE_TEXT} font-semibold text-foreground`}>
+                {i18nService.t('skillGroupMine')}
+              </h2>
+              <span className="text-xs text-secondary">
+                {i18nService.t('skillMineCountNote').replace('{count}', String(mySkills.length))}
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
+            {mySkills.map((skill) => renderInstalledSkillCard(skill, false))}
+          </div>
+        </>
       )}
 
       {installedSkillsLayout.showDshPluginSection && (
@@ -1550,11 +2031,11 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
             {filteredDshPluginSkills.map((skill) => (
               <div
                 key={`${skill.provider}::${skill.name}`}
-                className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-4"
+                className="flex flex-col justify-between rounded-[14px] border border-border bg-surface p-4 shadow-subtle"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -1579,16 +2060,28 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
       )}
 
       {activeTab === SkillTab.BuiltIn && !isSkillSearchActive && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-          {builtInSkills.map((skill) => renderInstalledSkillCard(skill, false))}
-        </div>
+        <>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className={`${MANAGEMENT_TITLE_TEXT} font-semibold text-foreground`}>
+                {i18nService.t('skillGroupBuiltIn')}
+              </h2>
+              <span className="text-xs text-secondary">
+                {i18nService.t('skillBuiltInCountNote').replace('{count}', String(builtInSkills.length))}
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
+            {builtInSkills.map((skill) => renderInstalledSkillCard(skill, false))}
+          </div>
+        </>
       )}
 
       {activeTab === SkillTab.Marketplace && (
         isLoadingMarketplace ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4" aria-hidden="true">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4" aria-hidden="true">
             {Array.from({ length: 6 }).map((_, idx) => (
-              <div key={idx} className="animate-pulse rounded-2xl border border-border bg-surface p-4">
+              <div key={idx} className="animate-pulse rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
                 <div className="mb-3 flex items-center gap-2">
                   <div className="h-7 w-7 rounded-lg bg-surface-raised" />
                   <div className="h-3.5 w-1/3 rounded bg-surface-raised" />
@@ -1611,7 +2104,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                 {i18nService.t('skillMarketplaceEmpty')}
               </div>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-4">
                 {filteredMarketplaceSkills.map((skill) => {
                   const openMarketplaceDetail = () => {
                     reportSkillAction('open_marketplace_detail', {
@@ -1626,28 +2119,29 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                     });
                     setSelectedMarketplaceSkill(skill);
                   };
+                  const sourceFrom = skill.source?.from?.trim();
+                  const sourceAuthor = skill.source?.author?.trim();
                   return (
-              <div
+              <article
                 key={skill.id}
-                role="button"
-                tabIndex={0}
-                className="group flex flex-col cursor-pointer rounded-2xl border border-border bg-surface p-4 transition-colors hover:bg-surface-raised/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={openMarketplaceDetail}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openMarketplaceDetail();
-                  }
-                }}
+                className="group flex flex-col rounded-[16px] border border-border bg-surface p-5 shadow-subtle transition-all duration-200 hover:border-primary/25 hover:shadow-md"
               >
                 <div className="mb-3 flex items-center gap-2.5">
-                  <SkillIconTile icon={skill.icon ?? skillService.getSkillIcon(skill.id)} />
-                  <div className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold leading-snug text-foreground`}>
-                    {skillService.getLocalizedSkillName(skill.id, skill.name)}
-                  </div>
-                  {/* Reveal actions on hover/focus; keep installation progress visible. */}
-                  <div className={`flex flex-shrink-0 items-center ${installingSkillId === skill.id ? '' : CARD_ACTION_REVEAL_CLASS}`}>
+                  <button
+                    type="button"
+                    onClick={openMarketplaceDetail}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  >
+                    <SkillIconTile
+                      icon={skill.icon ?? skillService.getSkillIcon(skill.id)}
+                      seed={skill.id}
+                      className="h-11 w-11 rounded-[12px]"
+                    />
+                    <span className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold leading-snug text-foreground`}>
+                      {skillService.getLocalizedSkillName(skill.id, skill.name)}
+                    </span>
+                  </button>
+                  <div className="flex flex-shrink-0 items-center">
                     {(() => {
                       const status = getSkillInstallStatus(skill);
                       const installedSkill = skills.find(item => item.id === skill.id);
@@ -1699,14 +2193,25 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   </div>
                 </div>
 
-                <p className="mb-3 line-clamp-2 min-h-[2.6em] text-xs leading-relaxed text-secondary">
-                  {resolveLocalizedText(skill.description)}
-                </p>
+                <button
+                  type="button"
+                  onClick={openMarketplaceDetail}
+                  className="mb-3 block w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                >
+                  <span className="line-clamp-2 min-h-[2.8em] text-[13px] leading-relaxed text-secondary">
+                    {resolveLocalizedText(skill.description)}
+                  </span>
+                </button>
 
                 <div className={`mt-auto flex items-center gap-1.5 ${MANAGEMENT_META_TEXT} text-muted`}>
-                  {skill.source?.from && (
+                  {skill.featured && (
+                    <span className="rounded bg-primary-muted px-1.5 py-0.5 font-semibold text-primary">
+                      {i18nService.t('enterpriseFeaturedSkill')}
+                    </span>
+                  )}
+                  {sourceFrom && (
                     <span className="rounded bg-surface-raised px-1.5 py-0.5 font-medium">
-                      {skill.source.from}
+                      {sourceFrom}
                     </span>
                   )}
                   {(() => {
@@ -1720,11 +2225,11 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                     }
                     return null;
                   })()}
-                  {skill.source?.author && (
-                    <span className="truncate">{skill.source.author}</span>
+                  {sourceAuthor && sourceAuthor !== sourceFrom && (
+                    <span className="truncate">{sourceAuthor}</span>
                   )}
                 </div>
-              </div>
+              </article>
                   );
                 })}
           </div>
@@ -1747,8 +2252,8 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
             });
             setSelectedMarketplaceSkill(null);
           }}
-          overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-          className="mx-4 flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl border border-border bg-surface shadow-2xl"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content flex max-h-[85vh] w-full max-w-md flex-col ${MODAL_SURFACE_CLASS}`}
         >
             {/* App Store product page: identity + one capsule action up top,
                 facts as a stats strip, prose below. */}
@@ -1774,12 +2279,20 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
               <div className="flex items-center gap-3.5 pr-9">
                 <SkillIconTile
                   icon={selectedMarketplaceSkill.icon ?? skillService.getSkillIcon(selectedMarketplaceSkill.id)}
+                  seed={selectedMarketplaceSkill.id}
                   className="h-14 w-14 rounded-2xl"
                   iconClassName="h-7 w-7"
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-base font-semibold leading-tight text-foreground">
-                    {skillService.getLocalizedSkillName(selectedMarketplaceSkill.id, selectedMarketplaceSkill.name)}
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 truncate text-base font-semibold leading-tight text-foreground">
+                      {skillService.getLocalizedSkillName(selectedMarketplaceSkill.id, selectedMarketplaceSkill.name)}
+                    </div>
+                    {selectedMarketplaceSkill.featured && (
+                      <span className="shrink-0 rounded-full bg-primary-muted px-2 py-0.5 text-[10px] font-semibold text-primary">
+                        {i18nService.t('enterpriseFeaturedSkill')}
+                      </span>
+                    )}
                   </div>
                   {selectedMarketplaceSkill.source?.author && (
                     <div className={`mt-1 truncate ${MANAGEMENT_BODY_TEXT} text-secondary`}>
@@ -1881,8 +2394,8 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
             });
             setSelectedSkill(null);
           }}
-          overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-          className="mx-4 flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl border border-border bg-surface shadow-2xl"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content flex max-h-[85vh] w-full max-w-md flex-col ${MODAL_SURFACE_CLASS}`}
         >
             {/* Same product-page shape as the marketplace dialog: identity
                 and the primary action on top, facts as a strip, prose below,
@@ -1909,6 +2422,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
               <div className="flex items-center gap-3.5 pr-9">
                 <SkillIconTile
                   icon={skillService.getSkillIcon(selectedSkill.id)}
+                  seed={selectedSkill.id}
                   className="h-14 w-14 rounded-2xl"
                   iconClassName="h-7 w-7"
                 />
@@ -1998,10 +2512,10 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
               </div>
             </div>
 
-            {/* Footer is the management strip: core built-in skills display an
-                always-enabled badge, while user skills show toggle and delete. */}
+            {/* Footer is the management strip: bundled skills display an
+                always-enabled badge, while user-added skills show toggle and delete. */}
             <div className="flex flex-shrink-0 items-center justify-between gap-3 border-t border-border px-6 py-3">
-              {selectedSkill.canDisable === false ? (
+              {selectedSkill.isBuiltIn || selectedSkill.canDisable === false ? (
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-surface-raised px-2.5 py-1 text-xs font-medium text-secondary">
                     {i18nService.t('skillAlwaysEnabled')}
@@ -2021,7 +2535,9 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   />
                 </div>
               )}
-              {!readOnly && !selectedSkill.isBuiltIn && (
+              {!readOnly
+                && !selectedSkill.isBuiltIn
+                && (
                 <button
                   type="button"
                   onClick={() => { setSelectedSkill(null); handleRequestDeleteSkill(selectedSkill); }}
@@ -2030,21 +2546,29 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                   <TrashIcon className="h-4 w-4" />
                   {i18nService.t('deleteSkill')}
                 </button>
-              )}
+                )}
             </div>
         </Modal>
       , document.body)}
 
       {skillPendingDelete && createPortal(
-        <Modal onClose={handleCancelDeleteSkill} overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60" className="w-full max-w-sm mx-4 rounded-2xl bg-surface border border-border shadow-2xl p-5">
-            <div className="text-lg font-semibold text-foreground">
+        <Modal
+          onClose={handleCancelDeleteSkill}
+          onEscape={handleCancelDeleteSkill}
+          escapeDisabled={isDeletingSkill}
+          role="alertdialog"
+          ariaLabelledby="skill-delete-dialog-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
+        >
+            <div id="skill-delete-dialog-title" className="text-lg font-semibold text-foreground">
               {i18nService.t('deleteSkill')}
             </div>
             <p className="mt-2 text-sm text-secondary">
               {i18nService.t('skillDeleteConfirm').replace('{name}', skillPendingDelete.name)}
             </p>
             {skillActionError && (
-              <div className="mt-3 text-xs text-red-500">
+              <div role="alert" className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
                 {skillActionError}
               </div>
             )}
@@ -2069,6 +2593,47 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
         </Modal>
       , document.body)}
 
+      {bulkDeleteOpen && createPortal(
+        <Modal
+          onClose={() => {
+            if (!isBulkDeleting) setBulkDeleteOpen(false);
+          }}
+          escapeDisabled={isBulkDeleting}
+          role="alertdialog"
+          ariaLabelledby="skill-bulk-delete-dialog-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
+        >
+          <div id="skill-bulk-delete-dialog-title" className="text-lg font-semibold text-foreground">
+            {i18nService.t('skillBulkConfirmTitle')}
+          </div>
+          <p className="mt-2 text-sm text-secondary">
+            {i18nService.t('skillBulkConfirmDesc').replace(
+              '{count}',
+              String(selectedSkillIds.size),
+            )}
+          </p>
+          <div className="mt-4 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkDeleteOpen(false)}
+              disabled={isBulkDeleting}
+              className="px-3 py-1.5 text-xs rounded-lg border border-border text-secondary hover:bg-surface-raised transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {i18nService.t('cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleConfirmBulkDelete()}
+              disabled={isBulkDeleting}
+              className="px-3 py-1.5 text-xs rounded-lg bg-red-500 text-white hover:bg-red-600 dark:bg-red-500 dark:hover:bg-red-400 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {i18nService.t('skillBulkUninstall')}
+            </button>
+          </div>
+        </Modal>
+      , document.body)}
+
       {isRemoteImportOpen && createPortal(
         <Modal
           onClose={() => {
@@ -2080,8 +2645,8 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
             setIsRemoteImportOpen(false);
             setSkillActionError('');
           }}
-          overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-          className="w-full max-w-md mx-4 rounded-2xl bg-surface border border-border shadow-2xl p-6"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}
         >
             <div className="flex items-start justify-between">
               <div className="text-lg font-semibold text-foreground">
@@ -2168,32 +2733,49 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
         </Modal>
       , document.body)}
 
+      {submittingSkill && (
+        <SkillSubmissionModal
+          skill={submittingSkill}
+          instance={localSkillInstances[submittingSkill.id] ?? null}
+          onClose={() => setSubmittingSkill(null)}
+          onSubmitted={() => {
+            void refreshLocalSkillInstances();
+          }}
+        />
+      )}
+
       {securityReport && (
         <SkillSecurityReport
           report={securityReport}
+          blockedByPolicy={securityReportBlockedByPolicy}
           onAction={handleSecurityReportAction}
           isLoading={isConfirmingInstall}
         />
       )}
 
-      {upgradeState?.isActive && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="w-full max-w-sm mx-4 rounded-2xl dark:bg-claude-darkSurface bg-claude-surface border dark:border-claude-darkBorder border-claude-border shadow-2xl p-6">
+      {upgradeState?.isActive && (
+        <Modal
+          onClose={() => undefined}
+          escapeDisabled
+          ariaLabelledby="skill-upgrade-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-sm p-6 ${MODAL_SURFACE_CLASS}`}
+        >
             <div className="text-center">
-              <div className="text-sm font-medium dark:text-claude-darkText text-claude-text mb-4">
+              <div id="skill-upgrade-title" className="mb-4 text-sm font-medium text-foreground">
                 {i18nService.t('skillUpgrading')
                   .replace('{current}', String(upgradeState.current))
                   .replace('{total}', String(upgradeState.total))}
               </div>
 
-              <div className="w-full h-2 rounded-full dark:bg-claude-darkBorder bg-claude-border mb-3">
+              <div className="mb-3 h-2 w-full rounded-full bg-border">
                 <div
                   className="h-full rounded-full bg-amber-500 transition-all duration-300"
                   style={{ width: `${(upgradeState.current / upgradeState.total) * 100}%` }}
                 />
               </div>
 
-              <div className="text-xs dark:text-claude-darkTextSecondary text-claude-textSecondary mb-4">
+              <div className="mb-4 text-xs text-secondary">
                 {i18nService.t('skillUpgradingCurrent')
                   .replace('{name}', upgradeState.currentSkillName)
                   .replace('{version}', upgradeState.currentSkillVersion)}
@@ -2210,31 +2792,39 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                     });
                     upgradeCancelledRef.current = true;
                   }}
-                  className="px-4 py-1.5 text-xs rounded-lg border dark:border-claude-darkBorder border-claude-border dark:text-claude-darkTextSecondary text-claude-textSecondary dark:hover:bg-claude-darkSurfaceHover hover:bg-claude-surfaceHover transition-colors"
+                  className="rounded-lg border border-border px-4 py-1.5 text-xs text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
                 >
                   {i18nService.t('skillUpgradeCancel')}
                 </button>
               )}
             </div>
-          </div>
-        </div>
-      , document.body)}
+        </Modal>
+      )}
 
       {/* OpenClaw Skill Sync - Loading Overlay */}
       {isSyncingFromOpenClaw && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-background border border-border rounded-xl shadow-lg p-6 flex items-center gap-3">
-            <ArrowPathIcon className="h-5 w-5 animate-spin text-primary" />
-            <span className="text-sm text-foreground">{i18nService.t('skillsSyncing')}</span>
-          </div>
-        </div>
+        <Modal
+          onClose={() => undefined}
+          escapeDisabled
+          ariaLabel={i18nService.t('skillsSyncing')}
+          ariaBusy
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content flex items-center gap-3 p-6 ${MODAL_SURFACE_CLASS}`}
+        >
+          <ArrowPathIcon className="h-5 w-5 animate-spin text-primary" />
+          <span className="text-sm text-foreground">{i18nService.t('skillsSyncing')}</span>
+        </Modal>
       )}
 
       {/* OpenClaw Skill Sync - Detection Dialog */}
       {detectedOpenClawSkills !== null && detectedOpenClawSkills.length > 0 && !isSyncingFromOpenClaw && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-background border border-border rounded-xl shadow-lg w-full max-w-md p-6">
-            <h3 className="text-base font-semibold text-foreground mb-2">
+        <Modal
+          onClose={() => setDetectedOpenClawSkills(null)}
+          ariaLabelledby="openclaw-skills-sync-title"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content w-full max-w-md p-6 ${MODAL_SURFACE_CLASS}`}
+        >
+            <h3 id="openclaw-skills-sync-title" className="mb-2 text-base font-semibold text-foreground">
               {i18nService.t('skillsSyncTitle')}
             </h3>
             <p className="text-sm text-muted-foreground mb-3">
@@ -2269,8 +2859,7 @@ const SkillsManager: React.FC<SkillsManagerProps> = ({ readOnly, onCreateByChat,
                 {i18nService.t('skillsSyncNow')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

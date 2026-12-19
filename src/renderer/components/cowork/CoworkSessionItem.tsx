@@ -12,6 +12,7 @@ import ListChecksIcon from '../icons/ListChecksIcon';
 import PencilSquareIcon from '../icons/PencilSquareIcon';
 import PushPinIcon from '../icons/PushPinIcon';
 import TrashIcon from '../icons/TrashIcon';
+import { MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   getIMSessionDisplayTitle,
   getIMSessionPlatformIconClassName,
@@ -462,13 +463,18 @@ const CoworkSessionItem: React.FC<CoworkSessionItemProps> = ({
 
       {/* Delete Confirmation Modal */}
       {showConfirmDelete && (
-        <Modal onClose={handleCancelDelete} className="w-full max-w-sm mx-4 bg-surface rounded-2xl shadow-xl overflow-hidden">
+        <Modal
+          onClose={handleCancelDelete}
+          role="alertdialog"
+          ariaLabelledby="cowork-session-delete-title"
+          className={`modal-content w-full max-w-sm overflow-hidden ${MODAL_SURFACE_CLASS}`}
+        >
             {/* Header */}
             <div className="flex items-center gap-3 px-5 py-4">
-              <div className="p-2 rounded-full bg-red-100 dark:bg-red-900/30">
+              <div className="rounded-full bg-red-500/10 p-2">
                 <ExclamationTriangleIcon className="h-5 w-5 text-red-600 dark:text-red-500" />
               </div>
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 id="cowork-session-delete-title" className="text-base font-semibold text-foreground">
                 {i18nService.t('deleteTaskConfirmTitle')}
               </h2>
             </div>
@@ -483,12 +489,14 @@ const CoworkSessionItem: React.FC<CoworkSessionItemProps> = ({
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-border">
               <button
+                type="button"
                 onClick={handleCancelDelete}
                 className="px-4 py-2 text-sm font-medium rounded-lg text-secondary hover:bg-surface-raised transition-colors"
               >
                 {i18nService.t('cancel')}
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDelete}
                 className="px-4 py-2 text-sm font-medium rounded-lg bg-red-500 hover:bg-red-600 text-white transition-colors"
               >

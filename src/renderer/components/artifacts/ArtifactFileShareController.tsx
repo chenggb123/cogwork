@@ -32,10 +32,8 @@ import { useSelector } from 'react-redux';
 
 import { authService } from '@/services/auth';
 import { copyTextToClipboard } from '@/services/clipboard';
-import { getPortalPricingUrl, PortalPricingKeyfrom } from '@/services/endpoints';
 import { i18nService } from '@/services/i18n';
 import {
-  armPublishingSubscriptionRecovery,
   PublishingSubscriptionRecoveryRefreshOutcome,
   registerPublishingSubscriptionRecoveryTarget,
   resolvePublishingSubscriptionRecoveryRefreshOutcome,
@@ -106,7 +104,6 @@ import {
   reportPublishingDialogExposure,
   reportPublishingEntryAction,
   reportPublishingOperationResult,
-  reportPublishingRecoveryCtaAction,
   reportPublishingRecoveryCtaExposure,
   reportPublishingShareResult,
   updatePublishingAnalyticsAttempt,
@@ -1425,26 +1422,10 @@ export function ArtifactFileShareProvider({ sessionId, children }: ArtifactFileS
     }
   }, [dialog, showTimedCopyStatus]);
 
-  const openSubscriptionPage = useCallback(() => {
-    void window.electron?.shell?.openExternal(getPortalPricingUrl(
-      PortalPricingKeyfrom.HtmlShare,
-      { traceId: analyticsAttemptRef.current?.attemptId },
-    ));
-    closeSubscriptionPrompt();
-  }, [closeSubscriptionPrompt]);
-
   const openLoginPage = useCallback(() => {
     closeSubscriptionPrompt();
     void authService.login();
   }, [closeSubscriptionPrompt]);
-
-  const openTrialSubscriptionPage = useCallback(() => {
-    void window.electron?.shell?.openExternal(getPortalPricingUrl(
-      PortalPricingKeyfrom.HtmlShare,
-      { traceId: analyticsAttemptRef.current?.attemptId },
-    ));
-    closeTrialNotice();
-  }, [closeTrialNotice]);
 
   const share = dialog?.share;
   const recoveryAnalyticsContext = useMemo<PublishingRecoveryAnalyticsContext | null>(() => {
@@ -1527,20 +1508,10 @@ export function ArtifactFileShareProvider({ sessionId, children }: ArtifactFileS
   ]);
 
   const openRecoverySubscriptionPage = useCallback(() => {
-    if (!recoveryAnalyticsContext) return;
-    reportPublishingRecoveryCtaAction(recoveryAnalyticsContext);
-    armPublishingSubscriptionRecovery({
-      ownerAccountKey: recoveryAnalyticsContext.ownerAccountKey,
-      resourceKind: recoveryAnalyticsContext.resourceKind,
-      resourceKey: recoveryAnalyticsContext.resourceKey,
-      recoveryMode: recoveryAnalyticsContext.subscriptionRecoveryMode,
-      traceId: recoveryAnalyticsContext.attemptId,
-    });
-    void window.electron?.shell?.openExternal(getPortalPricingUrl(
-      PortalPricingKeyfrom.HtmlShare,
-      { traceId: recoveryAnalyticsContext.attemptId },
-    ));
-  }, [recoveryAnalyticsContext]);
+    window.dispatchEvent(new CustomEvent('app:showToast', {
+      detail: i18nService.t('featureUnavailableDesc'),
+    }));
+  }, []);
 
   const contextValue = useMemo<ArtifactFileShareControllerValue>(
     () => ({
@@ -1701,8 +1672,6 @@ export function ArtifactFileShareProvider({ sessionId, children }: ArtifactFileS
       reason={subscriptionPrompt.reason}
       onCancel={closeSubscriptionPrompt}
       onLogin={openLoginPage}
-      onSubscribe={openSubscriptionPage}
-      onLearnBenefits={openSubscriptionPage}
       analyticsAttempt={analyticsAttemptRef.current}
     />
   ) : null;
@@ -1711,8 +1680,6 @@ export function ArtifactFileShareProvider({ sessionId, children }: ArtifactFileS
     <PublishingQuotaLimitDialog
       quota={publishingQuota}
       onClose={() => setPublishingQuota(null)}
-      onSubscribe={openSubscriptionPage}
-      onLearnBenefits={openSubscriptionPage}
       analyticsAttempt={analyticsAttemptRef.current}
       onManage={() => {
         setPublishingQuota(null);
@@ -1727,7 +1694,6 @@ export function ArtifactFileShareProvider({ sessionId, children }: ArtifactFileS
       quota={trialNotice.quota}
       onCancel={closeTrialNotice}
       onContinue={continueTrialShare}
-      onSubscribe={openTrialSubscriptionPage}
       analyticsAttempt={analyticsAttemptRef.current}
     />
   ) : null;

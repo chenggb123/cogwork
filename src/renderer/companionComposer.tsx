@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 
 import CompanionComposer from './components/desktopCompanion/CompanionComposer';
 import { observeCompanionTheme } from './components/desktopCompanion/companionTheme';
+import EnterpriseSensitiveDataPromptModal from './components/enterpriseAccount/EnterpriseSensitiveDataPromptModal';
 import { store } from './store';
 
 const stopObservingTheme = observeCompanionTheme();
@@ -16,6 +17,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Provider store={store}>
       <CompanionComposer />
+      <EnterpriseSensitiveDataPromptModal />
     </Provider>
   </React.StrictMode>,
 );

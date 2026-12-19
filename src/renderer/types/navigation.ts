@@ -7,5 +7,6 @@ export const MainView = {
   ScheduledTasks: 'scheduledTasks',
   Library: 'library',
   PluginPanel: 'pluginPanel',
+  EnterpriseCustomMenu: 'enterpriseCustomMenu',
 } as const;
 export type MainView = typeof MainView[keyof typeof MainView];

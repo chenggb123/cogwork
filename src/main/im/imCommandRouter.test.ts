@@ -32,6 +32,7 @@ function createRouterHarness(overrides?: {
   queueSnapshot?: Partial<ImQueueSnapshot>;
   stopOutcome?: ImStopOutcome;
   runtime?: ImCommandRouterDeps['runtime'];
+  isPermissionPresetAllowed?: ImCommandRouterDeps['isPermissionPresetAllowed'];
   useSqliteReceiptStore?: boolean;
 }) {
   const db = new Database(':memory:');
@@ -241,6 +242,7 @@ function createRouterHarness(overrides?: {
     applyModelSelection,
     resetModelToDefault,
     getPermissionPreset,
+    isPermissionPresetAllowed: overrides?.isPermissionPresetAllowed,
     setPermissionPreset,
     now: () => nowMs,
   });
@@ -560,6 +562,31 @@ describe('ImCommandRouter', () => {
       // Invalid permission arg returns usage hint.
       await h.router.handleImmediate({ ...event, text: '/permission bogus' }, parseImSlashCommand({ text: '/permission bogus' })!, 'q-qq', h.queueControl);
       expect(h.replies.at(-1)?.text).toBe(t('imCommandPermissionInvalid', { value: 'bogus' }));
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('/permission full-access is rejected before creating or mutating a session when policy disables it', async () => {
+    const h = createRouterHarness({ isPermissionPresetAllowed: (preset) => preset !== DshPermissionPreset.FullAccess });
+    try {
+      const event = {
+        platform: RetainedImPlatform.QQ,
+        instanceId: 'qq-1',
+        chatId: 'u-qq',
+        senderId: 'u-qq',
+        chatType: 'direct' as const,
+        text: '/permission full-access',
+      };
+      await h.router.handleImmediate(
+        event,
+        parseImSlashCommand({ text: '/permission full-access' })!,
+        'q-qq',
+        h.queueControl,
+      );
+      expect(h.replies.at(-1)?.text).toBe(t('imCommandPermissionForbidden'));
+      expect(h.setPermissionPreset).not.toHaveBeenCalled();
+      expect(h.sessions.size).toBe(0);
     } finally {
       h.cleanup();
     }

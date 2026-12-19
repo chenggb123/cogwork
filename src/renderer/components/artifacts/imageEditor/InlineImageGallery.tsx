@@ -8,6 +8,7 @@ import { openImageInStudio } from '../../../services/imageEditing';
 import { type Artifact, ArtifactTypeValue } from '../../../types/artifact';
 import { getCachedImageSize, type ImageSize, measureImageSizes, rememberImageSize } from '../../../utils/imageDisplaySize';
 import { revealLocalPathWithToast } from '../../../utils/localFileActions';
+import { emitErrorToast } from '../../../utils/toast';
 import ImagePreviewModal, { type ImagePreviewSource } from '../../cowork/ImagePreviewModal';
 import MessageCopiedIcon from '../../icons/MessageCopiedIcon';
 import MessageCopyIcon from '../../icons/MessageCopyIcon';
@@ -37,7 +38,7 @@ const tileSrc = (artifact: Artifact, single: boolean): string => (single
   ? getImageArtifactDisplaySrc(artifact, SINGLE_IMAGE_DISPLAY_EDGE, LocalFileThumbnailFit.Contain)
   : getImageArtifactDisplaySrc(artifact, GRID_TILE_DISPLAY_EDGE, LocalFileThumbnailFit.Cover));
 const imageName = (artifact: Artifact): string => artifact.fileName || artifact.title || t('artifactImageAlt');
-const toast = (message: string) => window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+const toast = (message: string) => emitErrorToast(message);
 
 // A known natural size reserves the exact final box (capped by the max height, then the column width);
 // otherwise a fixed placeholder holds space until the image loads and reports its size.

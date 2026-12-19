@@ -3,6 +3,7 @@ import React, { useId } from 'react';
 
 import { i18nService } from '../services/i18n';
 import Modal from './common/Modal';
+import { MODAL_OVERLAY_CONFIRM_CLASS, MODAL_SURFACE_CLASS } from './ui/overlayStyles';
 
 interface LogoutConfirmDialogProps {
   isLoggingOut: boolean;
@@ -27,15 +28,14 @@ const LogoutConfirmDialog: React.FC<LogoutConfirmDialogProps> = ({
     <Modal
       onClose={handleCancel}
       onEscape={handleCancel}
-      overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
+      escapeDisabled={isLoggingOut}
+      role="alertdialog"
+      ariaLabelledby={titleId}
+      ariaDescribedby={descriptionId}
+      overlayClassName={MODAL_OVERLAY_CONFIRM_CLASS}
+      className={`modal-content w-full max-w-sm overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-      >
+      <div>
         <div className="flex items-start gap-3 px-5 py-4">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-raised text-warning">
             <ExclamationTriangleIcon className="h-5 w-5" />

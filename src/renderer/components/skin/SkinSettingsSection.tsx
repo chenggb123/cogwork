@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useDispatch } from 'react-redux';
 
 import {
   SkinAssetSlot,
@@ -9,18 +8,13 @@ import { resolveSkinBackdropVisibility } from '../../../shared/skin/presentation
 import { useSkin } from '../../providers/SkinProvider';
 import { i18nService } from '../../services/i18n';
 import { buildSkinAssetUrl } from '../../services/skin';
-import { prepareSkinKitOnboarding } from '../../services/skinKitOnboarding';
-import {
-  setInstalledKits,
-  setMarketplaceKits,
-} from '../../store/slices/kitSlice';
-import MagicIcon from '../icons/MagicIcon';
 import TrashIcon from '../icons/TrashIcon';
 import SkinDeleteConfirmDialog from './SkinDeleteConfirmDialog';
 
 const SkinActionErrorKind = {
   Apply: 'apply',
   Delete: 'delete',
+  Restore: 'restore',
   Visibility: 'visibility',
 } as const;
 
@@ -29,22 +23,14 @@ type SkinActionError = typeof SkinActionErrorKind[keyof typeof SkinActionErrorKi
 const SkinActionErrorI18nKey = {
   [SkinActionErrorKind.Apply]: 'aiSkinApplyFailed',
   [SkinActionErrorKind.Delete]: 'aiSkinDeleteFailed',
+  [SkinActionErrorKind.Restore]: 'aiSkinRestoreFailed',
   [SkinActionErrorKind.Visibility]: 'aiSkinBackdropVisibilityFailed',
 } as const;
 
 const BACKDROP_VISIBILITY_OPTIONS = [
-  {
-    value: SkinBackdropVisibility.Subtle,
-    labelKey: 'aiSkinBackdropVisibilitySubtle',
-  },
-  {
-    value: SkinBackdropVisibility.Balanced,
-    labelKey: 'aiSkinBackdropVisibilityBalanced',
-  },
-  {
-    value: SkinBackdropVisibility.Vivid,
-    labelKey: 'aiSkinBackdropVisibilityVivid',
-  },
+  { value: SkinBackdropVisibility.Subtle, labelKey: 'aiSkinBackdropVisibilitySubtle' },
+  { value: SkinBackdropVisibility.Balanced, labelKey: 'aiSkinBackdropVisibilityBalanced' },
+  { value: SkinBackdropVisibility.Vivid, labelKey: 'aiSkinBackdropVisibilityVivid' },
 ] as const;
 
 interface PendingSkinDeletion {
@@ -53,15 +39,11 @@ interface PendingSkinDeletion {
   isActive: boolean;
 }
 
-interface SkinSettingsSectionProps {
-  onStartAiSkin?: (text: string, kitId: string) => void;
-}
-
-const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin }) => {
-  const dispatch = useDispatch();
+const SkinSettingsSection: React.FC = () => {
   const {
     activeSkin,
     apply,
+    deactivate,
     deleteSkin,
     isAppearanceChanging,
     isLoading,
@@ -71,10 +53,9 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
   } = useSkin();
   const [applyingSkinId, setApplyingSkinId] = useState<string | null>(null);
   const [deletingSkinId, setDeletingSkinId] = useState<string | null>(null);
+  const [isRestoringDefault, setIsRestoringDefault] = useState(false);
   const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
-  const [isStartingAiSkin, setIsStartingAiSkin] = useState(false);
   const [actionError, setActionError] = useState<SkinActionError>(null);
-  const [startError, setStartError] = useState(false);
   const [pendingDeletion, setPendingDeletion] = useState<PendingSkinDeletion | null>(null);
 
   const handleApply = async (skinId: string) => {
@@ -91,6 +72,20 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
     }
   };
 
+  const handleRestoreDefault = async () => {
+    if (!activeSkin) return;
+    setActionError(null);
+    setIsRestoringDefault(true);
+    try {
+      await deactivate();
+    } catch (error) {
+      console.error('[Skin] Failed to restore the default appearance', error);
+      setActionError(SkinActionErrorKind.Restore);
+    } finally {
+      setIsRestoringDefault(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!pendingDeletion) return;
     setActionError(null);
@@ -104,23 +99,6 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
       setPendingDeletion(null);
     } finally {
       setDeletingSkinId(null);
-    }
-  };
-
-  const handleStartAiSkin = async () => {
-    if (!onStartAiSkin) return;
-    setStartError(false);
-    setIsStartingAiSkin(true);
-    try {
-      const prepared = await prepareSkinKitOnboarding();
-      dispatch(setMarketplaceKits(prepared.marketplaceKits));
-      dispatch(setInstalledKits(prepared.installedKits));
-      onStartAiSkin(prepared.prompt, prepared.kitId);
-    } catch (error) {
-      console.error('[Skin] Failed to start AI skin onboarding', error);
-      setStartError(true);
-    } finally {
-      setIsStartingAiSkin(false);
     }
   };
 
@@ -141,56 +119,51 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
 
   const isMutating = applyingSkinId !== null
     || deletingSkinId !== null
+    || isRestoringDefault
     || isUpdatingVisibility
-    || isStartingAiSkin
     || isAppearanceChanging;
   const activeVisibility = activeSkin?.presentation
     ? resolveSkinBackdropVisibility(activeSkin.presentation)
     : null;
 
+  if (!isLoading && !activeSkin && savedSkins.length === 0) return null;
+
   return (
-    <section className="mt-5 rounded-xl border border-border bg-surface px-4 py-3.5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <section className="mt-4 rounded-xl border border-border bg-surface px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h4 className="text-sm font-medium text-foreground">
             {i18nService.t('aiSkin')}
           </h4>
-          <p className="mt-1 text-xs leading-5 text-secondary">
+          <p className="mt-0.5 text-[11px] leading-4 text-secondary">
             {i18nService.t('aiSkinCreationGuide')}
           </p>
         </div>
-        {onStartAiSkin && (
+        {activeSkin && (
           <button
             type="button"
-            onClick={() => void handleStartAiSkin()}
-            disabled={isMutating}
-            className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-action px-3.5 text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={() => void handleRestoreDefault()}
+            disabled={isLoading || isMutating}
+            className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <MagicIcon className="mr-1.5 h-3.5 w-3.5" />
-            {isStartingAiSkin
-              ? i18nService.t('aiSkinStarting')
-              : i18nService.t('aiSkinCreate')}
+            {isRestoringDefault
+              ? i18nService.t('aiSkinRestoring')
+              : i18nService.t('aiSkinRestoreDefault')}
           </button>
         )}
       </div>
-      {(actionError || startError) && (
+
+      {actionError && (
         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-          {actionError
-            ? i18nService.t(SkinActionErrorI18nKey[actionError])
-            : i18nService.t('aiSkinStartFailed')}
+          {i18nService.t(SkinActionErrorI18nKey[actionError])}
         </p>
       )}
 
       {activeSkin?.presentation && activeVisibility && (
-        <div className="mt-3 flex flex-col gap-2 rounded-lg border border-border bg-background/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-foreground">
-              {i18nService.t('aiSkinBackdropVisibility')}
-            </div>
-            <p className="mt-0.5 text-[11px] leading-4 text-secondary">
-              {i18nService.t('aiSkinBackdropVisibilityHint')}
-            </p>
-          </div>
+        <div className="mt-2.5 flex items-center justify-between gap-3">
+          <span className="text-xs text-secondary">
+            {i18nService.t('aiSkinBackdropVisibility')}
+          </span>
           <div
             role="group"
             aria-label={i18nService.t('aiSkinBackdropVisibility')}
@@ -205,9 +178,9 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
                   onClick={() => void handleBackdropVisibilityChange(option.value)}
                   disabled={isLoading || isMutating}
                   aria-pressed={selected}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                     selected
-                      ? 'bg-action text-action-foreground shadow-sm'
+                      ? 'bg-action text-action-foreground'
                       : 'text-secondary hover:text-foreground'
                   }`}
                 >
@@ -219,96 +192,68 @@ const SkinSettingsSection: React.FC<SkinSettingsSectionProps> = ({ onStartAiSkin
         </div>
       )}
 
-      {savedSkins.length > 0 ? (
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {savedSkins.length > 0 && (
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {savedSkins.map((skin) => {
-              const isActive = skin.id === activeSkin?.id;
-              const isApplying = applyingSkinId === skin.id;
-              const backdropUrl = buildSkinAssetUrl(
-                skin.assets[SkinAssetSlot.WorkspaceBackdrop],
-                refreshVersion,
-              );
-              const emblemUrl = buildSkinAssetUrl(
-                skin.assets[SkinAssetSlot.HomeEmblem],
-                refreshVersion,
-              );
-              const label = skin.name ?? skin.id;
+            const isActive = skin.id === activeSkin?.id;
+            const isApplying = applyingSkinId === skin.id;
+            const backdropUrl = buildSkinAssetUrl(
+              skin.assets[SkinAssetSlot.WorkspaceBackdrop],
+              refreshVersion,
+            );
+            const label = skin.name ?? skin.id;
 
-              return (
-                <article
-                  key={skin.id}
-                  className={`relative h-36 overflow-hidden rounded-xl border bg-background transition-[border-color,box-shadow] ${
-                    isActive ? 'border-action ring-1 ring-action/20' : 'border-border'
-                  }`}
-                >
-                  {backdropUrl && (
-                    <img
-                      src={backdropUrl}
-                      alt=""
-                      draggable={false}
-                      className="absolute inset-0 h-full w-full object-cover object-center"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/5" />
-                  {emblemUrl && (
-                    <img
-                      src={emblemUrl}
-                      alt=""
-                      draggable={false}
-                      className="absolute left-3 top-3 h-11 w-11 rounded-lg border border-white/40 bg-white/85 object-contain p-1 shadow-sm"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleApply(skin.id)}
-                    disabled={isLoading || isMutating}
-                    aria-pressed={isActive}
-                    aria-busy={isApplying}
-                    aria-label={`${isActive
-                      ? i18nService.t('aiSkinCurrent')
-                      : i18nService.t('aiSkinApply')}: ${label}`}
-                    className={`absolute inset-0 z-10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-wait ${
-                      isActive ? 'cursor-default' : 'cursor-pointer hover:bg-white/[0.04]'
-                    }`}
+            return (
+              <article
+                key={skin.id}
+                className={`relative h-20 overflow-hidden rounded-lg border bg-background ${
+                  isActive ? 'border-action ring-1 ring-action/20' : 'border-border'
+                }`}
+              >
+                {backdropUrl && (
+                  <img
+                    src={backdropUrl}
+                    alt=""
+                    draggable={false}
+                    className="absolute inset-0 h-full w-full object-cover object-center"
                   />
-                  {(isActive || isApplying) && (
-                    <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-full bg-action px-2 py-1 text-[11px] font-medium text-action-foreground shadow-sm">
-                      {isApplying
-                        ? i18nService.t('aiSkinApplying')
-                        : i18nService.t('aiSkinCurrent')}
-                    </span>
-                  )}
-                  <span className="pointer-events-none absolute bottom-3 left-3 right-12 z-20 truncate text-sm font-medium text-white drop-shadow-sm">
-                    {label}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPendingDeletion({
-                        id: skin.id,
-                        label,
-                        isActive,
-                      })
-                    }
-                    disabled={isLoading || isMutating}
-                    title={i18nService.t('aiSkinDelete')}
-                    aria-label={i18nService.t('aiSkinDeleteLabel').replace('{name}', label)}
-                    className="absolute bottom-3 right-3 z-20 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-background/90 text-destructive shadow-sm backdrop-blur-sm transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <TrashIcon className="h-3.5 w-3.5" />
-                  </button>
-                </article>
-              );
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                <button
+                  type="button"
+                  onClick={() => void handleApply(skin.id)}
+                  disabled={isLoading || isMutating}
+                  aria-pressed={isActive}
+                  aria-busy={isApplying}
+                  aria-label={`${isActive
+                    ? i18nService.t('aiSkinCurrent')
+                    : i18nService.t('aiSkinApply')}: ${label}`}
+                  className={`absolute inset-0 z-10 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-wait ${
+                    isActive ? 'cursor-default' : 'cursor-pointer hover:bg-white/[0.05]'
+                  }`}
+                />
+                <span className="pointer-events-none absolute bottom-2 left-2 right-8 z-20 truncate text-xs font-medium text-white">
+                  {isApplying ? i18nService.t('aiSkinApplying') : label}
+                </span>
+                {isActive && (
+                  <span className="pointer-events-none absolute right-2 top-2 z-20 h-1.5 w-1.5 rounded-full bg-white shadow-sm" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPendingDeletion({ id: skin.id, label, isActive })}
+                  disabled={isLoading || isMutating}
+                  title={i18nService.t('aiSkinDelete')}
+                  aria-label={i18nService.t('aiSkinDeleteLabel').replace('{name}', label)}
+                  className="absolute bottom-2 right-2 z-20 flex h-6 w-6 items-center justify-center rounded-md bg-black/45 text-white transition-colors hover:bg-black/65 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <TrashIcon className="h-3 w-3" />
+                </button>
+              </article>
+            );
           })}
         </div>
-      ) : (
-        <div className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-background px-4 py-4 text-secondary">
-          {!isLoading && <MagicIcon className="h-4 w-4" />}
-          <p className="text-xs">
-            {isLoading ? i18nService.t('loading') : i18nService.t('aiSkinEmpty')}
-          </p>
-        </div>
       )}
+
       {pendingDeletion && (
         <SkinDeleteConfirmDialog
           skinName={pendingDeletion.label}

@@ -1,11 +1,26 @@
 import { app } from 'electron';
 
+import {
+  configureExpertAssetOrigins,
+  resetExpertAssetOrigins,
+} from '../../shared/agent/expertAssets';
 import { HtmlSharePublicRoute } from '../../shared/htmlShare/constants';
+import {
+  configureTrustedMarketplaceDomains,
+  resetTrustedMarketplaceDomains,
+} from '../skills/marketplaceTrust';
 import type { SqliteStore } from '../sqliteStore';
-import { resolveDevelopmentServerBaseUrl } from './developmentServerBaseUrl';
+import {
+  EMPTY_ENTERPRISE_ENDPOINT_OVERRIDES,
+  type EnterpriseEndpointOverrides,
+  readEnterpriseEndpointOverrides,
+  resolveEnterpriseUrl,
+  resolveServerBaseUrlWithEnterpriseOverride,
+} from './enterpriseEndpoints';
 
 let cachedTestMode: boolean | null = null;
-let loggedDevelopmentServerBaseUrl: string | null = null;
+let cachedEnterpriseEndpoints: EnterpriseEndpointOverrides = EMPTY_ENTERPRISE_ENDPOINT_OVERRIDES;
+let loggedRoutedServerBaseUrl: string | null = null;
 
 /**
  * Read testMode from store and cache it.
@@ -15,6 +30,34 @@ export function refreshEndpointsTestMode(store: SqliteStore): void {
   const appConfig = store.get<any>('app_config');
   cachedTestMode = appConfig?.app?.testMode === true;
 }
+
+/**
+ * Read the enterprise endpoint overrides from the stored enterprise config.
+ * Call once at startup, again after every enterprise config sync, and after the
+ * enterprise config package is removed.
+ */
+export function refreshEnterpriseEndpoints(store: SqliteStore): void {
+  cachedEnterpriseEndpoints = readEnterpriseEndpointOverrides(
+    store.get<unknown>('enterprise_config'),
+  );
+  // Skill zips on the enterprise CDN skip the client-side scan only when the
+  // operator declared the domain in the manifest.
+  if (cachedEnterpriseEndpoints.trustedSkillDomains.length > 0) {
+    configureTrustedMarketplaceDomains(cachedEnterpriseEndpoints.trustedSkillDomains);
+  } else {
+    resetTrustedMarketplaceDomains();
+  }
+  if (cachedEnterpriseEndpoints.expertStoreUrl) {
+    configureExpertAssetOrigins([cachedEnterpriseEndpoints.expertStoreUrl]);
+  } else {
+    resetExpertAssetOrigins();
+  }
+}
+
+/** Enterprise endpoint overrides currently in effect (for diagnostics). */
+export const getEnterpriseEndpointOverrides = (): EnterpriseEndpointOverrides => (
+  cachedEnterpriseEndpoints
+);
 
 /**
  * Whether the app is in test mode.
@@ -29,87 +72,86 @@ export const isTestModeEnabled = (): boolean => {
  * Used for auth exchange/refresh, models, proxy, etc.
  */
 export const getServerApiBaseUrl = (): string => {
-  const defaultBaseUrl = isTestModeEnabled()
-    ? 'https://lobsterai-server.inner.youdao.com'
-    : 'https://lobsterai-server.youdao.com';
-  const serverBaseUrl = resolveDevelopmentServerBaseUrl({
-    defaultBaseUrl,
+  const serverBaseUrl = resolveServerBaseUrlWithEnterpriseOverride({
+    enterpriseBaseUrl: cachedEnterpriseEndpoints.serverBaseUrl,
     developmentOverride: process.env.LOBSTER_SERVER_BASE_URL,
     isDev: process.env.NODE_ENV === 'development',
     isPackaged: app.isPackaged,
   });
-  if (serverBaseUrl !== defaultBaseUrl
-      && loggedDevelopmentServerBaseUrl !== serverBaseUrl) {
-    console.warn(
-      `[Endpoints] routing all Lobster server traffic to development origin ${serverBaseUrl}`,
+  if (!serverBaseUrl) {
+    throw new Error(
+      'Enterprise server is not configured. Add enterprise-config/manifest.json or set LOBSTER_SERVER_BASE_URL.',
     );
-    loggedDevelopmentServerBaseUrl = serverBaseUrl;
+  }
+  if (loggedRoutedServerBaseUrl !== serverBaseUrl) {
+    console.warn(
+      `[Endpoints] routing all server traffic to ${serverBaseUrl}`,
+    );
+    loggedRoutedServerBaseUrl = serverBaseUrl;
   }
   return serverBaseUrl;
 };
+
+/**
+ * Self-hosted Cogwork server base used for product pages and catalogs when an
+ * enterprise manifest does not override a more specific endpoint.
+ */
+const getCogworkServerBaseUrl = (): string => (
+  getServerApiBaseUrl().replace(/\/+$/u, '')
+);
 
 export const getHtmlSharePublicBaseUrl = (): string => {
   return `${getServerApiBaseUrl()}${HtmlSharePublicRoute.Root}`;
 };
 
-export const getUpdateCheckUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/update'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/update'
-);
+export const getUpdateCheckUrl = (): string => {
+  const enterpriseFeed = cachedEnterpriseEndpoints.updateFeedUrl;
+  if (enterpriseFeed) return enterpriseFeed;
+  return `${getCogworkServerBaseUrl()}/updates/latest`;
+};
 
-export const getManualUpdateCheckUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/update-manual'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/update-manual'
+export const getManualUpdateCheckUrl = (): string => {
+  const enterpriseFeed = cachedEnterpriseEndpoints.updateManualFeedUrl
+    ?? cachedEnterpriseEndpoints.updateFeedUrl;
+  if (enterpriseFeed) return enterpriseFeed;
+  return `${getCogworkServerBaseUrl()}/updates/manual`;
+};
+
+/** Self-hosted admin console root for enterprise builds, if configured. */
+export const getEnterpriseAdminConsoleUrl = (): string | null => (
+  cachedEnterpriseEndpoints.adminConsoleUrl
 );
 
 export const getFallbackDownloadUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://lobsterai.inner.youdao.com/#/download-list'
-    : 'https://lobsterai.youdao.com/#/download-list'
+  `${getCogworkServerBaseUrl()}/download`
 );
 
-export const getSkillStoreUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/skill-store'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/skill-store'
+export const getSkillStoreUrl = (): string => resolveEnterpriseUrl(
+  cachedEnterpriseEndpoints.skillStoreUrl,
+  `${getCogworkServerBaseUrl()}/catalog/skills`,
 );
 
-export const getMcpMarketplaceUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/mcp-marketplace'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/mcp-marketplace'
+export const getMcpMarketplaceUrl = (): string => resolveEnterpriseUrl(
+  cachedEnterpriseEndpoints.mcpMarketplaceUrl,
+  `${getCogworkServerBaseUrl()}/catalog/mcp`,
 );
 
-// Portal 页面
-const PORTAL_BASE_TEST = 'https://lobsterai.inner.youdao.com/portal#';
-const PORTAL_BASE_PROD = 'https://lobsterai.youdao.com/portal#';
+export const getPortalTasksUrl = (): string => `${getCogworkServerBaseUrl()}/admin/app`;
 
-const getPortalBase = (): string => isTestModeEnabled() ? PORTAL_BASE_TEST : PORTAL_BASE_PROD;
-
-export const getPortalTasksUrl = (): string => `${getPortalBase()}/profile/detail?tab=tasks`;
-
-export const getKitStoreUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/kit-store'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/kit-store'
+export const getKitStoreUrl = (): string => resolveEnterpriseUrl(
+  cachedEnterpriseEndpoints.kitStoreUrl,
+  `${getCogworkServerBaseUrl()}/catalog/kits`,
 );
 
-export const getExpertStoreUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/expert-store'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/expert-store'
+export const getExpertStoreUrl = (): string => resolveEnterpriseUrl(
+  cachedEnterpriseEndpoints.expertStoreUrl,
+  `${getCogworkServerBaseUrl()}/catalog/experts/manifest.json`,
 );
 
 export const getImageCreationExamplesUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/image-creation-examples'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/image-creation-examples'
+  `${getCogworkServerBaseUrl()}/catalog/examples/image`
 );
 
 export const getPptCreationExamplesUrl = (): string => (
-  isTestModeEnabled()
-    ? 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/test/ppt-creation-examples'
-    : 'https://api-overmind.youdao.com/openapi/get/luna/hardware/lobsterai/prod/ppt-creation-examples'
+  `${getCogworkServerBaseUrl()}/catalog/examples/ppt`
 );

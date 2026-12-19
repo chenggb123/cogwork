@@ -20,6 +20,7 @@ describe('settings tab normalization', () => {
   test('normalizeSettingsTab keeps all active tabs unchanged', () => {
     const activeTabs: SettingsTab[] = [
       SettingsTabId.General,
+      SettingsTabId.UsageQuota,
       SettingsTabId.Appearance,
       SettingsTabId.DesktopCompanion,
       SettingsTabId.Shortcuts,
@@ -68,6 +69,7 @@ describe('settings sidebar tab order', () => {
 
     expect(visibleTabs.map((tab) => tab.key)).toEqual([
       SettingsTabId.General,
+      SettingsTabId.UsageQuota,
       SettingsTabId.Appearance,
       SettingsTabId.DesktopCompanion,
       SettingsTabId.Model,
@@ -94,5 +96,14 @@ describe('settings sidebar tab order', () => {
       { 'settings.remoteDevices': 'hide' },
     );
     expect(hiddenByEnterprise.map((tab) => tab.key)).not.toContain(SettingsTabId.RemoteDevices);
+  });
+
+  test('ignores retired model and plugin manifest visibility overrides', () => {
+    const visibleTabs = filterVisibleSettingsTabs(tabsByKey, {
+      'settings.model': 'hide',
+      'settings.plugins': 'hide',
+    });
+    expect(visibleTabs.map((tab) => tab.key)).toContain(SettingsTabId.Model);
+    expect(visibleTabs.map((tab) => tab.key)).toContain(SettingsTabId.Plugins);
   });
 });

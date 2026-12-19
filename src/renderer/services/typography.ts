@@ -25,12 +25,12 @@ const TEXT_SIZE_BASE = {
   markdownH3: 16,
   markdownH4: 15,
   promptLarge: 15,
-  sidebarCompact: 13,
-  // Nested task titles match sidebarCompact (14px at the 15px default) so
+  sidebarCompact: 14,
+  // Nested task titles match sidebarCompact (14px at the 14px default) so
   // scanning tasks stays effortless; hierarchy comes from icon, indent, and weight.
-  sidebarTask: 13,
+  sidebarTask: 14,
   // Section headers, timestamps, and fold controls stay crisp at an integer 12px
-  // (at both 14px and 15px UI sizes) so Windows DirectWrite never blurs half pixels.
+  // at the default UI size so Windows DirectWrite never blurs half pixels.
   sidebarMeta: 11.5,
 } as const;
 

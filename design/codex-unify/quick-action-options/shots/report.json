@@ -1,0 +1,104 @@
+[
+  {
+    "file": "option-01-icon-led.png",
+    "target": "C:\\Users\\cheng\\lobsterai\\design\\codex-unify\\quick-action-options\\option-01-icon-led.html",
+    "name": "方案 A · 无框图标入口",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "option-02-prompt-cards.png",
+    "target": "C:\\Users\\cheng\\lobsterai\\design\\codex-unify\\quick-action-options\\option-02-prompt-cards.html",
+    "name": "方案 B · 灵感功能卡",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "option-03-floating-pills.png",
+    "target": "C:\\Users\\cheng\\lobsterai\\design\\codex-unify\\quick-action-options\\option-03-floating-pills.html",
+    "name": "方案 C · 悬浮工具胶囊",
+    "state": null,
+    "size": "1440x900",
+    "zoom": 1,
+    "thumb": true,
+    "animationWaitMs": 0,
+    "issues": [],
+    "lint": []
+  },
+  {
+    "file": "sheet.png",
+    "width": 2000,
+    "height": 480,
+    "columns": 3,
+    "items": [
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 24,
+        "y": 24,
+        "label": "方案 A · 无框图标入口",
+        "labelY": 432
+      },
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 680,
+        "y": 24,
+        "label": "方案 B · 灵感功能卡",
+        "labelY": 432
+      },
+      {
+        "naturalWidth": 720,
+        "naturalHeight": 450,
+        "scale": 1,
+        "renderScale": 0.8888888888888888,
+        "sourceCrop": {
+          "x": 0,
+          "y": 0,
+          "width": 720,
+          "height": 450
+        },
+        "width": 640,
+        "height": 400,
+        "labelHeight": 32,
+        "x": 1336,
+        "y": 24,
+        "label": "方案 C · 悬浮工具胶囊",
+        "labelY": 432
+      }
+    ],
+    "issues": []
+  }
+]

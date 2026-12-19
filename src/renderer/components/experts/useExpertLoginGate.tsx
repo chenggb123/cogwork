@@ -6,6 +6,7 @@ import { authService } from '../../services/auth';
 import { canResumeExpertAfterLogin, needsExpertLogin } from '../../services/expertLogin';
 import { i18nService } from '../../services/i18n';
 import { type RootState, store } from '../../store';
+import { emitErrorToast } from '../../utils/toast';
 import ChatLoginExperienceModal from '../cowork/ChatLoginExperienceModal';
 
 /** Keep an explicit summon intent while the browser login and model load finish. */
@@ -48,11 +49,11 @@ export function useExpertLoginGate() {
       if (!mounted.current) return;
       if (result.success) setShowPrompt(false);
       else if (!result.redirectUrl) {
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('welcomeLoginFailed') }));
+        emitErrorToast(i18nService.t('welcomeLoginFailed'));
       }
     } catch (error) {
       console.warn('[ExpertLogin] Failed to open login:', error);
-      if (mounted.current) window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('welcomeLoginFailed') }));
+      if (mounted.current) emitErrorToast(i18nService.t('welcomeLoginFailed'));
     } finally {
       opening.current = false;
       if (mounted.current) setOpeningLogin(false);

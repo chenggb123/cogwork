@@ -34,7 +34,7 @@ const render = (state: RootState, component: React.ReactElement): string => rend
 );
 
 const picker = React.createElement(ModelSelector, { value: null, onChange: () => {} });
-const account = React.createElement(LoginButton, { loggedOutVariant: 'sidebarPromo' });
+const account = React.createElement(LoginButton);
 
 test('cold startup keeps My visible and describes session restoration instead of asking for login', () => {
   const state = snapshot({ isLoading: true, isLoggedIn: false });
@@ -46,7 +46,7 @@ test('cold startup keeps My visible and describes session restoration instead of
   expect(accountHtml).not.toContain('立即登录');
   expect(accountHtml).not.toContain('登录免费领300积分');
   expect(pickerHtml).toContain('正在恢复登录状态');
-  expect(pickerHtml).not.toContain('登录使用套餐模型');
+  expect(pickerHtml).not.toContain('登录后使用企业模型');
   expect(pickerHtml).not.toContain('请先在设置中配置模型');
 });
 
@@ -65,7 +65,7 @@ test.each([false, true])('temporary verification failure shows recovery even wit
   expect(pickerHtml).toContain('重试');
   expect(pickerHtml).not.toContain('disabled=""');
   expect(pickerHtml).not.toContain('请先在设置中配置模型');
-  expect(pickerHtml).not.toContain('登录使用套餐模型');
+  expect(pickerHtml).not.toContain('登录后使用企业模型');
 });
 
 test('authenticated startup distinguishes pending models, request failure and confirmed empty models', () => {
@@ -84,10 +84,10 @@ test('confirmed logged out users still get the login entry', () => {
     serverModelLoadStatus: ServerModelLoadStatus.Ready,
   });
   const accountHtml = render(state, account);
-  expect(accountHtml).toContain('立即登录');
-  expect(accountHtml).toContain('登录免费领300积分');
-  expect(accountHtml.indexOf('立即登录')).toBeLessThan(accountHtml.indexOf('登录免费领300积分'));
-  expect(render(state, picker)).toContain('登录使用套餐模型');
+  expect(accountHtml).toContain('登录');
+  expect(accountHtml).not.toContain('立即登录');
+  expect(accountHtml).not.toContain('登录免费领300积分');
+  expect(render(state, picker)).toContain('登录后使用企业模型');
 });
 
 test('custom models remain selectable while account connectivity is unavailable', () => {

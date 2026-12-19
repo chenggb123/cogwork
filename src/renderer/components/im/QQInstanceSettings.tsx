@@ -273,6 +273,7 @@ const QQInstanceSettings: React.FC<QQInstanceSettingsProps> = ({
               DM Policy
             </label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as QQOpenClawConfig['dmPolicy'] };
@@ -364,6 +365,7 @@ const QQInstanceSettings: React.FC<QQInstanceSettingsProps> = ({
               Group Policy
             </label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as QQOpenClawConfig['groupPolicy'] };

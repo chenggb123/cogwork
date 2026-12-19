@@ -17,7 +17,12 @@ import { store as applicationStore } from '../../store';
 import coworkReducer from '../../store/slices/coworkSlice';
 import { type Model, ServerModelLoadStatus } from '../../store/slices/modelSlice';
 import type { Agent } from '../../types/agent';
-import { type CoworkContextUsage, type CoworkSession, CoworkSessionStatusValue } from '../../types/cowork';
+import {
+  CoworkCollaborationMode,
+  type CoworkContextUsage,
+  type CoworkSession,
+  CoworkSessionStatusValue,
+} from '../../types/cowork';
 import ContextUsageIndicator, { ContextUsageIndicatorVariant } from './ContextUsageIndicator';
 import CoworkPromptInput from './CoworkPromptInput';
 
@@ -107,6 +112,7 @@ function renderPrompt(options: {
   contextUsageControl?: React.ReactNode;
   narrow?: boolean;
   mediaSelection?: MediaSelection;
+  collaborationMode?: CoworkCollaborationMode;
 } = {}) {
   const base = applicationStore.getState();
   const draftKey = options.session?.id ?? '__home__';
@@ -142,6 +148,9 @@ function renderPrompt(options: {
         video: [],
       },
       mediaSelection: options.mediaSelection ? { [draftKey]: options.mediaSelection } : {},
+      draftCollaborationModes: options.collaborationMode
+        ? { [draftKey]: options.collaborationMode }
+        : {},
     },
   };
   const store = configureStore({
@@ -170,25 +179,32 @@ function renderPrompt(options: {
   );
 }
 
-describe('CoworkPromptInput unified top-cap home layout', () => {
-  test('wraps folder and agent in a top-cap shell above the nested home card and moves permission inside the card', () => {
+describe('CoworkPromptInput centered home layout', () => {
+  test('places agent and folder in the gray footer below the white input card and keeps the work mode selector removed', () => {
     const html = renderPrompt();
     const trayIndex = html.indexOf('data-prompt-context-tray');
     const cardIndex = html.indexOf('data-onboarding-target="home-prompt"');
     const permissionAria = `aria-label="${i18nService.t('coworkPermissionModeLabel')}:`;
+    const workModeAria = `aria-label="${i18nService.t('coworkWorkModeLabel')}:`;
     const permissionIndex = html.indexOf(permissionAria);
 
     expect(trayIndex).toBeGreaterThan(-1);
-    expect(cardIndex).toBeGreaterThan(trayIndex);
+    expect(trayIndex).toBeGreaterThan(cardIndex);
     expect(permissionIndex).toBeGreaterThan(cardIndex);
-    // Unified outer top-cap shell replaces the old bottom gray tray.
-    expect(html).toContain('rounded-[24px]');
-    expect(html).toContain('rounded-[23px]');
+    expect(html).not.toContain(workModeAria);
+    // The white input card sits inside a gray outer shell, followed by the footer tray.
+    expect(html).toContain('rounded-[18px]');
+    expect(html).toContain('rounded-[17px]');
+    expect(html).toContain('bg-surface-raised');
+    expect(html).toContain('lobster-composer--split');
+    expect(html).toContain('lobster-composer__input-card');
     expect(html).not.toContain('bg-black/[0.035]');
     expect(html).not.toContain('-mt-6');
-    // Folder and agent appear in the top-cap strip before the nested white card.
-    expect(html.slice(trayIndex, cardIndex)).toContain('ai-toolbox');
-    expect(html.slice(trayIndex, cardIndex)).toContain('网站开发');
+    // Agent and folder appear after the nested white card.
+    const trayHtml = html.slice(trayIndex);
+    expect(trayHtml).toContain('ai-toolbox');
+    expect(trayHtml).toContain('网站开发');
+    expect(trayHtml.indexOf('网站开发')).toBeLessThan(trayHtml.indexOf('ai-toolbox'));
     // Standalone magic wand, custom media pill, and redundant Deep Research mode toggle are absent.
     expect(html).not.toContain(`aria-label="${i18nService.t('mediaGenerationMenuItem')}"`);
     expect(html).not.toContain('data-custom-media-pill');
@@ -246,6 +262,15 @@ describe('CoworkPromptInput unified top-cap home layout', () => {
     expect(html).not.toContain('data-prompt-context-tray');
     expect(html).toContain(permissionAria);
     expect(html).not.toContain(`aria-label="${i18nService.t('mediaGenerationMenuItem')}"`);
+  });
+
+  test('keeps Ask temporary read-only semantics after the work mode selector is removed', () => {
+    const html = renderPrompt({ collaborationMode: CoworkCollaborationMode.Ask });
+    expect(html).not.toContain(`aria-label="${i18nService.t('coworkWorkModeLabel')}:`);
+    expect(html).toContain(i18nService.t('coworkAskMode'));
+    expect(html).toContain(
+      `aria-label="${i18nService.t('coworkAskTemporaryReadOnly')}: ${i18nService.t('coworkPermissionModeReadOnly')}"`,
+    );
   });
 
   test('keeps desktop companion narrow composer single-row with tray inside the card', () => {

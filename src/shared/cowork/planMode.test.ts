@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest';
 
 import {
+  ASK_MODE_PROMPT_MARKER,
+  containsAskModePrompt,
   containsPlanModePrompt,
   isPlanImplementationApproval,
+  isReadOnlyCollaborationPrompt,
   PLAN_MODE_PROMPT_MARKER,
 } from './planMode';
 
@@ -25,4 +28,12 @@ test('detects the plan mode prompt marker', () => {
   expect(containsPlanModePrompt(`${PLAN_MODE_PROMPT_MARKER}\nRules`)).toBe(true);
   expect(containsPlanModePrompt('# Plan Mode Execution Override')).toBe(false);
   expect(containsPlanModePrompt('# Default Mode')).toBe(false);
+});
+
+test('detects Ask Mode as a read-only collaboration turn', () => {
+  expect(containsAskModePrompt(`${ASK_MODE_PROMPT_MARKER}\nAnswer only.`)).toBe(true);
+  expect(containsAskModePrompt('# Ask Mode Execution Override')).toBe(false);
+  expect(isReadOnlyCollaborationPrompt(`${ASK_MODE_PROMPT_MARKER}\nAnswer only.`)).toBe(true);
+  expect(isReadOnlyCollaborationPrompt(`${PLAN_MODE_PROMPT_MARKER}\nPlan first.`)).toBe(true);
+  expect(isReadOnlyCollaborationPrompt('# Default Mode')).toBe(false);
 });

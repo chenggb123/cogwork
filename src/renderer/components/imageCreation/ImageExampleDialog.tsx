@@ -39,13 +39,9 @@ export default function ImageExampleDialog({ example, onClose, onUse }: Props) {
     && !state.model.availableModels.some(model => !model.isServerModel && model.accessible !== false));
   const mounted = useRef(true);
   const fileInput = useRef<HTMLInputElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     mounted.current = true;
-    closeButton.current?.focus();
-    return () => { mounted.current = false; previous?.focus(); };
+    return () => { mounted.current = false; };
   }, []);
 
   const handleUseExample = async (useDemo: boolean) => {
@@ -86,22 +82,15 @@ export default function ImageExampleDialog({ example, onClose, onUse }: Props) {
     if (mounted.current) { setReference({ name: file.name, mimeType: file.type, base64Data: dataUrl.split(',')[1] }); setError(''); }
   };
 
-  return <><Modal onClose={busy ? () => undefined : onClose} onEscape={busy ? undefined : onClose}
-    className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-64px)] overflow-y-auto rounded-2xl border border-border bg-surface shadow-popover">
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="image-example-title" className="relative grid md:grid-cols-2"
-      onKeyDown={event => {
-        if (event.key !== 'Tab') return;
-        const nodes = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),textarea,input:not([type="file"])');
-        if (!nodes?.length) return;
-        const first = nodes[0]; const last = nodes[nodes.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }}>
+  return <><Modal onClose={busy ? () => undefined : onClose} onEscape={onClose} escapeDisabled={busy}
+    ariaLabelledby="image-example-title"
+    className="modal-content max-h-[calc(100vh-64px)] w-[min(960px,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-border bg-surface shadow-modal">
+    <div className="relative grid md:grid-cols-2">
       <div className="flex min-h-64 items-center justify-center bg-surface-raised p-5 md:min-h-[510px]">
         <img src={example.imageUrl} alt={example.title[language]} className="max-h-[65vh] w-full rounded-lg object-contain" />
       </div>
       <div className="flex flex-col p-7">
-        <button ref={closeButton} type="button" disabled={busy} onClick={onClose} aria-label={t('close')}
+        <button type="button" disabled={busy} onClick={onClose} aria-label={t('close')}
           className="absolute right-4 top-4 rounded-lg bg-surface/90 p-1.5 text-secondary hover:bg-surface-raised disabled:opacity-40"><XMarkIcon className="h-5 w-5" /></button>
         <p className="mb-2 text-xs font-medium text-primary">{t('imageCreationRealExample')}</p>
         <h2 id="image-example-title" className="pr-6 text-xl font-semibold text-foreground">{example.title[language]}</h2>
@@ -165,7 +154,7 @@ export default function ImageExampleDialog({ example, onClose, onUse }: Props) {
     </div>
   </Modal>
     {showLoginPrompt && needsLogin && <ModelAccessPromptModal promptKind={ModelAccessPromptKind.Login}
-      titleKey="imageCreationLoginTitle" descriptionKey="imageCreationLoginDescription" showLearnMore={false}
+      titleKey="imageCreationLoginTitle" descriptionKey="imageCreationLoginDescription"
       onClose={() => setShowLoginPrompt(false)} />}
   </>;
 }

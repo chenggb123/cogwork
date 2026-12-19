@@ -42,10 +42,8 @@ import {
   type SiteStatus as SiteStatusValue,
 } from '../../../shared/site/constants';
 import { copyTextToClipboard } from '../../services/clipboard';
-import { getPortalPricingUrl, PortalPricingKeyfrom } from '../../services/endpoints';
 import { i18nService } from '../../services/i18n';
 import {
-  armPublishingSubscriptionRecovery,
   PublishingSubscriptionRecoveryRefreshOutcome,
   registerPublishingSubscriptionRecoveryTarget,
   resolvePublishingSubscriptionRecoveryRefreshOutcome,
@@ -60,7 +58,6 @@ import { buildArtifactFileShareCopyText } from '../artifacts/artifactFileShareCo
 import { ArtifactSubscriptionFeature } from '../artifacts/artifactSubscriptionGate';
 import {
   createPublishingRecoveryAnalyticsContext,
-  reportPublishingRecoveryCtaAction,
   reportPublishingRecoveryCtaExposure,
 } from '../artifacts/publishingAnalytics';
 import { shouldShowFreePublishingDeleteQuotaNotice } from '../artifacts/publishingDeleteNoticePolicy';
@@ -819,19 +816,9 @@ const SitesView: React.FC<SitesViewProps> = ({
   }, [recoveryAnalyticsContext, selectedSiteShareId]);
 
   const openSubscriptionRecoveryPricing = (): void => {
-    if (!recoveryAnalyticsContext) return;
-    reportPublishingRecoveryCtaAction(recoveryAnalyticsContext);
-    armPublishingSubscriptionRecovery({
-      ownerAccountKey: recoveryAnalyticsContext.ownerAccountKey,
-      resourceKind: PublishingResourceKind.Site,
-      resourceKey: recoveryAnalyticsContext.resourceKey,
-      recoveryMode: recoveryAnalyticsContext.subscriptionRecoveryMode,
-      traceId: recoveryAnalyticsContext.attemptId,
-    });
-    void window.electron.shell.openExternal(getPortalPricingUrl(
-      PortalPricingKeyfrom.SiteDeployment,
-      { traceId: recoveryAnalyticsContext.attemptId },
-    ));
+    window.dispatchEvent(new CustomEvent('app:showToast', {
+      detail: i18nService.t('featureUnavailableDesc'),
+    }));
   };
 
   const exitSiteDetail = useCallback(() => {

@@ -1,21 +1,24 @@
 import React, { useState } from 'react';
 
-import SkillIcon from '../icons/SkillIcon';
+import ResourceLogoGlyph from '../common/ResourceLogoGlyph';
+import { resourceLogoClassName } from '../common/resourceLogoTone';
 
 interface SkillIconTileProps {
   /** Server-provided icon URL. Falls back to the default skill icon when absent. */
   icon?: string;
+  seed?: string;
   className?: string;
   iconClassName?: string;
 }
 
 /**
  * Icon shown for a skill. Renders the server-provided image when there is one,
- * and otherwise the default skill glyph on a muted tile — deliberately uniform,
- * so the skill name stays the thing you read first.
+ * and otherwise the shared skill/plugin glyph on a tinted tile — deliberately
+ * uniform, so the resource name stays the thing you read first.
  */
 const SkillIconTile: React.FC<SkillIconTileProps> = ({
   icon,
+  seed,
   className = 'h-10 w-10 rounded-[10px]',
   iconClassName = 'h-5 w-5',
 }) => {
@@ -37,9 +40,9 @@ const SkillIconTile: React.FC<SkillIconTileProps> = ({
   return (
     <span
       aria-hidden="true"
-      className={`${className} inline-flex shrink-0 items-center justify-center bg-primary-muted text-primary`}
+      className={`${className} ${resourceLogoClassName(seed ?? 'skill')} inline-flex shrink-0 items-center justify-center border`}
     >
-      <SkillIcon className={iconClassName} />
+      <ResourceLogoGlyph className={iconClassName} />
     </span>
   );
 };

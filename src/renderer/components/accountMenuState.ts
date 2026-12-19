@@ -1,11 +1,6 @@
 import { AuthSubscriptionStatus } from '@shared/auth/constants';
-import type { SubscriptionTrialState } from '@shared/subscriptionTrial/constants';
 
-import type {
-  CreditItem,
-  CreditsResetCampaignStatus,
-  FreeCreditsReward,
-} from '../store/slices/authSlice';
+import type { CreditItem } from '../store/slices/authSlice';
 
 export interface AccountPlanPresentation {
   label: string;
@@ -95,6 +90,8 @@ export function getAccountMenuDisplayName(input: {
   fallback: string;
   profileNickname?: string | null;
   userNickname?: string | null;
+  userDisplayName?: string | null;
+  userName?: string | null;
   userPhone?: string | null;
 }): string {
   const profileName = maskPhoneLikeAccountName(input.profileNickname);
@@ -102,6 +99,12 @@ export function getAccountMenuDisplayName(input: {
 
   const userName = maskPhoneLikeAccountName(input.userNickname);
   if (userName) return userName;
+
+  const displayName = maskPhoneLikeAccountName(input.userDisplayName);
+  if (displayName) return displayName;
+
+  const fullName = maskPhoneLikeAccountName(input.userName);
+  if (fullName) return fullName;
 
   const normalizedPhone = normalizePotentialPhoneNumber(input.userPhone ?? '');
   if (MAINLAND_CHINA_MOBILE_PATTERN.test(normalizedPhone)) {
@@ -112,6 +115,12 @@ export function getAccountMenuDisplayName(input: {
   }
 
   return input.fallback;
+}
+
+export function getAccountDisplayInitial(name?: string | null): string {
+  const firstCharacter = Array.from(name?.trim() ?? '')[0];
+  if (!firstCharacter) return '?';
+  return firstCharacter.toLocaleUpperCase();
 }
 
 export function getAccountPlanPresentation(
@@ -131,7 +140,6 @@ export function getAccountPlanPresentation(
     canUpgrade: !EXCELLENT_PLAN_LABEL_PATTERN.test(`${subscription.label} ${subscription.labelEn}`),
   };
 }
-
 export function getAccountPlanAnalyticsContext(input: {
   accountMode?: 'personal' | 'enterprise' | null;
   creditItems: CreditItem[];
@@ -185,25 +193,4 @@ export function getAccountPlanAnalyticsContext(input: {
     hasSubscriptionPlan: Boolean(subscription),
     canUpgrade,
   };
-}
-
-export function getFinalRewards(
-  status?: CreditsResetCampaignStatus,
-): FreeCreditsReward[] {
-  const rewards = status?.freeCreditsRewards?.length
-    ? status.freeCreditsRewards
-    : status?.freeCreditsReward
-      ? [status.freeCreditsReward]
-      : [];
-  return [...rewards].sort((a, b) => a.claimDeadline.localeCompare(b.claimDeadline));
-}
-
-// Ops can hide the entry through the server flag; older servers omit it, so a
-// missing value stays hidden. Logged-out users see it to be drawn into login.
-export function isPennyActivityMenuEntryVisible(
-  state: Pick<SubscriptionTrialState, 'clientMenuEntryVisible' | 'eligible'> | null,
-  input: { isLoggedIn: boolean; isEnterprise: boolean },
-): boolean {
-  if (input.isEnterprise || state?.clientMenuEntryVisible !== true) return false;
-  return !input.isLoggedIn || state.eligible === true;
 }

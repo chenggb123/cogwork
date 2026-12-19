@@ -20,7 +20,9 @@ import {
 } from '@shared/browserWebAccess/constants';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { ToastTone } from '@/components/Toast';
 import { i18nService } from '@/services/i18n';
+import { emitToast } from '@/utils/toast';
 
 import AgentBrowserPasskeyNotice from './AgentBrowserPasskeyNotice';
 import AgentBrowserTabStrip from './AgentBrowserTabStrip';
@@ -39,8 +41,8 @@ const applyResponseState = (
   if (response.state) setState(response.state);
 };
 
-const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+const showToast = (message: string, tone: ToastTone = ToastTone.Error): void => {
+  emitToast(message, tone);
 };
 
 const AgentBrowserInAppPanel: React.FC<AgentBrowserInAppPanelProps> = ({
@@ -253,7 +255,7 @@ const AgentBrowserInAppPanel: React.FC<AgentBrowserInAppPanelProps> = ({
       if (!response.success) {
         showToast(response.error || failureMessage);
       } else if (successMessage) {
-        showToast(successMessage);
+        showToast(successMessage, ToastTone.Success);
       }
     } catch {
       showToast(i18nService.t('agentBrowserActionFailed'));

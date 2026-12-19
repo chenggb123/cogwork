@@ -419,6 +419,7 @@ const FeishuInstanceSettings: React.FC<FeishuInstanceSettingsProps> = ({
           Domain
         </label>
         <select
+          aria-label="Domain"
           value={instance.domain}
           onChange={(e) => {
             const update = { domain: e.target.value };
@@ -444,6 +445,7 @@ const FeishuInstanceSettings: React.FC<FeishuInstanceSettingsProps> = ({
               DM Policy
             </label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as FeishuOpenClawConfig['dmPolicy'] };
@@ -536,6 +538,7 @@ const FeishuInstanceSettings: React.FC<FeishuInstanceSettingsProps> = ({
               Group Policy
             </label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as FeishuOpenClawConfig['groupPolicy'] };
@@ -699,6 +702,7 @@ const FeishuInstanceSettings: React.FC<FeishuInstanceSettingsProps> = ({
               Reply Mode
             </label>
             <select
+              aria-label="Reply Mode"
               value={instance.replyMode}
               onChange={(e) => {
                 const update = { replyMode: e.target.value as FeishuOpenClawConfig['replyMode'] };

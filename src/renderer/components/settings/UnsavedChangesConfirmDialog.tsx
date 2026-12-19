@@ -3,10 +3,15 @@ import React from 'react';
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
 import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
+import {
   SETTINGS_ACTION_BUTTON_CLASS,
   SETTINGS_PRIMARY_BUTTON_CLASS,
 } from './SettingsLayout';
-import { SETTINGS_DESCRIPTION_TEXT, SETTINGS_META_TEXT } from './settingsTypography';
+import { SETTINGS_DESCRIPTION_TEXT } from './settingsTypography';
 
 export interface UnsavedChangesConfirmDialogProps {
   isOpen: boolean;
@@ -37,17 +42,20 @@ const UnsavedChangesConfirmDialog: React.FC<UnsavedChangesConfirmDialogProps> = 
       onEscape={() => {
         if (!isSaving) onContinueEditing();
       }}
-      overlayClassName="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 px-4"
-      className="w-full max-w-[420px] rounded-2xl border border-border bg-background p-5 shadow-modal"
+      escapeDisabled={isSaving}
+      role="alertdialog"
+      ariaLabelledby="unsaved-changes-title"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`modal-content w-full max-w-[420px] p-5 ${MODAL_SURFACE_CLASS}`}
     >
-      <h3 className="text-base font-semibold text-foreground">
+      <h3 id="unsaved-changes-title" className="text-base font-semibold text-foreground">
         {i18nService.t('settingsUnsavedTitle')}
       </h3>
       <p className={`mt-2 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
         {i18nService.t('settingsUnsavedDescription')}
       </p>
       {errorMessage ? (
-        <p role="alert" className={`mt-2 ${SETTINGS_META_TEXT} text-red-500`}>
+        <p role="alert" className={`mt-3 ${INLINE_ERROR_CLASS}`}>
           {errorMessage}
         </p>
       ) : null}

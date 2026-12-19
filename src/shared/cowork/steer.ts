@@ -1,4 +1,8 @@
 import type { CoworkStagedAttachmentInput } from '../attachments/types';
+import type {
+  EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionNotice,
+} from '../enterpriseAccount/sensitiveDataPolicy';
 import type { KitReference, ResolvedKitCapabilities } from '../kit/constants';
 import type { CoworkBrowserAnnotationMessageBatch } from './browserAnnotations';
 import type { CoworkImageAttachmentPayload } from './imageAttachments';
@@ -27,6 +31,7 @@ export interface CoworkSteerRequest {
   sessionId: string;
   text: string;
   clientSteerId: string;
+  enterpriseSensitiveDataApproval?: EnterpriseSensitiveDataApproval;
 }
 
 export interface CoworkSteerResponse {
@@ -35,6 +40,8 @@ export interface CoworkSteerResponse {
   clientSteerId: string;
   error?: string;
   reason?: CoworkSteerRejectReason;
+  code?: string;
+  enterpriseSensitiveData?: EnterpriseSensitiveDataSubmissionNotice;
 }
 
 export interface CoworkPendingSteer {

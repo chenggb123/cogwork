@@ -47,7 +47,6 @@ export default function MessageSpeechSession({ sessionId }: { sessionId: string 
           promptKind={ModelAccessPromptKind.Login}
           titleKey="coworkReadAloudLoginTitle"
           descriptionKey="coworkReadAloudLoginDesc"
-          showLearnMore={false}
           onClose={() => setShowLogin(false)}
         />
       )}

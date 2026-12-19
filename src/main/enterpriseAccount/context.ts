@@ -1,3 +1,4 @@
+import { isEnterpriseLandingView } from '../../shared/enterpriseAccount/clientPolicy';
 import {
   EnterpriseAccountMode,
   EnterpriseAccountRequestHeader,
@@ -7,6 +8,11 @@ import {
   EnterpriseQuotaReason,
   EnterpriseQuotaRequestType,
 } from '../../shared/enterpriseAccount/constants';
+import { normalizeEnterpriseLibraryPolicy } from '../../shared/enterpriseAccount/libraryPolicy';
+import { normalizeEnterpriseNavigationPolicy } from '../../shared/enterpriseAccount/navigation';
+import { normalizeEnterpriseNewConversationPolicy } from '../../shared/enterpriseAccount/newConversation';
+import { normalizeEnterpriseOperationSlotPolicy } from '../../shared/enterpriseAccount/operationSlot';
+import { normalizeEnterpriseSandboxPolicy } from '../../shared/enterpriseAccount/sandboxPolicy';
 import type {
   EnterpriseAccountContext,
   EnterpriseAccountContextResult,
@@ -14,6 +20,7 @@ import type {
   EnterpriseAccountIdentity,
   EnterpriseAccountPermissions,
   EnterpriseCreditPool,
+  EnterpriseCustomMenuLoginUrlResult,
   EnterpriseMemberQuota,
   EnterpriseQuotaRequestResult,
 } from '../../shared/enterpriseAccount/types';
@@ -39,8 +46,10 @@ export interface EnterpriseAccountIdentitiesApiDeps {
 }
 
 export type EnterpriseQuotaRequestApiDeps = EnterpriseAccountIdentitiesApiDeps;
+export type EnterpriseCustomMenuLoginApiDeps = EnterpriseAccountIdentitiesApiDeps;
 
 const DEFAULT_ENTERPRISE_CONTEXT_REQUEST_TIMEOUT_MS = 10_000;
+const ENTERPRISE_NAVIGATION_RECEIPT_TIMEOUT_MS = 3_000;
 
 function resolveRequestTimeoutMs(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -65,6 +74,19 @@ function readNonNegativeNumber(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, value)
     : 0;
+}
+
+function readRequiredCatalogIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!id || id.length > 200 || /[\u0000-\u001f\u007f]/.test(id)) continue;
+    ids.add(id);
+    if (ids.size >= 200) break;
+  }
+  return [...ids];
 }
 
 function readEnterpriseId(value: unknown): number | null {
@@ -159,6 +181,131 @@ function readQuotaStatus(value: unknown): EnterpriseAccountContext['quotaStatus'
   };
 }
 
+function readClientPolicy(value: unknown): EnterpriseAccountContext['clientPolicy'] | undefined {
+  if (!isRecord(value)) return undefined;
+  const defaultLandingView = isEnterpriseLandingView(value.defaultLandingView)
+    ? { defaultLandingView: value.defaultLandingView }
+    : {};
+  const defaultCustomMenuId = (
+    value.defaultLandingView === 'enterpriseCustomMenu'
+    && typeof value.defaultCustomMenuId === 'string'
+    && /^[a-zA-Z0-9_-]{1,80}$/.test(value.defaultCustomMenuId)
+  )
+    ? { defaultCustomMenuId: value.defaultCustomMenuId }
+    : {};
+  const requiredSkillIds = readRequiredCatalogIds(value.requiredSkillIds);
+  const requiredKitIds = readRequiredCatalogIds(value.requiredKitIds);
+  const libraryPolicy = normalizeEnterpriseLibraryPolicy(value.libraryPolicy);
+  const navigation = normalizeEnterpriseNavigationPolicy(value.navigation);
+  const newConversation = normalizeEnterpriseNewConversationPolicy(value.newConversation);
+  const operationSlot = normalizeEnterpriseOperationSlotPolicy(value.operationSlot);
+  const sandboxPolicy = normalizeEnterpriseSandboxPolicy(value.sandboxPolicy);
+  const rawFeatures = isRecord(value.features) ? value.features : {};
+  const features = {
+    ...(typeof rawFeatures.skillInstall === 'boolean'
+      ? { skillInstall: rawFeatures.skillInstall }
+      : {}),
+    ...(typeof rawFeatures.highRiskSkillInstall === 'boolean'
+      ? { highRiskSkillInstall: rawFeatures.highRiskSkillInstall }
+      : {}),
+    ...(typeof rawFeatures.browserControl === 'boolean'
+      ? { browserControl: rawFeatures.browserControl }
+      : {}),
+    ...(typeof rawFeatures.computerUse === 'boolean'
+      ? { computerUse: rawFeatures.computerUse }
+      : {}),
+    ...(typeof rawFeatures.customModelManagement === 'boolean'
+      ? { customModelManagement: rawFeatures.customModelManagement }
+      : {}),
+    ...(typeof rawFeatures.customMcpManagement === 'boolean'
+      ? { customMcpManagement: rawFeatures.customMcpManagement }
+      : {}),
+    ...(typeof rawFeatures.customSkillManagement === 'boolean'
+      ? { customSkillManagement: rawFeatures.customSkillManagement }
+      : {}),
+    ...(typeof rawFeatures.terminalExecution === 'boolean'
+      ? { terminalExecution: rawFeatures.terminalExecution }
+      : {}),
+    ...(typeof rawFeatures.nodeExecution === 'boolean'
+      ? { nodeExecution: rawFeatures.nodeExecution }
+      : {}),
+    ...(typeof rawFeatures.pythonExecution === 'boolean'
+      ? { pythonExecution: rawFeatures.pythonExecution }
+      : {}),
+    ...(typeof rawFeatures.dshPlugins === 'boolean'
+      ? { dshPlugins: rawFeatures.dshPlugins }
+      : {}),
+    ...(typeof rawFeatures.customDshPluginManagement === 'boolean'
+      ? { customDshPluginManagement: rawFeatures.customDshPluginManagement }
+      : {}),
+    ...(typeof rawFeatures.cloudSharing === 'boolean'
+      ? { cloudSharing: rawFeatures.cloudSharing }
+      : {}),
+    ...(typeof rawFeatures.cloudSharingFiles === 'boolean'
+      ? { cloudSharingFiles: rawFeatures.cloudSharingFiles }
+      : {}),
+    ...(typeof rawFeatures.cloudSharingVideos === 'boolean'
+      ? { cloudSharingVideos: rawFeatures.cloudSharingVideos }
+      : {}),
+    ...(typeof rawFeatures.cloudSharingSites === 'boolean'
+      ? { cloudSharingSites: rawFeatures.cloudSharingSites }
+      : {}),
+    ...(typeof rawFeatures.cloudSharingPublicAccess === 'boolean'
+      ? { cloudSharingPublicAccess: rawFeatures.cloudSharingPublicAccess }
+      : {}),
+    ...(typeof rawFeatures.library === 'boolean'
+      ? { library: rawFeatures.library }
+      : {}),
+    ...(typeof rawFeatures.fullAccess === 'boolean'
+      ? { fullAccess: rawFeatures.fullAccess }
+      : {}),
+    ...(typeof rawFeatures.imChannels === 'boolean'
+      ? { imChannels: rawFeatures.imChannels }
+      : {}),
+    ...(typeof rawFeatures.imWeixin === 'boolean'
+      ? { imWeixin: rawFeatures.imWeixin }
+      : {}),
+    ...(typeof rawFeatures.imWecom === 'boolean'
+      ? { imWecom: rawFeatures.imWecom }
+      : {}),
+    ...(typeof rawFeatures.imQq === 'boolean'
+      ? { imQq: rawFeatures.imQq }
+      : {}),
+    ...(typeof rawFeatures.imDingtalk === 'boolean'
+      ? { imDingtalk: rawFeatures.imDingtalk }
+      : {}),
+    ...(typeof rawFeatures.imFeishu === 'boolean'
+      ? { imFeishu: rawFeatures.imFeishu }
+      : {}),
+  };
+  if (
+    Object.keys(defaultLandingView).length === 0
+    && Object.keys(defaultCustomMenuId).length === 0
+    && requiredSkillIds.length === 0
+    && requiredKitIds.length === 0
+    && !libraryPolicy
+    && Object.keys(features).length === 0
+    && !navigation
+    && !newConversation
+    && !operationSlot
+    && !sandboxPolicy
+  ) {
+    return undefined;
+  }
+  return {
+    ...defaultLandingView,
+    ...defaultCustomMenuId,
+    ...(requiredSkillIds.length > 0 ? { requiredSkillIds } : {}),
+    ...(requiredKitIds.length > 0 ? { requiredKitIds } : {}),
+    ...(libraryPolicy ? { libraryPolicy } : {}),
+    ...(Object.keys(features).length > 0 ? { features } : {}),
+    ...(navigation ? { navigation } : {}),
+    ...(newConversation ? { newConversation } : {}),
+    ...(operationSlot ? { operationSlot } : {}),
+    ...(sandboxPolicy ? { sandboxPolicy } : {}),
+  };
+}
+
 function findContextCandidate(value: unknown): JsonRecord | null {
   if (!isRecord(value)) return null;
 
@@ -213,6 +360,7 @@ export function normalizeEnterpriseAccountContext(
     return null;
   }
 
+  const clientPolicy = readClientPolicy(candidate.clientPolicy);
   return {
     accountMode: EnterpriseAccountMode.Enterprise,
     enterpriseId,
@@ -223,6 +371,7 @@ export function normalizeEnterpriseAccountContext(
     memberQuota: readMemberQuota(candidate.memberQuota),
     enterprisePool: readEnterprisePool(candidate.enterprisePool),
     quotaStatus: readQuotaStatus(candidate.quotaStatus),
+    ...(clientPolicy ? { clientPolicy } : {}),
   };
 }
 
@@ -272,6 +421,45 @@ export function buildEnterpriseAccountRequestHeaders(
     [EnterpriseAccountRequestHeader.AccountMode]: context.accountMode,
     [EnterpriseAccountRequestHeader.EnterpriseId]: String(context.enterpriseId),
   };
+}
+
+async function reportEnterpriseNavigationReceipt(
+  deps: EnterpriseAccountContextApiDeps,
+  version: number,
+): Promise<void> {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    ENTERPRISE_NAVIGATION_RECEIPT_TIMEOUT_MS,
+  );
+  try {
+    const response = await deps.fetchWithAuth(
+      `${deps.getServerBaseUrl()}/api/enterprise/navigation/receipt`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ version }),
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok) {
+      console.warn(
+        `[EnterpriseAccount] navigation receipt was rejected (HTTP ${response.status})`,
+      );
+    }
+  } catch (error) {
+    console.warn(
+      controller.signal.aborted
+        ? `[EnterpriseAccount] navigation receipt timed out after ${ENTERPRISE_NAVIGATION_RECEIPT_TIMEOUT_MS}ms`
+        : '[EnterpriseAccount] failed to report navigation receipt',
+      error,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function fetchEnterpriseAccountContext(
@@ -329,6 +517,10 @@ export async function fetchEnterpriseAccountContext(
     if (context) {
       persistEnterpriseAccountContext(deps.store, context);
       console.debug(`[EnterpriseAccount] refreshed context for enterprise ${context.enterpriseId} with role ${context.role}`);
+      const navigationVersion = context.clientPolicy?.navigation?.version;
+      if (navigationVersion && deps.isRequestCurrent?.() !== false) {
+        await reportEnterpriseNavigationReceipt(deps, navigationVersion);
+      }
     } else if (readAccountMode(body.data) === EnterpriseAccountMode.Enterprise) {
       console.warn('[EnterpriseAccount] rejected incomplete enterprise account context; preserving the last valid context');
       return {
@@ -491,6 +683,88 @@ export async function requestEnterpriseQuotaIncrease(
         : error instanceof Error
           ? error.message
           : 'Failed to submit enterprise quota request',
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function requestEnterpriseCustomMenuLoginUrl(
+  deps: EnterpriseCustomMenuLoginApiDeps,
+  menuId: string,
+): Promise<EnterpriseCustomMenuLoginUrlResult> {
+  const normalizedMenuId = typeof menuId === 'string' ? menuId.trim() : '';
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(normalizedMenuId)) {
+    return { success: false, error: 'Invalid custom menu ID' };
+  }
+  const url = `${deps.getServerBaseUrl()}/api/enterprise/custom-menus/${normalizedMenuId}/login-url`;
+  const requestTimeoutMs = resolveRequestTimeoutMs(deps.requestTimeoutMs);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
+  try {
+    const response = await deps.fetchWithAuth(url, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+      signal: controller.signal,
+    });
+    const rawBody = await response.json() as unknown;
+    const body = isRecord(rawBody) ? rawBody : {};
+    const code = readInteger(body.code);
+    const message = readString(body.message);
+    if (deps.isRequestCurrent?.() === false) {
+      return { success: false, error: 'Authentication state changed during sign-in request' };
+    }
+    if (!response.ok || code !== 0) {
+      console.warn(
+        `[EnterpriseAccount] custom menu login rejected (HTTP ${response.status}, code ${code ?? 'unknown'})`,
+      );
+      return { success: false, error: message || `HTTP ${response.status}` };
+    }
+    const data = isRecord(body.data) ? body.data : {};
+    const loginUrl = readString(data.url);
+    const expiresAt = readTimestamp(data.expiresAt) ?? undefined;
+    const expiresIn = readInteger(data.expiresIn) ?? undefined;
+    let parsed: URL | null = null;
+    try {
+      parsed = loginUrl ? new URL(loginUrl) : null;
+    } catch {
+      parsed = null;
+    }
+    if (
+      !parsed
+      || parsed.protocol !== 'https:'
+      || parsed.username
+      || parsed.password
+      || !parsed.searchParams.get('code')
+    ) {
+      console.warn('[EnterpriseAccount] rejected malformed custom menu sign-in URL');
+      return { success: false, error: 'Enterprise sign-in URL is invalid' };
+    }
+    return {
+      success: true,
+      url: parsed.toString(),
+      ...(expiresAt ? { expiresAt } : {}),
+      ...(expiresIn ? { expiresIn } : {}),
+    };
+  } catch (error) {
+    const timedOut = controller.signal.aborted;
+    console.warn(
+      timedOut
+        ? `[EnterpriseAccount] custom menu login timed out after ${requestTimeoutMs}ms`
+        : '[EnterpriseAccount] custom menu login request failed',
+      error,
+    );
+    return {
+      success: false,
+      error: timedOut
+        ? 'Enterprise sign-in request timed out'
+        : error instanceof Error
+          ? error.message
+          : 'Failed to request enterprise menu sign-in',
     };
   } finally {
     clearTimeout(timeout);

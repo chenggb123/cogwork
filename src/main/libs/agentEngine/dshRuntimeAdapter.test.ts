@@ -2117,6 +2117,52 @@ describe('DshRuntimeAdapter', () => {
     }));
   });
 
+  test('Ask Mode forces a read-only permission for that turn without overwriting the user preset', async () => {
+    const { store, session } = createInMemoryStore({
+      id: 'cw-ask-readonly',
+      cwd: '/tmp/work',
+      systemPrompt: '',
+      permissionPreset: DshPermissionPreset.FullAccess,
+    });
+    const bindSessionContext = vi.fn(async () => ({ ok: true }));
+    const fakeClient = {
+      createSession: vi.fn(async () => ({ sessionId: 'dsh-ask-1' })),
+      promptSession: vi.fn(async () => ({ accepted: true })),
+      onWaterfall: vi.fn(() => () => undefined),
+      followSession: vi.fn(async function* () {
+        yield { type: 'event', event: { type: 'turn/end', seq: 1, data: {} } };
+      }),
+    } as unknown as DshTypertClient;
+    const adapter = new DshRuntimeAdapter({
+      hostManager: {
+        start: vi.fn(async () => undefined),
+        isReady: vi.fn(() => true),
+        getClient: vi.fn(() => fakeClient),
+        bindSessionContext,
+        deleteSessionFiles: vi.fn(async () => ({ ok: true })),
+      },
+      store,
+    });
+
+    await adapter.startSession('cw-ask-readonly', 'Explain this file', {
+      systemPrompt: '# Ask Mode\nAnswer without changing files.',
+    });
+    expect(bindSessionContext).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      permissionPreset: DshPermissionPreset.ReadOnly,
+      permissionPresetExplicit: false,
+    }));
+    expect(session.permissionPreset).toBe(DshPermissionPreset.FullAccess);
+
+    await adapter.continueSession('cw-ask-readonly', 'Implement the change', {
+      systemPrompt: '',
+    });
+    expect(bindSessionContext).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      permissionPreset: DshPermissionPreset.FullAccess,
+      permissionPresetExplicit: true,
+    }));
+    expect(session.permissionPreset).toBe(DshPermissionPreset.FullAccess);
+  });
+
   test('submitSteer finalizes pre-steer assistant text above steer bubble and falls back cleanly when turn already ended', async () => {
     const { store, messages } = createInMemoryStore({
       id: 'cw-steer',
@@ -2409,6 +2455,189 @@ describe('DshRuntimeAdapter', () => {
     expect(session.goal?.objective).toBe('Ship onboarding');
     expect(adapter.isSessionActive('cw-start-goal')).toBe(false);
     expect(completed).toEqual(['cw-start-goal']);
+  });
+
+  test('reconciles a goal update replayed by the opening follow snapshot for a goal command turn', async () => {
+    const { store, session } = createInMemoryStore({
+      id: 'cw-goal-snapshot',
+      cwd: '/tmp/work',
+      agentId: 'main',
+    });
+    const clientEmitter = new EventEmitter();
+    const goalCompleteEvent = {
+      type: 'event',
+      event: {
+        type: 'goal/change',
+        seq: 7,
+        data: {
+          kind: 'goal/change',
+          version: 1,
+          operation: 'complete',
+          goal: {
+            id: 'goal-snapshot-1',
+            revision: 2,
+            objective: 'Ship snapshot recovery',
+            phase: 'complete',
+            maxGoalRounds: 10,
+          },
+          roundsStarted: 1,
+          createdAt: 1000,
+          updatedAt: 2000,
+        },
+      },
+    };
+    const fakeClient = Object.assign(clientEmitter, {
+      createSession: vi.fn(async () => ({ sessionId: 'dsh-goal-snapshot-1' })),
+      getSessionState: vi.fn(async () => ({ cursor: 5, running: false, queue: [] })),
+      executeCommand: vi.fn(async () => ({
+        commandId: 'cmd-goal-snapshot-1',
+        result: { kind: 'success' as const, text: 'Goal created' },
+      })),
+      promptSession: vi.fn(async () => ({ accepted: true })),
+      getSessionProjections: vi.fn(async () => ({
+        values: {
+          goal: {
+            goal: {
+              id: 'goal-snapshot-1',
+              revision: 1,
+              objective: 'Ship snapshot recovery',
+              phase: 'active',
+              maxGoalRounds: 10,
+            },
+            roundsStarted: 0,
+            createdAt: 1000,
+            updatedAt: 1000,
+          },
+        },
+      })),
+      onWaterfall: vi.fn(() => () => undefined),
+      followSession: vi.fn(async function* () {
+        yield {
+          type: 'snapshot',
+          cursor: 9,
+          records: [
+            goalCompleteEvent,
+            {
+              type: 'event',
+              event: {
+                type: 'turn/end',
+                seq: 9,
+                data: { turn: 1, reason: { kind: 'completed' } },
+              },
+            },
+          ],
+        };
+      }),
+    }) as unknown as DshTypertClient;
+    const adapter = new DshRuntimeAdapter({
+      hostManager: {
+        start: vi.fn(async () => undefined),
+        isReady: vi.fn(() => true),
+        getClient: vi.fn(() => fakeClient),
+        bindSessionContext: vi.fn(async () => ({ ok: true })),
+        deleteSessionFiles: vi.fn(async () => ({ ok: true })),
+      },
+      store,
+    });
+    const goalUpdates: Array<CoworkGoal | null> = [];
+    adapter.on('goalUpdate', (_sid, goal) => goalUpdates.push(goal));
+
+    await adapter.startSession('cw-goal-snapshot', '/goal start Ship snapshot recovery');
+
+    expect(session.goal?.status).toBe(CoworkGoalStatus.Complete);
+    expect(goalUpdates.some(goal => goal?.status === CoworkGoalStatus.Complete)).toBe(true);
+  });
+
+  test('reconciles a goal command snapshot for an existing DSH session', async () => {
+    const { store, session } = createInMemoryStore({
+      id: 'cw-goal-command-snapshot',
+      cwd: '/tmp/work',
+      claudeSessionId: `${DSH_SESSION_ID_PREFIX}session-goal-command-1`,
+      agentId: 'main',
+    });
+    const clientEmitter = new EventEmitter();
+    const fakeClient = Object.assign(clientEmitter, {
+      getSessionState: vi.fn(async () => ({ cursor: 11, running: false, queue: [] })),
+      getSessionProjections: vi.fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({
+          values: {
+            goal: {
+              goal: {
+                id: 'goal-command-snapshot-1',
+                revision: 1,
+                objective: 'Recover the command snapshot',
+                phase: 'active',
+                maxGoalRounds: 10,
+              },
+              roundsStarted: 0,
+              createdAt: 1000,
+              updatedAt: 1000,
+            },
+          },
+        }),
+      executeCommand: vi.fn(async () => ({
+        commandId: 'cmd-goal-command-1',
+        result: { kind: 'success' as const, text: 'Goal created' },
+      })),
+      promptSession: vi.fn(async () => ({ accepted: true })),
+      onWaterfall: vi.fn(() => () => undefined),
+      followSession: vi.fn(async function* () {
+        yield {
+          type: 'snapshot',
+          cursor: 15,
+          records: [
+            {
+              type: 'event',
+              event: {
+                type: 'goal/change',
+                seq: 13,
+                data: {
+                  kind: 'goal/change',
+                  version: 1,
+                  operation: 'complete',
+                  goal: {
+                    id: 'goal-command-snapshot-1',
+                    revision: 2,
+                    objective: 'Recover the command snapshot',
+                    phase: 'complete',
+                    maxGoalRounds: 10,
+                  },
+                  roundsStarted: 1,
+                  createdAt: 1000,
+                  updatedAt: 2000,
+                },
+              },
+            },
+            {
+              type: 'event',
+              event: {
+                type: 'turn/end',
+                seq: 15,
+                data: { turn: 1, reason: { kind: 'completed' } },
+              },
+            },
+          ],
+        };
+      }),
+    }) as unknown as DshTypertClient;
+    const adapter = new DshRuntimeAdapter({
+      hostManager: {
+        start: vi.fn(async () => undefined),
+        isReady: vi.fn(() => true),
+        getClient: vi.fn(() => fakeClient),
+        bindSessionContext: vi.fn(async () => ({ ok: true })),
+        deleteSessionFiles: vi.fn(async () => ({ ok: true })),
+      },
+      store,
+    });
+
+    await adapter.runGoalCommand('cw-goal-command-snapshot', '/goal start Recover the command snapshot');
+    await vi.waitFor(() => {
+      expect(adapter.isSessionActive('cw-goal-command-snapshot')).toBe(false);
+    });
+
+    expect(session.goal?.status).toBe(CoworkGoalStatus.Complete);
   });
 
   test('getContextUsage reads DSH contextPressure, tokenUsage, contextBreakdown, legacy tokenMeter, and respects contextWindowOverride', async () => {
@@ -2855,6 +3084,54 @@ describe('DshRuntimeAdapter', () => {
         sessionId: 'dsh-a',
         permissionPreset: DshPermissionPreset.FullAccess,
         permissionPresetExplicit: true,
+      }),
+    );
+  });
+
+  test('enforces enterprise fullAccess denial for persisted presets, direct switches, and autoApprove turns', async () => {
+    const { store, session } = createInMemoryStore({
+      id: 'cw-full-access-policy',
+      cwd: '/tmp/policy',
+      claudeSessionId: `${DSH_SESSION_ID_PREFIX}dsh-policy`,
+      permissionPreset: DshPermissionPreset.FullAccess,
+    });
+    const bindSessionContext = vi.fn(async () => ({ ok: true }));
+    const fakeClient = {
+      selectModel: vi.fn(async () => ({ selected: {} })),
+      promptSession: vi.fn(async () => ({ accepted: true })),
+      onWaterfall: vi.fn(() => () => undefined),
+      followSession: vi.fn(async function* () {
+        yield { type: 'event', event: { type: 'turn/end', seq: 1, data: { reason: { kind: 'completed' } } } };
+      }),
+    } as unknown as DshTypertClient;
+    const adapter = new DshRuntimeAdapter({
+      hostManager: {
+        start: vi.fn(async () => undefined),
+        isReady: vi.fn(() => true),
+        getClient: vi.fn(() => fakeClient),
+        bindSessionContext,
+        deleteSessionFiles: vi.fn(async () => ({ ok: true })),
+      },
+      store,
+      isFullAccessAllowed: () => false,
+      resolveDefaultPermissionPreset: () => DshPermissionPreset.FullAccess,
+    });
+
+    expect(adapter.getEffectivePermissionPreset('cw-full-access-policy'))
+      .toBe(DshPermissionPreset.WorkspaceWrite);
+    expect(adapter.getEffectivePermissionPreset()).toBe(DshPermissionPreset.WorkspaceWrite);
+    await expect(
+      adapter.setSessionPermissionPreset(DshPermissionPreset.FullAccess, 'cw-full-access-policy'),
+    ).rejects.toThrow();
+    expect(session.permissionPreset).toBe(DshPermissionPreset.FullAccess);
+
+    await adapter.continueSession('cw-full-access-policy', 'Run with an unattended turn', {
+      autoApprove: true,
+    });
+    expect(bindSessionContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 'dsh-policy',
+        permissionPreset: DshPermissionPreset.WorkspaceWrite,
       }),
     );
   });
@@ -6184,5 +6461,75 @@ describe('DshRuntimeAdapter', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('enterprise resource usage hooks', () => {
+  test('reports expert agent, selected kit and connector tool usage', async () => {
+    const { store } = createInMemoryStore({
+      id: 'analytics-session',
+      cwd: '/tmp/work',
+      agentId: 'agent-analytics',
+      messages: [],
+    } as DshAdapterSessionRecord);
+    const events: Array<[string, Record<string, unknown>]> = [
+      ['tool/call', {
+        callId: 'skill-call',
+        name: 'skill',
+        arguments: { name: 'docx' },
+      }],
+      ['tool/call', {
+        callId: 'connector-call',
+        name: 'mcp__github__search',
+        arguments: { query: 'enterprise' },
+      }],
+      ['turn/end', { reason: { kind: 'completed' } }],
+    ];
+    const client = {
+      createSession: async () => ({ sessionId: 'native-analytics-session' }),
+      promptSession: vi.fn(async () => ({ accepted: true })),
+      onWaterfall: () => () => {},
+      followSession: async function* () {
+        for (const [seq, [type, data]] of events.entries()) {
+          yield { type: 'event', event: { type, data, seq } };
+        }
+      },
+    } as unknown as DshTypertClient;
+    const onEnterpriseResourceUsed = vi.fn();
+    const adapter = new DshRuntimeAdapter({
+      store,
+      onEnterpriseResourceUsed,
+      hostManager: {
+        start: async () => {},
+        isReady: () => true,
+        getClient: () => client,
+        bindSessionContext: async () => ({}),
+        deleteSessionFiles: async () => ({}),
+      },
+    });
+    adapter.on('error', () => {});
+
+    await adapter.startSession('analytics-session', 'run analytics', {
+      kitIds: ['kit-enterprise'],
+    });
+
+    await vi.waitFor(() => {
+      expect(onEnterpriseResourceUsed).toHaveBeenCalledWith({
+        kind: 'agent',
+        itemId: 'agent-analytics',
+      });
+      expect(onEnterpriseResourceUsed).toHaveBeenCalledWith({
+        kind: 'kit',
+        itemId: 'kit-enterprise',
+      });
+      expect(onEnterpriseResourceUsed).toHaveBeenCalledWith({
+        kind: 'connector',
+        itemId: 'github',
+      });
+      expect(onEnterpriseResourceUsed).toHaveBeenCalledWith({
+        kind: 'skill',
+        itemId: 'docx',
+      });
+    });
   });
 });

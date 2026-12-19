@@ -1,11 +1,12 @@
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import { OwnershipAction, OwnershipContentSyncReason, OwnershipContentSyncState, OwnershipErrorCode, OwnershipSyncState, OwnershipTargetKind } from '@shared/ownership/constants';
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { authService } from '../../services/auth';
 import { i18nService } from '../../services/i18n';
 import { ownershipService, OwnershipView } from '../../services/ownership';
 import Modal from '../common/Modal';
+import { INLINE_ERROR_CLASS, MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import OwnershipDetailContent from './OwnershipDetailContent';
 
 const publicationErrorKeys: Record<string, string> = {
@@ -18,21 +19,9 @@ const publicationErrorKeys: Record<string, string> = {
 
 const OwnershipHost: React.FC<{ onOpenTask?: (id: string) => Promise<void> | void }> = ({ onOpenTask }) => {
   const panel = useSyncExternalStore(ownershipService.subscribe, ownershipService.getSnapshot, ownershipService.getSnapshot);
-  const dialog = useRef<HTMLDivElement>(null);
-  const focusReturn = useRef<HTMLElement | null>(null);
-  const open = panel !== null;
   const [openingTask, setOpeningTask] = useState<string | null>(null);
   const [openTaskError, setOpenTaskError] = useState<string | null>(null);
   useEffect(() => ownershipService.start(), []);
-  useEffect(() => {
-    if (!open) return;
-    focusReturn.current = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => dialog.current?.focus());
-    return () => {
-      cancelAnimationFrame(frame);
-      if (focusReturn.current?.isConnected) focusReturn.current.focus();
-    };
-  }, [open]);
   useEffect(() => {
     if (panel?.view !== OwnershipView.Detail) return;
     const timer = setInterval(() => { void ownershipService.refreshDetail(); }, 3000);
@@ -68,18 +57,15 @@ const OwnershipHost: React.FC<{ onOpenTask?: (id: string) => Promise<void> | voi
   const reason = panel.error || preview?.reason;
   const authRequired = reason === OwnershipErrorCode.AuthRequired;
   const close = () => { if (!panel.loading) ownershipService.close(); };
-  const trapFocus = (event: React.KeyboardEvent) => {
-    if (event.key !== 'Tab') return;
-    const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), summary, [href], input:not(:disabled), [tabindex="0"]') ?? []);
-    if (!items.length) { event.preventDefault(); return; }
-    const index = items.indexOf(document.activeElement as HTMLElement);
-    if (event.shiftKey && index <= 0) { event.preventDefault(); items[items.length - 1].focus(); }
-    else if (!event.shiftKey && (index < 0 || index === items.length - 1)) { event.preventDefault(); items[0].focus(); }
-  };
-  return <Modal onClose={close} onEscape={close}
-    overlayClassName="fixed inset-0 z-[90] flex items-center justify-center bg-black/40"
-    className="mx-4 flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl">
-    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="ownership-dialog-title" tabIndex={-1} onKeyDown={trapFocus} className="flex min-h-0 flex-col outline-none">
+  return <Modal
+    onClose={close}
+    onEscape={close}
+    escapeDisabled={panel.loading}
+    ariaLabelledby="ownership-dialog-title"
+    overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+    className={`modal-content flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
+  >
+    <div className="flex min-h-0 flex-col">
       <h2 id="ownership-dialog-title" className="shrink-0 border-b border-border px-6 py-4 text-base font-medium text-foreground">
         {t(panel.view === OwnershipView.Preview ? (publication ? 'ownershipConfirmPublication' : 'ownershipAssociate') : 'ownershipDetails')}
       </h2>
@@ -88,7 +74,7 @@ const OwnershipHost: React.FC<{ onOpenTask?: (id: string) => Promise<void> | voi
         {!panel.loading && panel.view === OwnershipView.Detail && panel.detail && <OwnershipDetailContent detail={panel.detail} />}
         {openTaskError === panelKey && <p role="alert" className="text-xs text-secondary">{t('ownershipOpenTaskFailed')}</p>}
         {panel.notice && <p className="text-secondary">{t(panel.notice)}</p>}
-        {reason && <p role="alert" className="rounded-lg bg-surface-raised p-3 text-sm">{t(publication && publicationErrorKeys[reason] ? publicationErrorKeys[reason] : `ownershipError_${reason}`)}</p>}
+        {reason && <p role="alert" className={INLINE_ERROR_CLASS}>{t(publication && publicationErrorKeys[reason] ? publicationErrorKeys[reason] : `ownershipError_${reason}`)}</p>}
         {preview?.eligible && !panel.loading && <>
           <p className="break-words"><span className="text-secondary">{t(publication ? 'ownershipPublicationAccount' : 'ownershipConfirmAccount')}</span> <strong>{preview.account?.label}</strong> · {preview.account?.scopeLabel}</p>
           {publication && preview.publicationTarget && <p className="break-words"><span className="text-secondary">{t('ownershipPublicationService')}</span> <strong>{preview.publicationTarget.route}</strong></p>}
@@ -135,9 +121,9 @@ const OwnershipHost: React.FC<{ onOpenTask?: (id: string) => Promise<void> | voi
         {authRequired && <button type="button" onClick={() => {
           ownershipService.waitForLogin();
           void authService.login().then(result => { if (!result.success) ownershipService.loginFailed(); }).catch(() => ownershipService.loginFailed());
-        }} className="rounded-lg bg-primary px-4 py-2 text-sm text-white">{t('ownershipLogin')}</button>}
+        }} className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover">{t('ownershipLogin')}</button>}
         {panel.view === OwnershipView.Unknown && panel.intent && <button type="button"
-          onClick={() => void ownershipService.reconcile(panel.intent!)} className="rounded-lg bg-primary px-4 py-2 text-sm text-white">{t('ownershipCheckResult')}</button>}
+          onClick={() => void ownershipService.reconcile(panel.intent!)} className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover">{t('ownershipCheckResult')}</button>}
         {!panel.loading && panel.view === OwnershipView.Detail && panel.detail && panel.target.kind === OwnershipTargetKind.Task && onOpenTask && <button type="button"
           disabled={taskOpening || panel.retrying} onClick={() => { void openTask(); }}
           className="rounded-lg border border-border px-4 py-2 text-sm text-foreground disabled:opacity-40">{t('ownershipViewTask')}</button>}
@@ -147,11 +133,11 @@ const OwnershipHost: React.FC<{ onOpenTask?: (id: string) => Promise<void> | voi
         {!authRequired && !panel.loading && panel.view === OwnershipView.Detail && panel.target.kind === OwnershipTargetKind.Task
           && panel.detail?.ownership.kind === 'owned' && panel.detail.canConfirmPublication && <button type="button"
           disabled={panel.retrying || taskOpening} onClick={() => { if (!panel.retrying && !taskOpening) void ownershipService.open(panel.target, OwnershipView.Preview, OwnershipAction.ConfirmPublication); }}
-          className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-40">{t('ownershipConfirmPublication')}</button>}
+          className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover disabled:opacity-40">{t('ownershipConfirmPublication')}</button>}
         {!authRequired && !panel.loading && panel.view === OwnershipView.Detail && panel.detail?.canAssociate && <button type="button"
-          onClick={() => void ownershipService.open(panel.target, OwnershipView.Preview)} className="rounded-lg bg-primary px-4 py-2 text-sm text-white">{t('ownershipAssociate')}</button>}
+          onClick={() => void ownershipService.open(panel.target, OwnershipView.Preview)} className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover">{t('ownershipAssociate')}</button>}
         {preview?.eligible && <button type="button" disabled={panel.loading || !!panel.error}
-          onClick={() => void ownershipService.commit()} className="rounded-lg bg-primary px-4 py-2 text-sm text-white disabled:opacity-40">
+          onClick={() => void ownershipService.commit()} className="rounded-lg bg-action px-4 py-2 text-sm font-medium text-action-foreground hover:bg-action-hover disabled:opacity-40">
           {t(publication ? 'ownershipConfirmPublication' : 'ownershipConfirm')}
         </button>}
         {!authRequired && reason && panel.view === OwnershipView.Preview && <button type="button"

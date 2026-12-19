@@ -1,18 +1,23 @@
 import { ArrowPathIcon, CheckCircleIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { FEEDBACK_IMAGE_TYPES, FEEDBACK_LIMITS, FEEDBACK_PRIVACY_URL, FeedbackCategory, FeedbackError } from '../../../shared/feedback/constants';
+import { FEEDBACK_IMAGE_TYPES, FEEDBACK_LIMITS, FeedbackCategory, FeedbackError } from '../../../shared/feedback/constants';
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
 import ImagePreviewModal, { type ImagePreviewSource } from '../cowork/ImagePreviewModal';
+import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import { getFeedbackImagePreviewUrl } from './feedbackImagePreview';
 
 type SelectedImage = { id: string; file: File; url: string };
 const categoryLabels = {
   [FeedbackCategory.Issue]: 'feedbackIssue',
   [FeedbackCategory.Suggestion]: 'feedbackSuggestion',
-  [FeedbackCategory.AiReport]: 'feedbackAiReport',
 } as const;
+const feedbackCategories = [FeedbackCategory.Issue, FeedbackCategory.Suggestion] as const;
 const errorLabels = {
   [FeedbackError.Invalid]: 'feedbackInvalid',
   [FeedbackError.Unauthorized]: 'feedbackLoginRequired',
@@ -36,7 +41,6 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const [dragging, setDragging] = useState(false);
   const requestId = useRef(crypto.randomUUID());
   const input = useRef<HTMLInputElement>(null);
-  const dialog = useRef<HTMLElement>(null);
   const imageRef = useRef(images);
   imageRef.current = images;
   const { previewSources, previewIndexByImageId } = useMemo(() => {
@@ -52,11 +56,12 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
   }, [images]);
 
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector('textarea')?.focus();
+    const focusFrame = window.requestAnimationFrame(() => {
+      input.current?.closest('section')?.querySelector<HTMLElement>('textarea')?.focus();
+    });
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       imageRef.current.forEach(image => URL.revokeObjectURL(image.url));
-      previous?.focus();
     };
   }, []);
 
@@ -106,18 +111,14 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal onClose={close} onEscape={close} overlayClassName="fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4" className="w-full max-w-[560px]">
-      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="feedback-title"
-        className="max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-background px-6 pb-5 pt-5 shadow-modal"
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const elements = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea:not(:disabled), input:not(:disabled):not([type=file]), a[href]') ?? []);
-          const last = elements[elements.length - 1];
-          const target = event.shiftKey ? last : elements[0];
-          if (event.shiftKey ? document.activeElement === elements[0] : document.activeElement === last) {
-            event.preventDefault(); target?.focus();
-          }
-        }}>
+    <Modal
+      onClose={close}
+      onEscape={close}
+      ariaLabelledby="feedback-title"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`modal-content w-full max-w-[560px] px-6 pb-5 pt-5 ${MODAL_SURFACE_CLASS}`}
+    >
+      <section aria-labelledby="feedback-title" className="max-h-[85vh] overflow-y-auto">
         <header className="mb-4 flex items-center justify-between gap-4">
           <h2 id="feedback-title" className="min-w-0 text-base font-semibold text-foreground">{t('feedbackTitle')}</h2>
           <button type="button" onClick={close} disabled={submitting} aria-label={t('close')} className="-mr-1.5 rounded-md p-1.5 text-secondary transition-colors hover:bg-surface-raised hover:text-foreground disabled:opacity-40"><XMarkIcon className="h-4 w-4" /></button>
@@ -134,7 +135,7 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('feedbackCategory')}>
-              {Object.values(FeedbackCategory).map(value => (
+              {feedbackCategories.map(value => (
                 <button type="button" key={value} disabled={submitting} aria-pressed={category === value}
                   onClick={() => { changed(); setCategory(value); }}
                   className={`h-7 rounded-md px-2.5 text-[13px] transition-colors disabled:cursor-not-allowed ${category === value ? 'bg-foreground/[0.07] font-medium text-foreground dark:bg-foreground/[0.12]' : 'text-secondary hover:bg-foreground/[0.04] hover:text-foreground'}`}>
@@ -149,7 +150,7 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
               <textarea aria-label={t('feedbackDescription')} value={content} maxLength={FEEDBACK_LIMITS.content} disabled={submitting}
                 onChange={event => { changed(); setContent(event.target.value); }}
                 onPaste={event => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); addImages(files); } }}
-                placeholder={t(category === FeedbackCategory.AiReport ? 'feedbackReportPlaceholder' : 'feedbackPlaceholder')}
+                placeholder={t('feedbackPlaceholder')}
                 className="block min-h-[148px] w-full resize-none rounded-t-xl bg-transparent px-3.5 pb-2 pt-3 text-[13px] leading-5 text-foreground placeholder:text-muted focus:outline-none disabled:opacity-60" />
               {images.length > 0 && <div className="flex flex-wrap gap-2 px-3.5 pb-2">
                 {images.map((image) => <div key={image.id} className="relative h-14 w-14 rounded-lg border border-border">
@@ -182,7 +183,7 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
               <input ref={input} type="file" multiple accept={FEEDBACK_IMAGE_TYPES.join(',')} hidden aria-label={t('feedbackUploadImages')}
                 onChange={event => { addImages(Array.from(event.target.files ?? [])); event.target.value = ''; }} />
             </div>
-            {error && <div role="alert" className="mt-3 text-xs text-red-500">{error}
+            {error && <div role="alert" className={`mt-3 ${INLINE_ERROR_CLASS}`}>{error}
               {needsLogin && <button type="button" onClick={() => void window.electron.auth.login()} className="ml-2 font-medium underline underline-offset-2">{t('login')}</button>}
             </div>}
             {confirmDiscard ? <div role="alert" className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
@@ -197,8 +198,7 @@ export default function FeedbackDialog({ onClose }: { onClose: () => void }) {
                   <span className="truncate">{t('feedbackIncludeLogs')}</span>
                 </label>
                 <p id="feedback-logs-notice" className="text-xs leading-5 text-secondary">
-                  {t('feedbackLogsNotice')}{' '}
-                  <button type="button" onClick={() => void window.electron.shell.openExternal(FEEDBACK_PRIVACY_URL)} className="text-primary hover:underline">{t('feedbackPrivacy')}</button>
+                  {t('feedbackLogsNotice')}
                 </p>
               </div>
               <button type="button" onClick={() => void submit()} disabled={submitting || !content.trim()}

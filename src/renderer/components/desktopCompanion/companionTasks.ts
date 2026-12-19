@@ -3,6 +3,7 @@ import { type CompanionTaskFailure, companionTaskFailure, CompanionTaskFailureCo
 import type { DesktopCompanionAttachment } from '../../../shared/desktopCompanion/constants';
 import { type CompanionFileKind, companionFileKindFromMime } from '../../../shared/desktopCompanion/fileKinds';
 import { prepareCoworkPromptPayload } from '../../services/coworkPromptPayload';
+import { retryAfterEnterpriseSensitiveDataConfirmation } from '../../services/enterpriseSensitiveDataPrompt';
 import { i18nService } from '../../services/i18n';
 
 const IMAGE_PATTERN = /\.(png|jpe?g|webp|gif|bmp|heic)$/i;
@@ -86,13 +87,21 @@ export async function startCompanionTask(request: CompanionTaskRequest, onStage?
   if (!prepared.success) return { error: t('desktopCompanionImageFailed'),
     failure: { failureCode: CompanionTaskFailureCode.PayloadPreparation, failureStage: CompanionTaskFailureStage.Prepare } };
   onStage?.(CompanionTaskFailureStage.SessionStart);
-  const result = await window.electron.cowork.startSession({
+  const startOptions = {
     prompt: prepared.payload.finalPrompt,
     cwd,
     agentId: AgentId.Main,
     imageAttachments: prepared.payload.imageAttachments,
     mediaReferences: prepared.payload.mediaReferences,
-  });
+  };
+  const result = await retryAfterEnterpriseSensitiveDataConfirmation(
+    await window.electron.cowork.startSession(startOptions),
+    approval => window.electron.cowork.startSession({
+      ...startOptions,
+      enterpriseSensitiveDataApproval: approval,
+    }),
+    { success: false, error: i18nService.t('enterpriseSensitiveDataCancelSend') },
+  );
   if (!result.success || !result.session) return { error: result.error || t('desktopCompanionRequestFailed'),
     failure: companionTaskFailure(result, CompanionTaskFailureStage.SessionStart) };
   return { sessionId: result.session.id };

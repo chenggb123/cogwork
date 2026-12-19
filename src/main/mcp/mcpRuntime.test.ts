@@ -441,7 +441,10 @@ describe('McpRuntime Computer Use timeout and skill toggle policy', () => {
     vi.unstubAllEnvs();
   });
 
-  function createRuntimeFixture(initialKv: Record<string, unknown>) {
+  function createRuntimeFixture(
+    initialKv: Record<string, unknown>,
+    options: { isComputerUseAllowed?: () => boolean } = {},
+  ) {
     const kv = new Map<string, unknown>(Object.entries(initialKv));
     const sqliteStore = {
       get: vi.fn((key: string) => kv.get(key)),
@@ -453,6 +456,7 @@ describe('McpRuntime Computer Use timeout and skill toggle policy', () => {
     const runtime = new McpRuntime({
       getStore: () => sqliteStore as never,
       syncOpenClawConfig: vi.fn(async () => ({ success: true, changed: false })),
+      isComputerUseAllowed: options.isComputerUseAllowed,
     });
     (runtime as unknown as { bridgeServer: { askUserCallbackUrl: string } }).bridgeServer = {
       askUserCallbackUrl: 'http://127.0.0.1:1234/askuser',
@@ -479,6 +483,23 @@ describe('McpRuntime Computer Use timeout and skill toggle policy', () => {
     // Runtime, kit, and skills all survive outside <userData>/openclaw/.
     expect(fs.existsSync(path.join(TEST_USER_DATA, 'openclaw'))).toBe(false);
     expect(fs.existsSync(path.join(TEST_USER_DATA, 'runtimes', ComputerUseKitId.BuiltIn))).toBe(true);
+  });
+
+  test('does not mount computer-use when enterprise policy denies it even if the local skill is enabled', async () => {
+    let allowed = false;
+    const { runtime } = createRuntimeFixture({
+      [KitStoreKey.Installed]: {
+        [ComputerUseKitId.BuiltIn]: buildInstalledComputerUseRecord(macRuntime),
+      },
+      skills_state: { [ComputerUseSkillId.BuiltIn]: { enabled: true } },
+    }, { isComputerUseAllowed: () => allowed });
+
+    expect(await runtime.refreshResolvedServersCache()).toEqual([]);
+
+    allowed = true;
+    expect((await runtime.refreshResolvedServersCache())[0]).toMatchObject({
+      name: ComputerUseMcpServerName.BuiltIn,
+    });
   });
 
   test('unmounts computer-use when skills_state disables it and remounts with timeout when re-enabled', async () => {

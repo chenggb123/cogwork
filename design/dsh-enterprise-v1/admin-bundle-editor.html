@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Admin · Create Skill Bundle</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="desktop.css">
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    .admin-page.editor-page { width: 1304px; }
+    .tag-input {
+      min-height: 38px;
+      padding: 6px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--control-border);
+      border-radius: 9px;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(26, 28, 31, 0.03);
+    }
+    .tag-input .tag { height: 22px; background: var(--accent-soft); color: var(--accent-strong); }
+    .bundle-preview-card {
+      padding: 13px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+    .bundle-preview-card .resource-description { min-height: 0; margin: 10px 0; }
+    .bundle-preview-card .resource-footer { padding-top: 10px; }
+    .info-line {
+      padding: 9px 0 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--secondary);
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .info-line .icon { width: 14px; height: 14px; margin-top: 1px; color: var(--success); }
+  </style>
+</head>
+<body>
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="admin-brand-copy">
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+          <span class="admin-brand-tag">ADMIN</span>
+        </div>
+      </div>
+
+      <div class="org-switcher">
+        <span class="org-mark">福</span>
+        <span class="org-copy">
+          <strong>福田康明斯</strong>
+          <small>企业管理</small>
+        </span>
+        <span data-icon="chevronDown" class="icon-xs" style="color:#8a949e;"></span>
+      </div>
+
+      <div class="admin-search">
+        <div class="search-box">
+          <span data-icon="search"></span>
+          <input type="text" placeholder="搜索成员、资源与模型" aria-label="搜索成员、资源与模型">
+        </div>
+      </div>
+
+      <nav class="admin-nav">
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">工作台</div>
+          <div class="admin-nav-item"><span data-icon="dashboard"></span><span>概览</span></div>
+        </div>
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">组织与账号</div>
+          <div class="admin-nav-item"><span data-icon="users"></span><span>成员与席位</span><span class="nav-count">42</span></div>
+          <div class="admin-nav-item"><span data-icon="book"></span><span>通讯录权限</span></div>
+          <div class="admin-nav-item"><span data-icon="sliders"></span><span>额度申请</span></div>
+        </div>
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">企业 AI 资源</div>
+          <div class="admin-nav-item"><span data-icon="cpu"></span><span>模型与供应商</span><span class="nav-count">6</span></div>
+          <div class="admin-nav-item active"><span data-icon="layers"></span><span>企业资源</span><span class="nav-count">18</span></div>
+        </div>
+        <div class="admin-nav-group">
+          <div class="admin-nav-label">用量与安全</div>
+          <div class="admin-nav-item"><span data-icon="activity"></span><span>用量</span></div>
+          <div class="admin-nav-item"><span data-icon="monitor"></span><span>设备</span><span class="nav-count">5</span></div>
+          <div class="admin-nav-item"><span data-icon="shield"></span><span>审计</span></div>
+          <div class="admin-nav-item"><span data-icon="message"></span><span>用户反馈</span></div>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div class="profile-card">
+          <span class="avatar">超</span>
+          <span class="profile-copy">
+            <span class="profile-name">超级管理员</span>
+            <span class="profile-dept">研发中心</span>
+          </span>
+          <span data-icon="chevronDown" class="icon-xs" style="color:#8a9199;"></span>
+        </div>
+      </div>
+    </aside>
+
+    <div class="admin-workspace">
+      <header class="admin-topbar">
+        <div class="breadcrumbs">
+          <span>企业资源</span>
+          <span data-icon="chevronRight" class="icon-xs"></span>
+          <span>技能广场</span>
+          <span data-icon="chevronRight" class="icon-xs"></span>
+          <strong>新建技能包</strong>
+        </div>
+        <div class="topbar-right">
+          <span class="theme-toggle"><span data-icon="sparkle" class="icon-sm"></span><span>浅色</span></span>
+          <div class="topbar-account">
+            <span class="avatar">超</span>
+            <span class="topbar-account-copy">
+              <strong>超级管理员</strong>
+              <small>研发中心</small>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-main">
+        <div class="admin-page editor-page">
+          <div class="admin-page-heading">
+            <div>
+              <div class="page-eyebrow">Skill Bundle Editor</div>
+              <h1>新建技能包</h1>
+              <p class="page-subtitle">将多个技能按可发布版本打包。员工可在技能广场一次查看并手动确认“整包安装”。</p>
+            </div>
+            <div class="page-actions">
+              <span class="btn btn-secondary">取消</span>
+              <span class="btn btn-secondary">保存草稿</span>
+              <span class="btn btn-primary">提交发布</span>
+            </div>
+          </div>
+
+          <div class="editor-layout">
+            <div class="editor-stack">
+              <section class="editor-card">
+                <div class="editor-card-header">
+                  <strong>基本信息</strong>
+                  <small>员工在技能广场看到的展示信息</small>
+                </div>
+                <div class="editor-card-body">
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label">技能包名称</label>
+                      <input class="input-control" type="text" value="企业办公增强包" aria-label="技能包名称">
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label">分类</label>
+                      <div class="input-control" style="display:flex;align-items:center;justify-content:space-between;">日常办公 <span data-icon="chevronDown" class="icon-sm" style="color:#68717a;"></span></div>
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label class="field-label">图标</label>
+                      <div class="icon-picker-row">
+                        <span class="icon-picker-tile" data-icon="layers"></span>
+                        <span class="btn btn-secondary">更换图标</span>
+                        <span class="hint">建议 1:1，自动生成圆角</span>
+                      </div>
+                    </div>
+                    <div class="form-field">
+                      <label class="field-label">标签</label>
+                      <div class="tag-input">
+                        <span class="tag">办公</span>
+                        <span class="tag">提效</span>
+                        <span class="tag">常用</span>
+                        <span class="hint">输入标签后回车</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <div class="form-field full">
+                      <label class="field-label">简介</label>
+                      <textarea class="textarea-control" style="min-height:66px;" aria-label="简介">一次安装表格处理、文档摘要、邮件起草和会议纪要四项常用办公技能。</textarea>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="editor-card">
+                <div class="editor-card-header">
+                  <strong>包含的技能 <span class="pill pill-accent" style="height:20px;font-size:9px;">4 个</span></strong>
+                  <span class="btn btn-secondary btn-sm"><span data-icon="plus" class="icon-xs"></span>选择技能</span>
+                </div>
+                <div class="editor-card-body">
+                  <div class="selected-skills">
+                    <div class="selected-skill-row">
+                      <span class="drag-handle">⋮⋮</span>
+                      <span class="selected-skill-icon" data-icon="chart"></span>
+                      <span class="selected-skill-copy"><strong>表格数据清洗</strong><small>spreadsheet-cleaner</small></span>
+                      <span class="mini-select">v1.2.0 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="mini-select">必需 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="remove-row">×</span>
+                    </div>
+                    <div class="selected-skill-row">
+                      <span class="drag-handle">⋮⋮</span>
+                      <span class="selected-skill-icon" data-icon="fileText"></span>
+                      <span class="selected-skill-copy"><strong>文档摘要助手</strong><small>document-summary</small></span>
+                      <span class="mini-select">v1.0.0 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="mini-select">必需 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="remove-row">×</span>
+                    </div>
+                    <div class="selected-skill-row">
+                      <span class="drag-handle">⋮⋮</span>
+                      <span class="selected-skill-icon" data-icon="message"></span>
+                      <span class="selected-skill-copy"><strong>邮件起草</strong><small>email-drafting</small></span>
+                      <span class="mini-select">v1.4.0 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="mini-select">必需 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="remove-row">×</span>
+                    </div>
+                    <div class="selected-skill-row">
+                      <span class="drag-handle">⋮⋮</span>
+                      <span class="selected-skill-icon" data-icon="clock"></span>
+                      <span class="selected-skill-copy"><strong>会议纪要整理</strong><small>meeting-notes</small></span>
+                      <span class="mini-select">v1.1.0 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="mini-select">可选 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                      <span class="remove-row">×</span>
+                    </div>
+                  </div>
+                  <div class="hint" style="margin-top:10px;">发布时将固定上述技能版本快照。后续单个技能升级不会自动改变已发布的技能包。</div>
+                </div>
+              </section>
+            </div>
+
+            <aside class="editor-side">
+              <section class="editor-card">
+                <div class="editor-card-header">
+                  <strong>发布设置</strong>
+                  <small>v2.1.0</small>
+                </div>
+                <div class="editor-card-body">
+                  <div class="publish-status-card">
+                    <span class="publish-status-dot"></span>
+                    <div>
+                      <strong>当前状态：草稿</strong>
+                      <small>发布前请完成技能引用与可见范围校验</small>
+                    </div>
+                  </div>
+
+                  <div style="margin-top:12px;">
+                    <div class="side-summary-row"><span>可见范围</span><strong>指定范围 · 2 个组织</strong></div>
+                    <div class="side-summary-row"><span>所属组织</span><strong>研发中心、产品部</strong></div>
+                    <div class="side-summary-row"><span>包内技能</span><strong>4 个 · 3 必需 / 1 可选</strong></div>
+                    <div class="side-summary-row"><span>安全检测</span><strong style="color:var(--success);">4/4 继承通过</strong></div>
+                  </div>
+
+                  <div class="info-line">
+                    <span data-icon="shield"></span>
+                    <span>技能包可见范围不能宽于任一必需技能，当前已通过校验。</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="editor-card">
+                <div class="editor-card-header">
+                  <strong>员工端预览</strong>
+                  <small>技能广场卡片</small>
+                </div>
+                <div class="editor-card-body">
+                  <div class="bundle-preview-card">
+                    <div class="resource-top">
+                      <span class="resource-icon icon-tile bundle" data-icon="layers"></span>
+                      <div class="resource-heading">
+                        <div class="resource-name">企业办公增强包</div>
+                        <div class="resource-meta"><span>技能包</span><span>·</span><span>v2.1.0</span></div>
+                      </div>
+                      <span class="pill pill-bundle">含 4 个技能</span>
+                    </div>
+                    <p class="resource-description">一次安装表格处理、文档摘要、邮件起草和会议纪要四项常用办公技能。</p>
+                    <div class="resource-footer">
+                      <span class="resource-status">未安装</span>
+                      <span class="btn btn-sm btn-primary"><span data-icon="download" class="icon-xs"></span>整包安装</span>
+                    </div>
+                  </div>
+                  <div class="hint" style="margin-top:10px;">员工点击后会先看到包内技能、版本与安全提示，再手动确认安装。</div>
+                </div>
+              </section>
+            </aside>
+          </div>
+
+          <div class="editor-footer">
+            <span class="editor-footer-note">只有发布并设置可见范围后，员工才能在技能广场看到；可见后仍需员工本人确认整包安装。</span>
+            <div class="editor-footer-actions">
+              <span class="btn btn-secondary">预览可见范围</span>
+              <span class="btn btn-secondary">保存草稿</span>
+              <span class="btn btn-primary">提交发布</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

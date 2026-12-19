@@ -13,18 +13,50 @@ export interface MarketplaceDownloadTrust {
   expectedSha256?: string;
 }
 
-const TRUSTED_OFFICIAL_MARKETPLACE_DOMAINS: readonly string[] = [
-  'nosdn.127.net',
-  'youdao.com',
-  '126.net',
-  '127.net',
-];
+/**
+ * Domains whose HTTPS `.zip` marketplace downloads may skip the static scan.
+ * Enterprise deployments declare their own CDN through
+ * `trustedSkillDomains`; no public product or vendor domains are trusted by
+ * default.
+ */
+let trustedMarketplaceDomains: readonly string[] = [];
+
+export const getTrustedMarketplaceDomains = (): readonly string[] => trustedMarketplaceDomains;
+
+/**
+ * Normalize one configured domain: bare hostname, lowercase, no scheme/port/
+ * path/wildcard. Returns null for anything else so a typo cannot widen trust.
+ */
+export function normalizeTrustedMarketplaceDomain(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed || trimmed.length > 253) return null;
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+/** Replace the configured enterprise CDN domains. */
+export function configureTrustedMarketplaceDomains(domains: readonly string[]): string[] {
+  const normalized = domains
+    .map(normalizeTrustedMarketplaceDomain)
+    .filter((domain): domain is string => Boolean(domain));
+  trustedMarketplaceDomains = [...new Set(normalized)];
+  return [...trustedMarketplaceDomains];
+}
+
+/** Reset to an empty trust list when the enterprise config is removed. */
+export function resetTrustedMarketplaceDomains(): void {
+  trustedMarketplaceDomains = [];
+}
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 /**
  * Verify that a marketplace download URL points to an immutable `.zip` archive
- * hosted over HTTPS on an official Youdao / NetEase CDN domain.
+ * hosted over HTTPS on a CDN domain explicitly trusted by the enterprise
+ * manifest.
  */
 export function isTrustedOfficialMarketplaceUrl(rawUrl: string): boolean {
   const trimmed = rawUrl.trim();
@@ -34,7 +66,7 @@ export function isTrustedOfficialMarketplaceUrl(rawUrl: string): boolean {
     if (parsed.protocol !== 'https:') return false;
     if (!parsed.pathname.toLowerCase().endsWith('.zip')) return false;
     const host = parsed.hostname.toLowerCase();
-    return TRUSTED_OFFICIAL_MARKETPLACE_DOMAINS.some(domain => isHostnameOnDomain(host, domain));
+    return trustedMarketplaceDomains.some(domain => isHostnameOnDomain(host, domain));
   } catch {
     return false;
   }
@@ -47,7 +79,7 @@ export function normalizeSha256(value: unknown): string | undefined {
 }
 
 /**
- * Parse Overmind `skill-store` JSON into authoritative marketplace entries.
+ * Parse enterprise `skill-store` JSON into authoritative marketplace entries.
  */
 export function parseMarketplaceCatalogEntries(rawJson: string): TrustedMarketplaceEntry[] {
   try {
@@ -84,7 +116,7 @@ export function parseMarketplaceCatalogEntries(rawJson: string): TrustedMarketpl
 }
 
 /**
- * Main-process authoritative cache of official Overmind marketplace entries.
+ * Main-process authoritative cache of enterprise marketplace entries.
  * Only downloads matching an official catalog entry hosted on an official CDN
  * (or locked by an explicit `sha256` digest) may bypass client-side static scan.
  */

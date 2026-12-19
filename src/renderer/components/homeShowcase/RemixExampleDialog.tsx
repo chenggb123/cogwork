@@ -5,8 +5,10 @@ import {
   ChevronUpIcon,
   PaperClipIcon,
   SparklesIcon,
+  StarIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -46,9 +48,17 @@ interface RemixExampleDialogProps {
   example: HomeShowcaseExample;
   onClose: () => void;
   onApply: (example: HomeShowcaseExample, options: ShowcaseRemixOptions) => Promise<boolean>;
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
-const RemixExampleDialog: React.FC<RemixExampleDialogProps> = ({ example, onClose, onApply }) => {
+const RemixExampleDialog: React.FC<RemixExampleDialogProps> = ({
+  example,
+  onClose,
+  onApply,
+  favorite = false,
+  onToggleFavorite,
+}) => {
   const t = (key: string) => i18nService.t(key);
   const language = i18nService.getLanguage();
   const [customInput, setCustomInput] = useState('');
@@ -66,16 +76,12 @@ const RemixExampleDialog: React.FC<RemixExampleDialogProps> = ({ example, onClos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const uploadRef = useRef<HTMLInputElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
-    const previous = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
     return () => {
       mountedRef.current = false;
-      previous?.focus();
     };
   }, []);
 
@@ -151,12 +157,10 @@ const RemixExampleDialog: React.FC<RemixExampleDialogProps> = ({ example, onClos
     <Modal
       onClose={dismiss}
       onEscape={dismiss}
-      className="non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-3xl border border-border bg-surface shadow-modal"
+      ariaLabelledby="home-showcase-dialog-title"
+      className="modal-content non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="home-showcase-dialog-title"
         data-home-showcase-dialog={example.id}
         className="flex h-[min(760px,90vh)] flex-col overflow-hidden"
       >
@@ -175,16 +179,34 @@ const RemixExampleDialog: React.FC<RemixExampleDialogProps> = ({ example, onClos
               {example.description[language]}
             </p>
           </div>
-          <button
-            ref={closeRef}
-            type="button"
-            disabled={busy}
-            onClick={dismiss}
-            aria-label={t('close')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-surface-raised hover:text-foreground disabled:opacity-40"
-          >
-            <XMarkIcon aria-hidden="true" className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {onToggleFavorite && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onToggleFavorite}
+                aria-label={t(favorite ? 'inspirationRemoveFavorite' : 'inspirationAddFavorite')}
+                aria-pressed={favorite}
+                title={t(favorite ? 'inspirationRemoveFavorite' : 'inspirationAddFavorite')}
+                className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:bg-surface-raised disabled:opacity-40 ${
+                  favorite ? 'text-amber-500' : 'text-secondary hover:text-foreground'
+                }`}
+              >
+                {favorite
+                  ? <StarSolidIcon aria-hidden="true" className="h-5 w-5" />
+                  : <StarIcon aria-hidden="true" className="h-5 w-5" />}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={dismiss}
+              aria-label={t('close')}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-surface-raised hover:text-foreground disabled:opacity-40"
+            >
+              <XMarkIcon aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:grid md:grid-cols-[1.12fr_1fr] md:overflow-hidden scrollbar-hidden">

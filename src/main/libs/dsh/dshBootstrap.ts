@@ -36,7 +36,7 @@ import {
   DSH_SESSION_ID_PREFIX,
   DshHostPhase,
   DshOpsAction,
-  type DshPermissionPreset,
+  DshPermissionPreset,
   type DshProgressiveCapability,
   parseDshPermissionPreset,
   WORKSPACES_DIR_NAME,
@@ -92,6 +92,7 @@ import {
   type DshCoworkStorePort,
   type DshModelSelection,
   DshRuntimeAdapter,
+  type DshRuntimeAdapterDeps,
 } from '../agentEngine/dshRuntimeAdapter';
 import { assertAgentSettingsLocalWriteAllowed } from '../agentSettingsConversation/runtime';
 import type { CoworkAttachmentStageService } from '../attachments/coworkAttachmentStageService';
@@ -142,6 +143,7 @@ import {
   type LobsterProviderConfig,
 } from './dshProviderSync';
 import { executeDshScheduledTask } from './dshScheduledTurn';
+import { DshSessionJobs } from './dshSessionJobs';
 import { DshSideChatManager, type DshSideChatTurnFinishedEvent } from './dshSideChatManager';
 import { DshSubagentSessions } from './dshSubagentSessions';
 import { LocalDshSessionBindingStore } from './localDshSessionBindingStore';
@@ -225,6 +227,7 @@ export interface DshBootstrapOptions {
     listAgents?: CoworkStore['listAgents'];
     forkSession?: (options: CoworkForkSessionOptions) => CoworkSession;
     prepareScheduledTaskSession?: CoworkStore['prepareScheduledTaskSession'];
+    prepareLinkedScheduledTaskSession?: CoworkStore['prepareLinkedScheduledTaskSession'];
     getScheduledRunSummary?: CoworkStore['getScheduledRunSummary'];
   };
   reconcileSession?: (sessionId: string) => Promise<boolean>;
@@ -238,13 +241,19 @@ export interface DshBootstrapOptions {
     persistPresetBinding?: boolean | (() => void),
     clearStoredModel?: boolean,
   ) => Promise<DshModelSelection | null> | DshModelSelection | null;
+  isFullAccessAllowed?: () => boolean;
   resolveAllowedSkillIds?: (
     sessionId: string,
     agentId: string,
     optionSkillIds?: string[],
   ) => string[] | null;
+  resolveMemoryEnabled?: (sessionId: string, agentId: string) => boolean;
   resolveAgentHostCapabilities?: (agentId: string) => DshProgressiveCapability[];
   onCapabilityUsed?: (event: { kind: CleanupCapabilityKind; itemId: string }) => void;
+  onEnterpriseResourceUsed?: (event: {
+    kind: 'agent' | 'skill' | 'kit' | 'connector';
+    itemId: string;
+  }) => void;
   allowRules?: ApprovalAllowRulePort;
   toolProviders?: HostToolProvider[];
   webSearchHandler?: DshBridgeWebSearchHandler;
@@ -278,6 +287,8 @@ export interface DshBootstrapOptions {
   /** Optional loopback firewall block detector override (useful in tests). */
   detectLoopbackBlock?: () => Promise<LoopbackBlockCheck>;
   attachmentStageService?: CoworkAttachmentStageService;
+  sanitizeEnterpriseSensitivePrompt?: DshRuntimeAdapterDeps['sanitizeEnterpriseSensitivePrompt'];
+  guardEnterpriseRuntimePrompt?: DshRuntimeAdapterDeps['guardEnterpriseRuntimePrompt'];
 }
 
 export interface SingleFlightAsyncTracker<T> {
@@ -571,6 +582,7 @@ export class DshBootstrap {
   readonly localDshBindingStore: LocalDshSessionBindingStore;
   readonly externalSessionSync: DshExternalSessionSync | null;
   readonly subagentSessions: DshSubagentSessions;
+  readonly sessionJobs: DshSessionJobs;
   readonly sideChatStore: CoworkSideChatStore;
   readonly sideChatManager: DshSideChatManager;
   readonly scheduler: LobsterScheduler;
@@ -685,6 +697,7 @@ export class DshBootstrap {
       resolveChildEnvAdditions: () => resolveDshChildEnvAdditions(this.executablePath),
       nodeToolchain: this.nodeToolchain,
       instanceId: options.instanceId,
+      isFullAccessAllowed: options.isFullAccessAllowed,
       skipElectronRunAsNode: options.skipElectronRunAsNode,
       bootTimeoutMs: options.bootTimeoutMs,
       nodeToolchainSource: () => this.resolveNodeToolchain(),
@@ -699,6 +712,7 @@ export class DshBootstrap {
 
     this.subagentSessions = new DshSubagentSessions(options.db, this.hostManager,
       id => options.coworkStore.getSession(id, Number.MAX_SAFE_INTEGER)?.messages ?? []);
+    this.sessionJobs = new DshSessionJobs(options.db, this.hostManager);
     this.hostManager.setRemoteToolGuard((sessionId, requestId, agentId, nativeId) => {
       const child = nativeId ? this.subagentSessions.getRemoteBinding(nativeId) : undefined;
       if (child && (child.targetAgentId !== agentId || child.remoteRequestId !== requestId || child.rootCoworkSessionId !== sessionId)) {
@@ -716,7 +730,7 @@ export class DshBootstrap {
       resolveAllowedSkillIds: options.resolveAllowedSkillIds
         ? (sessionId, agentId) => options.resolveAllowedSkillIds!(sessionId, agentId)
         : undefined,
-      resolveDefaultPermissionPreset: () => this.defaultPermissionPreset,
+      resolveDefaultPermissionPreset: () => this.getEffectiveDefaultPermissionPreset(),
       resolveParentDshSessionId: (parentSessionId) => this.runtimeAdapter.resolveExistingDshSessionId(parentSessionId),
       ensureHostReadyClient: () => this.runtimeAdapter.ensureReadyClientForSideChat(),
       attachmentStageService: options.attachmentStageService,
@@ -772,10 +786,13 @@ export class DshBootstrap {
       store: options.coworkStore,
       resolveModelSelection: options.resolveModelSelection,
       resolveAllowedSkillIds: options.resolveAllowedSkillIds,
+      resolveMemoryEnabled: options.resolveMemoryEnabled,
       resolveAgentHostCapabilities: options.resolveAgentHostCapabilities,
       onCapabilityUsed: options.onCapabilityUsed,
+      onEnterpriseResourceUsed: options.onEnterpriseResourceUsed,
       waitForMcpConnections: options.waitForMcpConnections,
-      resolveDefaultPermissionPreset: () => this.defaultPermissionPreset,
+      resolveDefaultPermissionPreset: () => this.getEffectiveDefaultPermissionPreset(),
+      isFullAccessAllowed: options.isFullAccessAllowed,
       onPermissionPresetChanged: async (preset, coworkSessionId) => {
         if (!coworkSessionId) {
           this.defaultPermissionPreset = preset;
@@ -790,6 +807,8 @@ export class DshBootstrap {
         }
       },
       attachmentStageService: options.attachmentStageService,
+      sanitizeEnterpriseSensitivePrompt: options.sanitizeEnterpriseSensitivePrompt,
+      guardEnterpriseRuntimePrompt: options.guardEnterpriseRuntimePrompt,
     });
     if (options.attachmentStageService) {
       const stageService = options.attachmentStageService;
@@ -924,6 +943,24 @@ export class DshBootstrap {
         this.runtimeAdapter.isToolAllowedInSession(params)
         || Boolean(options.allowRules?.isToolAllowedAlways(params))
       ),
+      isEnterpriseTerminalExecutionAllowed:
+        options.allowRules?.isEnterpriseTerminalExecutionAllowed
+          ? toolName => options.allowRules!.isEnterpriseTerminalExecutionAllowed!(toolName)
+          : undefined,
+      getEnterpriseTerminalExecutionDeniedMessage:
+        options.allowRules?.getEnterpriseTerminalExecutionDeniedMessage
+          ? toolName => options.allowRules!.getEnterpriseTerminalExecutionDeniedMessage!(toolName)
+          : undefined,
+      onEnterpriseTerminalExecutionDenied:
+        options.allowRules?.onEnterpriseTerminalExecutionDenied
+          ? params => options.allowRules!.onEnterpriseTerminalExecutionDenied!(params)
+          : undefined,
+      evaluateEnterpriseSandbox: options.allowRules?.evaluateEnterpriseSandbox
+        ? params => options.allowRules!.evaluateEnterpriseSandbox!(params)
+        : undefined,
+      evaluateEnterpriseRuntimeResult: options.allowRules?.evaluateEnterpriseRuntimeResult
+        ? params => options.allowRules!.evaluateEnterpriseRuntimeResult!(params)
+        : undefined,
     };
 
     this.scheduler = new LobsterScheduler({
@@ -953,7 +990,7 @@ export class DshBootstrap {
     });
 
     // Seed initial persisted permission preset & memory policy into DshHostManager so they replay on boot.
-    void this.hostManager.setPermissionPreset(this.defaultPermissionPreset).catch((): void => undefined);
+    void this.hostManager.setPermissionPreset(this.getEffectiveDefaultPermissionPreset()).catch((): void => undefined);
     if (options.getMemoryEnabled) {
       void this.hostManager
         .syncMemoryPolicy({ enabled: options.getMemoryEnabled() !== false })
@@ -1098,8 +1135,22 @@ export class DshBootstrap {
   } {
     return {
       preset: this.runtimeAdapter.getEffectivePermissionPreset(sessionId),
-      defaultPreset: this.defaultPermissionPreset,
+      defaultPreset: this.getEffectiveDefaultPermissionPreset(),
     };
+  }
+
+  private getEffectiveDefaultPermissionPreset(): DshPermissionPreset {
+    if (
+      this.defaultPermissionPreset === DshPermissionPreset.FullAccess
+      && this.options.isFullAccessAllowed?.() === false
+    ) {
+      return DshPermissionPreset.WorkspaceWrite;
+    }
+    return this.defaultPermissionPreset;
+  }
+
+  async enforceEnterprisePermissionPolicy(): Promise<void> {
+    await this.hostManager.enforceFullAccessPolicy();
   }
 
   async setPermissionPreset(
@@ -1110,6 +1161,12 @@ export class DshBootstrap {
     const validated = parseDshPermissionPreset(preset);
     if (!validated) {
       throw new Error(`Unsupported DSH permission preset: "${String(preset)}"`);
+    }
+    if (
+      validated === DshPermissionPreset.FullAccess
+      && this.options.isFullAccessAllowed?.() === false
+    ) {
+      throw new Error(t('enterpriseFullAccessDisabled'));
     }
     const normalizedSessionId = typeof sessionId === 'string' && sessionId.trim()
       ? sessionId.trim()

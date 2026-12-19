@@ -59,3 +59,66 @@ test('a missing native audit decision cancels the pending install', async () => 
   expect(manager.confirmPendingInstall.mock.calls).toEqual([['pending', 'cancel']]);
   expect(result).toMatchObject({ installed: false, cancelled: true });
 });
+
+test('enterprise policy cancels a high-risk chat install without offering install actions', async () => {
+  const cwd = tempDir();
+  const source = path.join(cwd, 'minutes');
+  fs.mkdirSync(source);
+  const report: SkillSecurityReport = {
+    scannedAt: 0,
+    skillName: 'minutes',
+    riskLevel: 'high',
+    riskScore: 70,
+    findings: [],
+    dimensionSummary: {},
+    scanDurationMs: 10,
+  };
+  const manager = {
+    getSkillsRoot: () => path.join(cwd, 'SKILLs'),
+    downloadSkill: vi.fn().mockResolvedValue({
+      success: true,
+      auditReport: report,
+      pendingInstallId: 'pending',
+      highRiskInstallBlockedByPolicy: true,
+    }),
+    confirmPendingInstall: vi.fn().mockReturnValue({ success: true }),
+  };
+  const ask = vi.fn();
+  const provider = createDshSkillInstallProvider({
+    manager: () => manager,
+    session: () => ({ cwd }),
+    ask,
+  });
+
+  await expect(provider.execute(
+    DSH_SKILL_INSTALL_TOOL,
+    { source, action: DshSkillInstallAction.Install },
+    { coworkSessionId: 'chat', agentId: 'main' },
+  )).rejects.toThrow(/高风险技能/);
+  expect(ask).not.toHaveBeenCalled();
+  expect(manager.confirmPendingInstall).toHaveBeenCalledWith('pending', 'cancel');
+});
+
+test('enterprise policy blocks chat skill install before touching the source', async () => {
+  const cwd = tempDir();
+  const source = path.join(cwd, 'minutes');
+  fs.mkdirSync(source);
+  const downloadSkill = vi.fn();
+  const provider = createDshSkillInstallProvider({
+    manager: () => ({
+      getSkillsRoot: () => path.join(cwd, 'SKILLs'),
+      downloadSkill,
+      confirmPendingInstall: vi.fn(),
+    }),
+    session: () => ({ cwd }),
+    ask: vi.fn(),
+    isCustomSkillManagementAllowed: () => false,
+  });
+
+  await expect(provider.execute(
+    DSH_SKILL_INSTALL_TOOL,
+    { source, action: DshSkillInstallAction.Install },
+    { coworkSessionId: 'chat', agentId: 'main' },
+  )).rejects.toThrow();
+  expect(downloadSkill).not.toHaveBeenCalled();
+});

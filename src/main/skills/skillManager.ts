@@ -20,7 +20,11 @@ import { getElectronNodeRuntimePath } from '../libs/coworkUtil';
 import { resolveNodeRuntimeForSpawn } from '../libs/nodeRuntime';
 import { appendPythonRuntimeToEnv } from '../libs/pythonRuntime';
 import { mergeReports,scanMultipleSkillDirs } from '../libs/skillSecurity/skillSecurityScanner';
-import type { SecurityReportAction,SkillSecurityReport } from '../libs/skillSecurity/skillSecurityTypes';
+import type {
+  SecurityReportAction,
+  SecurityRiskLevel,
+  SkillSecurityReport,
+} from '../libs/skillSecurity/skillSecurityTypes';
 import {
   isSkinPackKitInstalled,
   syncSkinCreatorSkillOnStartup,
@@ -1130,15 +1134,15 @@ const downloadGithubArchive = async (
     archiveUrlCandidates.push(
       {
         url: `https://github.com/${source.owner}/${source.repo}/archive/refs/heads/${encodedRef}.zip`,
-        headers: { 'User-Agent': 'LobsterAI Skill Downloader' },
+        headers: { 'User-Agent': 'Cogwork Skill Downloader' },
       },
       {
         url: `https://github.com/${source.owner}/${source.repo}/archive/refs/tags/${encodedRef}.zip`,
-        headers: { 'User-Agent': 'LobsterAI Skill Downloader' },
+        headers: { 'User-Agent': 'Cogwork Skill Downloader' },
       },
       {
         url: `https://github.com/${source.owner}/${source.repo}/archive/${encodedRef}.zip`,
-        headers: { 'User-Agent': 'LobsterAI Skill Downloader' },
+        headers: { 'User-Agent': 'Cogwork Skill Downloader' },
       }
     );
   }
@@ -1147,7 +1151,7 @@ const downloadGithubArchive = async (
     url: `https://api.github.com/repos/${source.owner}/${source.repo}/zipball${encodedRef ? `/${encodedRef}` : ''}`,
     headers: {
       Accept: 'application/vnd.github+json',
-      'User-Agent': 'LobsterAI Skill Downloader',
+      'User-Agent': 'Cogwork Skill Downloader',
       'X-GitHub-Api-Version': '2022-11-28',
     },
   });
@@ -1469,7 +1473,7 @@ const downloadZipUrl = async (
 ): Promise<string> => {
   const response = await session.defaultSession.fetch(zipUrl, {
     method: 'GET',
-    headers: { 'User-Agent': 'LobsterAI Skill Downloader' },
+    headers: { 'User-Agent': 'Cogwork Skill Downloader' },
   });
 
   if (!response.ok) {
@@ -1580,12 +1584,41 @@ export class SkillManager {
     timer: NodeJS.Timeout;
     isUpgrade?: boolean;
     existingSkillDir?: string;
+    riskLevel?: SecurityRiskLevel;
+    skillName?: string;
+    highRiskPolicyBlockReported?: boolean;
+    auditReport?: SkillSecurityReport;
   }>();
   private upgradingSkillIds = new Set<string>();
   private deletingSkillIds = new Set<string>();
   private pluginSkillIds = new Set<string>();
 
-  constructor(private getStore: () => SqliteStore) {}
+  constructor(
+    private getStore: () => SqliteStore,
+    private isHighRiskSkillInstallAllowed: () => boolean = () => true,
+    private onHighRiskSkillInstallBlocked?: (
+      report: Pick<SkillSecurityReport, 'skillName' | 'riskLevel'>,
+    ) => void,
+  ) {}
+
+  private blocksHighRiskSkillInstall(riskLevel?: SecurityRiskLevel): boolean {
+    if (riskLevel !== 'high' && riskLevel !== 'critical') return false;
+    try {
+      return this.isHighRiskSkillInstallAllowed() === false;
+    } catch {
+      return true;
+    }
+  }
+
+  private reportBlockedHighRiskSkillInstall(
+    report: Pick<SkillSecurityReport, 'skillName' | 'riskLevel'>,
+  ): void {
+    try {
+      this.onHighRiskSkillInstallBlocked?.(report);
+    } catch {
+      // Audit reporting must never break an enterprise security boundary.
+    }
+  }
 
   /**
    * Update the cached set of plugin-provided skill IDs (from OpenClaw plugins).
@@ -1719,7 +1752,23 @@ export class SkillManager {
       let stateChanged = removeRetiredSkillEntries(state);
       const alwaysEnabledIds = this.listAlwaysEnabledSkillIds();
       for (const id of alwaysEnabledIds) {
-        if (state[id]?.enabled === false) {
+        const previous = state[id];
+        if (!previous) continue;
+        if (isCliConnectorId(id)) {
+          const connectorInstalled = previous.connectorInstalled === true
+            || (previous.connectorInstalled === undefined && previous.enabled === true);
+          if (connectorInstalled) {
+            if (previous.enabled !== true || previous.connectorInstalled !== true) {
+              state[id] = { enabled: true, connectorInstalled: true };
+              stateChanged = true;
+            }
+          } else {
+            delete state[id];
+            stateChanged = true;
+          }
+          continue;
+        }
+        if (previous.enabled === false) {
           delete state[id];
           stateChanged = true;
         }
@@ -1938,8 +1987,24 @@ export class SkillManager {
   }
 
   setSkillEnabled(id: string, enabled: boolean, disconnectConnector = false): SkillRecord[] {
-    if (!enabled && this.isAlwaysEnabledSkillId(id)) {
-      throw new Error('Built-in skills cannot be disabled');
+    if (this.isAlwaysEnabledSkillId(id)) {
+      if (isCliConnectorId(id)) {
+        // Bundled connector skills always stay enabled. The connector's own
+        // installed flag tracks whether the member has connected the service.
+        const state = this.loadSkillStateMap();
+        if (enabled) {
+          state[id] = { enabled: true, connectorInstalled: true };
+        } else {
+          delete state[id];
+        }
+        this.saveSkillStateMap(state);
+        this.notifySkillsChanged(createSkillChangeBatch(SkillChangeSource.Enabled));
+        return this.listSkills();
+      }
+      if (!enabled) {
+        throw new Error('Built-in skills cannot be disabled');
+      }
+      return this.listSkills();
     }
     const state = this.loadSkillStateMap();
     state[id] = nextSkillState(id, enabled, state[id], disconnectConnector);
@@ -2077,6 +2142,7 @@ export class SkillManager {
     error?: string;
     auditReport?: SkillSecurityReport;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
   }> {
     let cleanupPath: string | null = null;
     try {
@@ -2241,6 +2307,12 @@ export class SkillManager {
       signal?.throwIfAborted();
       if (auditReport && auditReport.riskLevel !== 'safe') {
         const pendingId = crypto.randomUUID();
+        const highRiskInstallBlockedByPolicy = this.blocksHighRiskSkillInstall(
+          auditReport.riskLevel,
+        );
+        if (highRiskInstallBlockedByPolicy) {
+          this.reportBlockedHighRiskSkillInstall(auditReport);
+        }
         console.log(`[SkillManager] Risk detected (${auditReport.riskLevel}), pending user confirmation: ${pendingId}`);
         const timer = setTimeout(() => {
           const pending = this.pendingInstalls.get(pendingId);
@@ -2258,12 +2330,17 @@ export class SkillManager {
           skillDirs,
           installNameHints,
           timer,
+          riskLevel: auditReport.riskLevel,
+          skillName: auditReport.skillName,
+          highRiskPolicyBlockReported: highRiskInstallBlockedByPolicy,
+          auditReport,
         });
 
         return {
           success: true,
           auditReport,
           pendingInstallId: pendingId,
+          highRiskInstallBlockedByPolicy,
         };
       }
 
@@ -2293,6 +2370,7 @@ export class SkillManager {
     error?: string;
     auditReport?: SkillSecurityReport;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
   }> {
     if (this.isBuiltInSkillId(skillId)) {
       return { success: false, error: 'Built-in skills cannot be upgraded from the marketplace' };
@@ -2334,6 +2412,7 @@ export class SkillManager {
     error?: string;
     auditReport?: SkillSecurityReport;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
   }> {
     let cleanupPath: string | null = null;
     try {
@@ -2415,6 +2494,12 @@ export class SkillManager {
       // If risk detected, cache for user confirmation
       if (auditReport && auditReport.riskLevel !== 'safe') {
         const pendingId = crypto.randomUUID();
+        const highRiskInstallBlockedByPolicy = this.blocksHighRiskSkillInstall(
+          auditReport.riskLevel,
+        );
+        if (highRiskInstallBlockedByPolicy) {
+          this.reportBlockedHighRiskSkillInstall(auditReport);
+        }
         console.log(`[SkillManager] Upgrade risk detected (${auditReport.riskLevel}), pending confirmation: ${pendingId}`);
         const timer = setTimeout(() => {
           const pending = this.pendingInstalls.get(pendingId);
@@ -2432,11 +2517,20 @@ export class SkillManager {
           timer,
           isUpgrade: true,
           existingSkillDir,
+          riskLevel: auditReport.riskLevel,
+          skillName: auditReport.skillName,
+          highRiskPolicyBlockReported: highRiskInstallBlockedByPolicy,
+          auditReport,
         });
 
         // Ownership of cleanupPath transferred to pendingInstalls
         cleanupPath = null;
-        return { success: true, auditReport, pendingInstallId: pendingId };
+        return {
+          success: true,
+          auditReport,
+          pendingInstallId: pendingId,
+          highRiskInstallBlockedByPolicy,
+        };
       }
 
       // Safe — perform upgrade
@@ -2508,7 +2602,13 @@ export class SkillManager {
   confirmPendingInstall(
     pendingId: string,
     action: SecurityReportAction
-  ): { success: boolean; installedIds?: string[]; skills?: SkillRecord[]; error?: string } {
+  ): {
+    success: boolean;
+    installedIds?: string[];
+    skills?: SkillRecord[];
+    error?: string;
+    auditReport?: SkillSecurityReport;
+  } {
     console.log(`[SkillManager] confirmPendingInstall: id=${pendingId}, action=${action}`);
     const pending = this.pendingInstalls.get(pendingId);
     if (!pending) {
@@ -2522,6 +2622,20 @@ export class SkillManager {
     if (action === 'cancel') {
       cleanupPathSafely(pending.cleanupPath);
       return { success: true };
+    }
+
+    if (this.blocksHighRiskSkillInstall(pending.riskLevel)) {
+      if (!pending.highRiskPolicyBlockReported && pending.riskLevel) {
+        this.reportBlockedHighRiskSkillInstall({
+          skillName: pending.skillName ?? 'unknown',
+          riskLevel: pending.riskLevel,
+        });
+      }
+      cleanupPathSafely(pending.cleanupPath);
+      return {
+        success: false,
+        error: t('enterpriseHighRiskSkillInstallBlocked'),
+      };
     }
 
     // Install the skill(s)
@@ -2557,7 +2671,12 @@ export class SkillManager {
 
     this.startWatching();
     this.notifySkillsChanged(createSkillChangeBatch(SkillChangeSource.ConfirmInstall));
-    return { success: true, installedIds, skills: this.listSkills() };
+    return {
+      success: true,
+      installedIds,
+      skills: this.listSkills(),
+      ...(pending.auditReport ? { auditReport: pending.auditReport } : {}),
+    };
   }
 
   startWatching(): void {
@@ -2735,13 +2854,19 @@ export class SkillManager {
       const defaultEnabled = defaults[id]?.enabled ?? true;
       const canDisable = !alwaysEnabled;
       const enabled = alwaysEnabled ? true : (state[id]?.enabled ?? defaultEnabled);
+      const connectorInstalled = isCliConnectorId(id)
+        ? (
+          state[id]?.connectorInstalled === true
+          || (state[id]?.connectorInstalled === undefined && state[id]?.enabled === true)
+        )
+        : undefined;
       const loadIssue = resolveSkillLoadIssue(frontmatter, invalidFrontmatter);
       return {
         id,
         name,
         description,
         enabled,
-        ...(isCliConnectorId(id) && { connectorInstalled: enabled || state[id]?.connectorInstalled === true }),
+        ...(connectorInstalled !== undefined && { connectorInstalled }),
         isOfficial,
         isBuiltIn,
         canDisable,

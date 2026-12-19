@@ -21,6 +21,7 @@ interface ExpertUpdateActionProps {
 export default function ExpertUpdateAction({ agentId, revision, active = true, onDismiss, onCatalogChanged }: ExpertUpdateActionProps) {
   const [busy, setBusy] = useState<boolean | null>(null);
   const [pending, setPending] = useState<UpdateAction | null>(null);
+  const [overwriteRequired, setOverwriteRequired] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState('');
   const { requestLogin, loginPrompt } = useExpertLoginGate();
@@ -42,23 +43,30 @@ export default function ExpertUpdateAction({ agentId, revision, active = true, o
     };
     setBusy(null);
     setError('');
+    setOverwriteRequired(false);
     void refresh();
     return () => { closed = true; window.clearTimeout(timer); };
   }, [agentId, revision, active]);
 
-  const update = async () => {
+  const update = async (overwriteLocalModification = false) => {
     if (inFlight.current || busy !== false) return;
-    if (requestLogin(() => { void update(); })) return;
+    if (requestLogin(() => { void update(overwriteLocalModification); })) return;
     inFlight.current = true;
     setPending(UpdateAction.Update);
     setError('');
     try {
-      const status = await agentService.upgradePreset(agentId, revision);
+      const status = await agentService.upgradePreset(
+        agentId,
+        revision,
+        overwriteLocalModification,
+      );
       if (status === ExpertUpgradeStatus.Updated) {
         showToast(t('expertUpdated'));
         onDismiss?.();
       } else if (status === ExpertUpgradeStatus.Busy) {
         setBusy(true);
+      } else if (status === ExpertUpgradeStatus.LocalChanges) {
+        setOverwriteRequired(true);
       } else {
         setError('expertUpgradeUnavailable');
         if (onCatalogChanged) onCatalogChanged();
@@ -95,22 +103,34 @@ export default function ExpertUpdateAction({ agentId, revision, active = true, o
     }
   };
 
-  const button = <button type="button" disabled={pending !== null || busy !== false} onClick={() => { void update(); }}
+  const button = <button type="button" disabled={pending !== null || busy !== false} onClick={() => { void update(overwriteRequired); }}
     className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg bg-action px-4 text-sm font-semibold text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-40">
-    {t(pending === UpdateAction.Update ? 'expertUpdating' : 'expertUpdate')}
+    {t(pending === UpdateAction.Update
+      ? 'expertUpdating'
+      : overwriteRequired ? 'expertUpdateOverwriteLocal' : 'expertUpdate')}
   </button>;
   const Icon = busy ? ClockIcon : ArrowPathIcon;
   return <>
     {onDismiss ? <div className="space-y-3">
       <p className="text-sm font-semibold text-foreground">{t('expertUpdateQuestion')}</p>
-      {(busy || error) && <p role="status" className="text-xs text-secondary">{t(busy ? 'expertUpgradeBusy' : error)}</p>}
+      {(busy || error || overwriteRequired) && (
+        <p role="status" className="text-xs text-secondary">
+          {t(busy
+            ? 'expertUpgradeBusy'
+            : error || 'expertLocalChangesUpdateHint')}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3">
         <button type="button" disabled={pending !== null} onClick={() => { void dismiss(); }} className="rounded px-1 py-1.5 text-xs text-secondary hover:text-foreground">{t('expertDismissUpdate')}</button>
         {button}
       </div>
     </div> : <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2">
       <p role="status" className="flex min-w-0 items-center gap-2 text-xs leading-5 text-secondary">
-        <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{t(busy ? 'expertUpgradeBusy' : error || 'expertUpdateHint')}
+        <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />{t(busy
+          ? 'expertUpgradeBusy'
+          : error || (overwriteRequired
+            ? 'expertLocalChangesUpdateHint'
+            : 'expertUpdateHint'))}
       </p>
       {button}
     </div>}

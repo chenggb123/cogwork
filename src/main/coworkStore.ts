@@ -2,7 +2,6 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import { app } from 'electron';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -99,6 +98,10 @@ import { buildIncreasedForkTitle } from './libs/coworkForkTitle';
 import { deriveForkToolUseId } from './libs/coworkForkToolUseIds';
 import { CoworkMessageEditStore } from './libs/coworkMessageEditStore';
 import { CoworkMessageVersionStore } from './libs/coworkMessageVersionStore';
+import {
+  getDefaultCoworkProjectDirectory,
+  normalizeDefaultCoworkProjectDirectory,
+} from './libs/coworkWorkingDirectory';
 import { readTranscriptPageRows } from './libs/dsh/dshTranscriptPageRows';
 import { LocalDshSessionDeletions } from './libs/dsh/localDshSessionDeletions';
 import { compactMessageMetadataMedia } from './libs/mediaMetadataCompaction';
@@ -129,9 +132,8 @@ const VISIBLE_COWORK_SESSION_SQL = `${VISIBLE_SUBAGENT_SESSION_SQL} AND ${UNFOLD
 const serializeMessageMetadata = (metadata: CoworkMessageMetadata | null | undefined): string | null =>
   metadata ? JSON.stringify(compactMessageMetadataMedia(metadata)) : null;
 
-// Default working directory for new users
 const getDefaultWorkingDirectory = (): string => {
-  return path.join(os.homedir(), 'lobsterai', 'project');
+  return getDefaultCoworkProjectDirectory();
 };
 
 const TASK_WORKSPACE_CONTAINER_DIR = '.lobsterai-tasks';
@@ -171,6 +173,8 @@ const DEFAULT_DREAMING_ENABLED = false;
 const DEFAULT_DREAMING_FREQUENCY = '0 3 * * *';
 const DEFAULT_DREAMING_MODEL = '';
 const DEFAULT_DREAMING_TIMEZONE = '';
+const MAX_PINNED_DIRECTORIES = 20;
+const MAX_PINNED_DIRECTORY_LENGTH = 4_096;
 
 // Regexes and helper inlined from the removed coworkMemoryExtractor module.
 // Used only by shouldAutoDeleteMemoryText() during startup memory cleanup.
@@ -243,6 +247,40 @@ function normalizeStringIdList(values: string[] | undefined): string[] {
     result.push(normalized);
   }
   return result;
+}
+
+function normalizePinnedDirectoryList(values: unknown): string[] {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > MAX_PINNED_DIRECTORY_LENGTH) continue;
+    const withoutTrailingSeparator = trimmed.replace(/[\\/]+$/u, '');
+    const normalized = withoutTrailingSeparator
+      ? (/^[a-zA-Z]:$/u.test(withoutTrailingSeparator)
+        ? `${withoutTrailingSeparator}\\`
+        : withoutTrailingSeparator)
+      : (/^[\\/]+$/u.test(trimmed) ? trimmed[0] : trimmed);
+    const key = process.platform === 'win32'
+      ? normalized.toLocaleLowerCase()
+      : normalized;
+    if (!normalized || seen.has(key)) continue;
+    seen.add(key);
+    result.push(normalized);
+    if (result.length >= MAX_PINNED_DIRECTORIES) break;
+  }
+  return result;
+}
+
+function parsePinnedDirectoryList(value: string | undefined): string[] {
+  if (!value) return [];
+  try {
+    return normalizePinnedDirectoryList(JSON.parse(value));
+  } catch {
+    return [];
+  }
 }
 
 function normalizeAgentThinkingLevel(
@@ -487,6 +525,7 @@ export interface Agent {
   model: string;
   modelSelectionMode?: AgentModelSelectionMode;
   thinkingLevel: ModelThinkingLevel | '';
+  memoryEnabled?: boolean;
   workingDirectory: string;
   icon: string;
   iconCustomized?: boolean;
@@ -515,6 +554,7 @@ export interface CreateAgentRequest {
   model?: string;
   modelSelectionMode?: AgentModelSelectionMode;
   thinkingLevel?: ModelThinkingLevel | '';
+  memoryEnabled?: boolean;
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
@@ -533,6 +573,7 @@ export interface UpdateAgentRequest {
   model?: string;
   modelSelectionMode?: AgentModelSelectionMode;
   thinkingLevel?: ModelThinkingLevel | '';
+  memoryEnabled?: boolean;
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
@@ -762,6 +803,7 @@ export interface CoworkConversationSearchRecord {
 
 export interface CoworkConfig {
   workingDirectory: string;
+  pinnedDirectories: string[];
   systemPrompt: string;
   executionMode: CoworkExecutionMode;
   agentEngine: CoworkAgentEngine;
@@ -790,6 +832,7 @@ export interface CoworkConfig {
 export type CoworkConfigUpdate = Partial<Pick<
 CoworkConfig,
   | 'workingDirectory'
+  | 'pinnedDirectories'
   | 'executionMode'
   | 'agentEngine'
   | 'memoryEnabled'
@@ -2864,7 +2907,7 @@ export class CoworkStore {
       timestamp: row.created_at,
       preview: getCoworkRailPreview(
         row.preview_content,
-        row.type === 'user' ? `Turn ${index + 1}` : 'LobsterAI',
+        row.type === 'user' ? `Turn ${index + 1}` : 'Cogwork',
         COWORK_RAIL_TOOLTIP_PREVIEW_MAX_LENGTH,
       ),
       contentLen: row.content_len,
@@ -3360,6 +3403,7 @@ export class CoworkStore {
   getConfig(): CoworkConfig {
     const configKeys = [
       'workingDirectory',
+      'pinnedDirectories',
       'executionMode',
       'agentEngine',
       'memoryEnabled',
@@ -3390,7 +3434,10 @@ export class CoworkStore {
     const cfg = new Map(configRows.map(r => [r.key, r.value]));
 
     return {
-      workingDirectory: cfg.get('workingDirectory') || getDefaultWorkingDirectory(),
+      workingDirectory: cfg.get('workingDirectory')
+        ? normalizeDefaultCoworkProjectDirectory(cfg.get('workingDirectory')!)
+        : getDefaultWorkingDirectory(),
+      pinnedDirectories: parsePinnedDirectoryList(cfg.get('pinnedDirectories')),
       systemPrompt: getDefaultSystemPrompt(),
       executionMode: parseExecutionMode(cfg.get('executionMode')),
       agentEngine: 'dsh' as CoworkAgentEngine,
@@ -3430,6 +3477,13 @@ export class CoworkStore {
 
     if (config.workingDirectory !== undefined) {
       this.upsertConfig('workingDirectory', config.workingDirectory, now);
+    }
+    if (config.pinnedDirectories !== undefined) {
+      this.upsertConfig(
+        'pinnedDirectories',
+        JSON.stringify(normalizePinnedDirectoryList(config.pinnedDirectories)),
+        now,
+      );
     }
     if (config.executionMode !== undefined) {
       this.upsertConfig('executionMode', config.executionMode, now);
@@ -4237,8 +4291,8 @@ export class CoworkStore {
       this.db
         .prepare(
           `
-        INSERT INTO agents (id, name, description, system_prompt, identity, model, model_selection_mode, thinking_level, working_directory, icon, icon_customized, skill_ids, subagent_collaboration_mode, subagent_allow_agent_ids, subagent_allow_agent_ids_snapshot, enabled, is_default, source, preset_id, preset_revision, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?)
+        INSERT INTO agents (id, name, description, system_prompt, identity, model, model_selection_mode, thinking_level, memory_enabled, working_directory, icon, icon_customized, skill_ids, subagent_collaboration_mode, subagent_allow_agent_ids, subagent_allow_agent_ids_snapshot, enabled, is_default, source, preset_id, preset_revision, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?)
       `,
         )
         .run(
@@ -4250,6 +4304,7 @@ export class CoworkStore {
           request.model || '',
           request.modelSelectionMode ?? AgentModelSelectionMode.Explicit,
           normalizeAgentThinkingLevel(request.thinkingLevel),
+          request.memoryEnabled === false ? 0 : 1,
           request.workingDirectory || '',
           normalizeAgentAvatarIcon(request.icon),
           usesManagedPresetAvatar({ id, source: request.source, iconCustomized: false }) ? 0 : 1,
@@ -4318,6 +4373,10 @@ export class CoworkStore {
       setClauses.push('thinking_level = ?');
       values.push(normalizeAgentThinkingLevel(updates.thinkingLevel));
     }
+    if (updates.memoryEnabled !== undefined) {
+      setClauses.push('memory_enabled = ?');
+      values.push(updates.memoryEnabled ? 1 : 0);
+    }
     if (updates.workingDirectory !== undefined) {
       setClauses.push('working_directory = ?');
       values.push(updates.workingDirectory);
@@ -4382,11 +4441,22 @@ export class CoworkStore {
 
   /** Replace only the fields owned by the official expert, keeping its instance and sessions. */
   saveExpertDefaults(agent: Pick<Agent, 'id' | 'name' | 'description' | 'systemPrompt' | 'identity' | 'icon'
-    | 'iconCustomized' | 'skillIds' | 'presetRevision'>): void {
+    | 'iconCustomized' | 'skillIds' | 'presetRevision'> & {
+      modelSelectionMode?: AgentModelSelectionMode;
+      model?: string;
+      thinkingLevel?: ModelThinkingLevel | '';
+      subagentCollaborationMode?: SubagentCollaborationMode;
+      memoryEnabled?: boolean;
+    }): void {
     this.agentOwnership.transaction(() => this.db.prepare(`UPDATE agents SET name = ?, description = ?, system_prompt = ?, identity = ?,
-      icon = ?, icon_customized = ?, skill_ids = ?, preset_revision = ?, updated_at = ?
+      icon = ?, icon_customized = ?, skill_ids = ?, model_selection_mode = ?, model = ?,
+      thinking_level = ?, subagent_collaboration_mode = ?, memory_enabled = ?, preset_revision = ?, updated_at = ?
       WHERE id = ? AND source = ?`).run(agent.name, agent.description, agent.systemPrompt, agent.identity,
-      agent.icon, agent.iconCustomized ? 1 : 0, JSON.stringify(agent.skillIds), agent.presetRevision ?? null,
+      agent.icon, agent.iconCustomized ? 1 : 0, JSON.stringify(agent.skillIds),
+      agent.modelSelectionMode ?? AgentModelSelectionMode.Inherit, agent.model ?? '',
+      normalizeAgentThinkingLevel(agent.thinkingLevel), normalizeSubagentCollaborationMode(agent.subagentCollaborationMode),
+      agent.memoryEnabled === false ? 0 : 1,
+      agent.presetRevision ?? null,
       Date.now(), agent.id, AgentSource.Preset));
   }
 
@@ -4503,6 +4573,7 @@ export class CoworkStore {
     model: string;
     model_selection_mode?: string;
     thinking_level?: string | null;
+    memory_enabled?: number | null;
     working_directory?: string | null;
     icon: string;
     icon_customized?: number | null;
@@ -4534,6 +4605,7 @@ export class CoworkStore {
       modelSelectionMode: row.model_selection_mode === AgentModelSelectionMode.Inherit
         ? AgentModelSelectionMode.Inherit : AgentModelSelectionMode.Explicit,
       thinkingLevel: parseModelThinkingLevel(row.thinking_level) ?? '',
+      memoryEnabled: row.memory_enabled !== 0,
       workingDirectory: row.working_directory || '',
       icon: row.icon,
       iconCustomized: !usesManagedPresetAvatar({
@@ -4592,13 +4664,24 @@ export class CoworkStore {
   }
 
   prepareScheduledTaskSession(options: {
-    taskId: string; agentId: string; title: string; cwd: string; modelOverride?: string;
+    taskId: string;
+    agentId: string;
+    title: string;
+    cwd: string;
+    modelOverride?: string;
+    fresh?: boolean;
   }): string {
-    const { taskId, agentId, title, cwd, modelOverride } = options;
+    const { taskId, agentId, title, cwd, modelOverride, fresh = false } = options;
     return this.runSessionTransaction(() => {
       const sourceId = scheduledAutomationSourceId(taskId);
       const ownership = automationSessionOptions(this, sourceId);
-      const existing = this.findScheduledTaskSession(taskId, agentId, this.remote.publicationOrigins.automationSessionFilter(sourceId, ownership.owner));
+      const existing = fresh
+        ? null
+        : this.findScheduledTaskSession(
+          taskId,
+          agentId,
+          this.remote.publicationOrigins.automationSessionFilter(sourceId, ownership.owner),
+        );
       if (existing) {
         this.remote.assertActor(existing, ownership.owner);
         this.remote.assertNoDeletionEffect(existing);
@@ -4612,6 +4695,47 @@ export class CoworkStore {
       return this.createSession(title, cwd, undefined, 'auto', undefined, agentId, modelOverride, {
         scheduledTaskId: taskId, ...ownership,
       }).id;
+    });
+  }
+
+  prepareLinkedScheduledTaskSession(options: {
+    sessionId: string;
+    fallbackAgentId?: string;
+    modelOverride?: string;
+    actor?: RemoteOwner | null;
+  }): { sessionId: string; agentId: string; cwd: string | null } {
+    const linkedSessionId = options.sessionId.trim();
+    if (!linkedSessionId) {
+      throw new Error('Linked scheduled task session id is required');
+    }
+    return this.runSessionTransaction(() => {
+      const session = this.getSession(linkedSessionId, 0);
+      if (!session) {
+        throw new Error(t('scheduledLinkedConversationUnavailable'));
+      }
+      const actor = options.actor !== undefined
+        ? options.actor
+        : (this.remoteCreationOwner?.() ?? null);
+      this.remote.assertActor(session.id, actor);
+      this.remote.assertNoDeletionEffect(session.id);
+      const agentId = session.agentId?.trim()
+        || options.fallbackAgentId?.trim()
+        || AgentId.Main;
+      this.assertAgentAccess(agentId, actor);
+      if (session.status === CoworkSessionStatusValue.Running) {
+        throw new Error(t('scheduledLinkedConversationBusy'));
+      }
+      if (options.modelOverride !== undefined) {
+        this.updateSession(session.id, {
+          modelOverride: options.modelOverride || '',
+          modelPresetId: null,
+        });
+      }
+      return {
+        sessionId: session.id,
+        agentId,
+        cwd: session.cwd?.trim() || null,
+      };
     });
   }
 

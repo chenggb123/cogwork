@@ -6,7 +6,7 @@ import {
   RemoteTelemetrySummary as S, sanitizeRemoteTelemetryFields, telemetryCounterNames,
   telemetryEvents, type TelemetryFields,
 telemetryResults, telemetrySummaries, } from '../../shared/remote/telemetry';
-import { buildMainLogUrl, FrozenLogOutcome, type MainLogEventParams, type MainLogReporterOptions, type MainLogUrlContext, sendFrozenMainLogEvent } from '../libs/mainLogReporter';
+import { FrozenLogOutcome, type MainLogReporterOptions, type MainLogUrlContext, sendFrozenMainLogEvent } from '../libs/mainLogReporter';
 import { RemoteTelemetrySpool } from './remoteTelemetrySpool';
 
 export interface RemoteTelemetryContext {
@@ -265,16 +265,8 @@ export class RemoteTelemetry {
   }
 
   private encode(entry: RecordEntry): string | null {
-    if (!entry.context.installationId) return null;
-    const url = new URL(buildMainLogUrl(entry.fields as MainLogEventParams, entry.context));
-    for (const key of ['firstKeyfrom', 'latestKeyfrom', 'keyfrom', 'language']) if (!url.searchParams.get(key)) url.searchParams.delete(key);
-    const optional = ['firstKeyfrom', 'latestKeyfrom', 'keyfrom', 'language', 'build_id', 'request_bytes', 'response_bytes', 'bytes', 'duration_ms'];
-    for (const key of optional) {
-      if (Buffer.byteLength(url.href) <= L.UrlBytes) break;
-      if (key === 'duration_ms' && entry.fields.event_name === E.Request) continue;
-      url.searchParams.delete(key);
-    }
-    return Buffer.byteLength(url.href) <= L.UrlBytes ? url.href : null;
+    void entry;
+    return null;
   }
 
   private enqueue(entry: RecordEntry, restored = false): boolean {

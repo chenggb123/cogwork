@@ -238,7 +238,7 @@ export class AppUpdateCoordinator {
           previousState.readyFileHash != null &&
           previousState.info != null &&
           !previousState.info.gray &&
-          this.compareVersions(previousState.info.latestVersion, currentVersion) > 0
+          this.isNewerVersion(previousState.info.latestVersion, currentVersion)
         ) {
           console.log(
             `[AppUpdate] no update from server, preserving existing ready update ${previousState.info.latestVersion}`,
@@ -885,7 +885,17 @@ export class AppUpdateCoordinator {
   }
 
   private isNewerVersion(latestVersion: string, currentVersion: string): boolean {
+    // Legacy date versions were used as a one-way bridge for pre-1.0 clients.
+    // Once the app runs a semantic version, those synthetic dates must never
+    // be treated as newer releases.
+    if (!this.isLegacyDateVersion(currentVersion) && this.isLegacyDateVersion(latestVersion)) {
+      return false;
+    }
     return this.compareVersions(latestVersion, currentVersion) > 0;
+  }
+
+  private isLegacyDateVersion(version: string): boolean {
+    return /^20\d{2}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$/u.test(version.trim());
   }
 
   private compareVersions(a: string, b: string): number {
@@ -1216,7 +1226,7 @@ export class AppUpdateCoordinator {
 
       // Keep legacy stable restore unchanged. Gray requires a new check after restart.
       if (storedReadyFile.info?.gray
-          && this.compareVersions(storedReadyFile.version, this.resolveCurrentVersion()) > 0) {
+          && this.isNewerVersion(storedReadyFile.version, this.resolveCurrentVersion())) {
         this.clearStoredReadyFile(source);
         void this.cleanupReadyFile(storedReadyFile.filePath);
         continue;
@@ -1226,7 +1236,7 @@ export class AppUpdateCoordinator {
         `[AppUpdate] restoring persisted ready file, source=${source}, version=${storedReadyFile.version}, filePath=${storedReadyFile.filePath}`,
       );
 
-      if (this.compareVersions(storedReadyFile.version, this.resolveCurrentVersion()) <= 0) {
+      if (!this.isNewerVersion(storedReadyFile.version, this.resolveCurrentVersion())) {
         console.log(
           `[AppUpdate] persisted ready file is not newer than current version, clearing it: source=${source}, storedVersion=${storedReadyFile.version}, currentVersion=${this.resolveCurrentVersion()}`,
         );

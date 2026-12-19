@@ -8,8 +8,8 @@ export interface Skill {
   enabled: boolean;       // Whether visible in popover
   connectorInstalled?: boolean; // CLI connectors stay installed when switched off
   isOfficial: boolean;    // "官方" badge
-  isBuiltIn: boolean;     // Bundled with app, cannot be deleted
-  canDisable?: boolean;   // Core built-in skills cannot be disabled (false = always enabled)
+  isBuiltIn: boolean;     // Bundled with app, cannot be disabled or deleted
+  canDisable?: boolean;   // Bundled skills are always enabled (false)
   modelInvocable?: boolean; // Whether the model may auto-invoke this skill by default
   userInvocable?: boolean;  // Whether shown in user skill pickers / slash menus
   updatedAt: number;      // Timestamp
@@ -53,4 +53,7 @@ export interface MarketplaceSkill {
   displayName?: string | LocalizedText;
   icon?: string;
   downloadCount?: number;
+  featured?: boolean;
+  featuredOrder?: number;
+  installationPolicy?: 'optional' | 'required';
 }

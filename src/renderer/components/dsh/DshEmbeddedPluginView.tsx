@@ -85,7 +85,7 @@ export const DshEmbeddedPluginView: React.FC<DshEmbeddedPluginViewProps> = ({
     language,
   };
 
-  // Keep embedded DSH plugin appearance aligned with LobsterAI's live light/dark theme.
+  // Keep embedded DSH plugin appearance aligned with Cogwork's live light/dark theme.
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined;
     const syncTheme = () => setEffectiveTheme(readDocumentTheme());
@@ -208,7 +208,7 @@ export const DshEmbeddedPluginView: React.FC<DshEmbeddedPluginViewProps> = ({
       data-skin-management-page="true"
       className="relative z-10 flex h-full flex-col bg-background"
     >
-      {/* Native LobsterAI Header Strip */}
+      {/* Native Cogwork Header Strip */}
       <div className="draggable flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2.5 h-8">
           {isSidebarCollapsed && !isWindows && (

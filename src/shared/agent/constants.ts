@@ -107,10 +107,11 @@ export type AgentLegacyIdentityCleanupResult =
 
 export const LegacyAgentName = {
   Main: 'main',
+  LobsterAI: 'LobsterAI',
 } as const;
 
 export const DefaultAgentProfile = {
-  Name: 'LobsterAI',
+  Name: 'Cogwork',
 } as const;
 
 export const AgentOwnerKind = {

@@ -1361,4 +1361,85 @@ describe('enterpriseConfigSync', () => {
     });
     expect(filtered).toEqual(['general', 'coworkAgentEngine', 'email', 'about']);
   });
+
+  test('persists validated endpoint overrides and routes client traffic', async () => {
+    const { syncEnterpriseConfig } = await import('./enterpriseConfigSync');
+    const { getServerApiBaseUrl, getSkillStoreUrl, getExpertStoreUrl } = await import('./endpoints');
+
+    const configPath = path.join(electronPaths.userData, 'enterprise-config');
+    fs.mkdirSync(configPath, { recursive: true });
+    fs.writeFileSync(path.join(configPath, 'manifest.json'), JSON.stringify({
+      version: '1.0.0',
+      name: 'corp',
+      server: { baseUrl: 'https://lobster.corp.example.com/' },
+      catalogs: {
+        skills: 'https://cdn.corp.example.com/skills.json',
+        kits: 'not-a-url',
+      },
+      sync: { openclaw: false, skills: false, agents: false, mcp: false },
+    }));
+
+    const kv = new Map<string, unknown>();
+    const store = {
+      get: (key: string) => kv.get(key),
+      set: (key: string, value: unknown) => { kv.set(key, value); },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const manifest = syncEnterpriseConfig(
+      configPath,
+      store as never,
+      { setConfig: () => undefined } as never,
+      () => undefined,
+      () => undefined,
+      () => undefined,
+      () => undefined,
+    );
+
+    expect(manifest?.server).toEqual({ baseUrl: 'https://lobster.corp.example.com' });
+    expect(manifest?.catalogs).toEqual({ skills: 'https://cdn.corp.example.com/skills.json' });
+    expect(warn.mock.calls.flat().join(' ')).toContain('catalogs.kits');
+    expect(getServerApiBaseUrl()).toBe('https://lobster.corp.example.com');
+    expect(getSkillStoreUrl()).toBe('https://cdn.corp.example.com/skills.json');
+    // A catalog without an override stays on the configured Cogwork server.
+    expect(getExpertStoreUrl()).toBe('https://lobster.corp.example.com/catalog/experts/manifest.json');
+  });
+
+  test('clearing the enterprise config removes the configured server endpoint', async () => {
+    const { syncEnterpriseConfig } = await import('./enterpriseConfigSync');
+    const { refreshEnterpriseEndpoints, getServerApiBaseUrl } = await import('./endpoints');
+
+    const configPath = path.join(electronPaths.userData, 'enterprise-config');
+    fs.mkdirSync(configPath, { recursive: true });
+    fs.writeFileSync(path.join(configPath, 'manifest.json'), JSON.stringify({
+      version: '1.0.0',
+      name: 'corp',
+      server: { baseUrl: 'https://lobster.corp.example.com' },
+      sync: { openclaw: false, skills: false, agents: false, mcp: false },
+    }));
+
+    const kv = new Map<string, unknown>();
+    const store = {
+      get: (key: string) => kv.get(key),
+      set: (key: string, value: unknown) => { kv.set(key, value); },
+      delete: (key: string) => { kv.delete(key); },
+    };
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    syncEnterpriseConfig(
+      configPath,
+      store as never,
+      { setConfig: () => undefined } as never,
+      () => undefined,
+      () => undefined,
+      () => undefined,
+      () => undefined,
+    );
+    expect(getServerApiBaseUrl()).toBe('https://lobster.corp.example.com');
+
+    kv.delete('enterprise_config');
+    refreshEnterpriseEndpoints(store as never);
+    expect(() => getServerApiBaseUrl()).toThrow('Enterprise server is not configured');
+  });
 });

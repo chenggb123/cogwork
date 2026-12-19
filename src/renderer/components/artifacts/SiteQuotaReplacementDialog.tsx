@@ -5,8 +5,13 @@ import {
 } from '@heroicons/react/24/outline';
 import { type SiteDeploymentQuota, SiteKind, type SiteQuotaCandidate } from '@shared/site/constants';
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 
+import Modal from '@/components/common/Modal';
+import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '@/components/ui/overlayStyles';
 import { i18nService } from '@/services/i18n';
 
 const t = (key: string) => i18nService.t(key);
@@ -46,13 +51,15 @@ const SiteQuotaReplacementDialog: React.FC<SiteQuotaReplacementDialogProps> = ({
     }
   }, [quota.candidates.list, selectedShareId]);
 
-  return createPortal(
-    <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-black/35 px-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="site-quota-dialog-title"
-        className="flex max-h-[86vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
+  return (
+    <>
+      <Modal
+        onClose={onClose}
+        onEscape={onClose}
+        escapeDisabled={busy}
+        ariaLabelledby="site-quota-dialog-title"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`modal-content flex max-h-[86vh] w-full max-w-[560px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
       >
         <div className="shrink-0 px-6 pb-4 pt-5">
           <div className="flex items-start gap-3">
@@ -106,6 +113,7 @@ const SiteQuotaReplacementDialog: React.FC<SiteQuotaReplacementDialogProps> = ({
                 onKeyDown={event => {
                   if (event.key === 'Enter') onQuery(keyword, 1);
                 }}
+                aria-label={t('siteQuotaSearchPlaceholder')}
                 placeholder={t('siteQuotaSearchPlaceholder')}
                 className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm text-foreground outline-none focus:border-primary"
               />
@@ -179,7 +187,7 @@ const SiteQuotaReplacementDialog: React.FC<SiteQuotaReplacementDialogProps> = ({
             </div>
           )}
 
-          {error && <p className="mt-3 text-xs text-red-500" role="alert">{error}</p>}
+          {error && <p className={`mt-3 ${INLINE_ERROR_CLASS}`} role="alert">{error}</p>}
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border px-6 py-4">
@@ -201,12 +209,23 @@ const SiteQuotaReplacementDialog: React.FC<SiteQuotaReplacementDialogProps> = ({
             {t('siteQuotaStopAndContinue')}
           </button>
         </div>
-      </div>
+      </Modal>
 
       {confirmCandidate && (
-        <div className="fixed inset-0 z-[10030] flex items-center justify-center bg-black/35 px-4">
-          <div className="w-full max-w-[420px] rounded-2xl border border-border bg-background p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-foreground">{t('siteQuotaConfirmTitle')}</h3>
+        <Modal
+          onClose={() => {
+            if (!busy) setConfirmCandidate(undefined);
+          }}
+          onEscape={() => {
+            if (!busy) setConfirmCandidate(undefined);
+          }}
+          escapeDisabled={busy}
+          role="alertdialog"
+          ariaLabelledby="site-quota-confirm-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-[420px] p-6 ${MODAL_SURFACE_CLASS}`}
+        >
+            <h3 id="site-quota-confirm-title" className="text-base font-semibold text-foreground">{t('siteQuotaConfirmTitle')}</h3>
             <p className="mt-2 text-sm leading-6 text-secondary">
               {t('siteQuotaConfirmDescription').replace('{name}', confirmCandidate.title)}
             </p>
@@ -234,11 +253,9 @@ const SiteQuotaReplacementDialog: React.FC<SiteQuotaReplacementDialogProps> = ({
                 {t('siteQuotaConfirmStop')}
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
-    </div>,
-    document.body,
+    </>
   );
 };
 

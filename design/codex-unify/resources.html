@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1600, initial-scale=1" />
+    <title>Cogwork Admin — Resource Center</title>
+    <link rel="stylesheet" href="./shared.css" />
+  </head>
+  <body>
+    <div class="admin-app">
+      <aside class="sidebar">
+        <div class="brand-row">
+          <div class="brand-mark">C</div>
+          <div class="brand-copy">
+            <div class="brand-name">Cogwork</div>
+            <div class="brand-meta">企业管理</div>
+          </div>
+        </div>
+
+        <div class="sidebar-search">
+          <i data-icon="search" class="icon-sm"></i>
+          <span>搜索企业</span>
+          <span class="kbd">Ctrl K</span>
+        </div>
+
+        <nav class="nav-scroll">
+          <div class="nav-group">
+            <div class="nav-label">工作台</div>
+            <a class="nav-item" href="./overview.html">
+              <i data-icon="dashboard"></i>
+              <span>概览</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">企业资源</div>
+            <a class="nav-item active" href="#">
+              <i data-icon="layers"></i>
+              <span>资源中心</span>
+              <span class="nav-badge">95</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="cpu"></i>
+              <span>模型与供应商</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="book"></i>
+              <span>提示词与工作流</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="shield"></i>
+              <span>企业策略</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">组织与权限</div>
+            <a class="nav-item" href="#">
+              <i data-icon="users"></i>
+              <span>成员与席位</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="key"></i>
+              <span>管理员与角色</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">运行与安全</div>
+            <a class="nav-item" href="#">
+              <i data-icon="monitor"></i>
+              <span>设备与更新</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="chart"></i>
+              <span>用量与配额</span>
+            </a>
+            <a class="nav-item" href="#">
+              <i data-icon="activity"></i>
+              <span>审计日志</span>
+            </a>
+          </div>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="avatar">陈</div>
+          <div class="user-copy">
+            <div class="user-name">陈管理员</div>
+            <div class="user-role">超级管理员</div>
+          </div>
+          <i data-icon="settings" class="icon-sm"></i>
+        </div>
+      </aside>
+
+      <div class="shell-main">
+        <header class="topbar">
+          <div class="crumb">
+            <span>示例企业</span>
+            <span class="crumb-separator">/</span>
+            <span>企业资源</span>
+            <span class="crumb-separator">/</span>
+            <strong>资源中心</strong>
+          </div>
+          <div class="topbar-right">
+            <div class="command-button">
+              <i data-icon="search" class="icon-sm"></i>
+              <span>搜索或跳转到…</span>
+              <span class="kbd">Ctrl K</span>
+            </div>
+            <div class="live-status">
+              <span class="status-dot"></span>
+              <span>目录已同步</span>
+            </div>
+            <button class="icon-button" type="button" aria-label="通知">
+              <i data-icon="bell"></i>
+            </button>
+          </div>
+        </header>
+
+        <main class="page">
+          <div class="page-header">
+            <div>
+              <h1>资源中心</h1>
+              <p class="page-subtitle">统一管理企业成员在桌面端可发现和使用的技能、专家与连接器。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" type="button">
+                <i data-icon="upload" class="icon-sm"></i>
+                导入
+              </button>
+              <button class="btn primary" type="button">
+                <i data-icon="plus" class="icon-sm"></i>
+                新建资源
+              </button>
+            </div>
+          </div>
+
+          <div class="resource-tabs-row">
+            <div class="tabs">
+              <div class="tab active">全部 <span class="tab-count">95</span></div>
+              <div class="tab">技能 <span class="tab-count">15</span></div>
+              <div class="tab">专家 <span class="tab-count">72</span></div>
+              <div class="tab">连接器 <span class="tab-count">8</span></div>
+              <div class="tab">套件 <span class="tab-count">0</span></div>
+            </div>
+            <div class="resource-tools">
+              <div class="search-field">
+                <i data-icon="search" class="icon-sm"></i>
+                <span>搜索资源名称或描述</span>
+              </div>
+              <button class="btn small" type="button">
+                <i data-icon="filter" class="icon-sm"></i>
+                筛选
+              </button>
+            </div>
+          </div>
+
+          <div class="resource-layout">
+            <section class="card resource-table-card">
+              <div class="resource-table-header">
+                <span>资源</span>
+                <span>类型</span>
+                <span>状态</span>
+                <span>适用范围</span>
+                <span>最近更新</span>
+                <span></span>
+              </div>
+              <div class="resource-rows">
+                <div class="resource-row selected">
+                  <div class="resource-main">
+                    <div class="resource-icon skill">
+                      <img src="http://127.0.0.1:7801/catalog/assets/skill-icons/pdf.svg" alt="" />
+                    </div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">PDF 工具箱</span>
+                        <span class="resource-featured">精选</span>
+                      </div>
+                      <div class="resource-description">提取、合并、转换与签署 PDF 文档</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">技能</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">全体成员</span>
+                  <span class="cell-muted">今天</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon skill">
+                      <img src="http://127.0.0.1:7801/catalog/assets/skill-icons/xlsx.svg" alt="" />
+                    </div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">数据分析</span>
+                        <span class="resource-featured">精选</span>
+                      </div>
+                      <div class="resource-description">整理表格并生成图表、摘要与结论</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">技能</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">全体成员</span>
+                  <span class="cell-muted">12月14日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon connector">
+                      <img src="http://127.0.0.1:7801/catalog/assets/connector-icons/connector-feishu.png" alt="" />
+                    </div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">飞书</span>
+                      </div>
+                      <div class="resource-description">读取消息、文档与多维表格</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">连接器</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">全体成员</span>
+                  <span class="cell-muted">12月12日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon connector">
+                      <i data-icon="database" class="icon-sm"></i>
+                    </div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">企业知识库</span>
+                      </div>
+                      <div class="resource-description">检索内部制度、手册与项目资料</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">连接器</span>
+                  <span class="status-pill draft">草稿</span>
+                  <span class="cell-muted">管理员</span>
+                  <span class="cell-muted">12月11日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon expert">增</div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">增长策略专家</span>
+                        <span class="resource-featured">精选</span>
+                      </div>
+                      <div class="resource-description">市场洞察、增长实验与策略规划</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">专家</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">全体成员</span>
+                  <span class="cell-muted">12月10日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon expert">财</div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">财务分析专家</span>
+                      </div>
+                      <div class="resource-description">经营分析、预算与财务报告</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">专家</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">财务部</span>
+                  <span class="cell-muted">12月9日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon skill">
+                      <img src="http://127.0.0.1:7801/catalog/assets/skill-icons/docx.svg" alt="" />
+                    </div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">合同审阅</span>
+                      </div>
+                      <div class="resource-description">识别风险条款并输出审阅建议</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">技能</span>
+                  <span class="status-pill draft">草稿</span>
+                  <span class="cell-muted">法务部</span>
+                  <span class="cell-muted">12月8日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+
+                <div class="resource-row">
+                  <div class="resource-main">
+                    <div class="resource-icon expert">码</div>
+                    <div class="resource-copy">
+                      <div class="resource-name-line">
+                        <span class="resource-name">代码评审专家</span>
+                      </div>
+                      <div class="resource-description">审查变更、定位缺陷并给出改进建议</div>
+                    </div>
+                  </div>
+                  <span class="cell-muted">专家</span>
+                  <span class="status-pill published"><span class="status-dot"></span>已发布</span>
+                  <span class="cell-muted">研发部</span>
+                  <span class="cell-muted">12月7日</span>
+                  <i data-icon="more" class="icon-sm"></i>
+                </div>
+              </div>
+              <div class="pagination">
+                <span>显示 1–8 项，共 95 项</span>
+                <div class="page-buttons">
+                  <span class="page-button"><i data-icon="chevronLeft" class="icon-xs"></i></span>
+                  <span class="page-button active">1</span>
+                  <span class="page-button">2</span>
+                  <span class="page-button">3</span>
+                  <span class="page-button"><i data-icon="chevronRight" class="icon-xs"></i></span>
+                </div>
+              </div>
+            </section>
+
+            <aside class="card inspector">
+              <div class="inspector-head">
+                <div class="inspector-identity">
+                  <div class="inspector-icon">
+                    <img src="http://127.0.0.1:7801/catalog/assets/skill-icons/pdf.svg" alt="" />
+                  </div>
+                  <div>
+                    <h2 class="inspector-title">PDF 工具箱</h2>
+                    <div class="inspector-meta">技能 · 版本 1.4.2</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-label">说明</div>
+                <p class="inspector-description">帮助成员读取、提取、合并、转换和签署 PDF 文档，并在执行前展示将访问的文件与操作。</p>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-label">标签</div>
+                <div class="tag-row">
+                  <span class="tag">文档处理</span>
+                  <span class="tag">效率</span>
+                  <span class="tag">全体成员</span>
+                </div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-label">发布信息</div>
+                <div class="prop-list">
+                  <div class="prop-row">
+                    <span>来源</span>
+                    <span>企业自建</span>
+                  </div>
+                  <div class="prop-row">
+                    <span>维护人</span>
+                    <span>陈管理员</span>
+                  </div>
+                  <div class="prop-row">
+                    <span>最近更新</span>
+                    <span>今天 10:24</span>
+                  </div>
+                  <div class="prop-row">
+                    <span>已安装设备</span>
+                    <span>1 台</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-label">可用范围</div>
+                <div class="access-box">
+                  <div class="access-copy">
+                    <div class="access-title">全体成员可见</div>
+                    <div class="access-description">新成员加入后会自动获得该资源</div>
+                  </div>
+                  <span class="switch"></span>
+                </div>
+              </div>
+
+              <div class="inspector-section">
+                <div class="inspector-label">包含能力</div>
+                <div class="prop-list">
+                  <div class="prop-row">
+                    <span>提取文本与表格</span>
+                    <span class="tag">只读</span>
+                  </div>
+                  <div class="prop-row">
+                    <span>合并与拆分文档</span>
+                    <span class="tag">写入</span>
+                  </div>
+                  <div class="prop-row">
+                    <span>转换格式与压缩</span>
+                    <span class="tag">写入</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="inspector-spacer"></div>
+
+              <div class="inspector-actions">
+                <button class="btn" type="button">
+                  <i data-icon="eye" class="icon-sm"></i>
+                  预览
+                </button>
+                <button class="btn primary" type="button">
+                  <i data-icon="save" class="icon-sm"></i>
+                  保存更改
+                </button>
+              </div>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script src="./icons.js"></script>
+  </body>
+</html>

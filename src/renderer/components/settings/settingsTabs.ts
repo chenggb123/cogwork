@@ -1,6 +1,7 @@
 import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../../shared/featureFlags';
 export const SettingsTabId = {
   General: 'general',
+  UsageQuota: 'usageQuota',
   Appearance: 'appearance',
   DesktopCompanion: 'desktopCompanion',
   Shortcuts: 'shortcuts',
@@ -24,6 +25,7 @@ export type SettingsTab = (typeof SettingsTabId)[keyof typeof SettingsTabId];
 /** Curated flat order for the Settings sidebar. */
 export const SETTINGS_TAB_ORDER: readonly SettingsTab[] = [
   SettingsTabId.General,
+  SettingsTabId.UsageQuota,
   SettingsTabId.Appearance,
   SettingsTabId.DesktopCompanion,
   SettingsTabId.Model,
@@ -57,7 +59,11 @@ export const filterVisibleSettingsTabs = <T extends { key: SettingsTab }>(
   enterpriseUi?: Record<string, string>,
 ): T[] => (
   SETTINGS_TAB_ORDER
-    .filter((tabId) => enterpriseUi?.[`settings.${tabId}`] !== 'hide')
+    .filter((tabId) => {
+      const key = `settings.${tabId}`;
+      if (key === 'settings.model' || key === 'settings.plugins') return true;
+      return enterpriseUi?.[key] !== 'hide';
+    })
     .map((tabId) => tabsByKey.get(tabId))
     .filter((tab): tab is T => tab !== undefined)
 );

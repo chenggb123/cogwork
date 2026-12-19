@@ -64,7 +64,7 @@ const LoginShowcase: React.FC<{ paused?: boolean }> = ({ paused = false }) => {
 
   return (
     <section
-      className="login-showcase group relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl bg-[#eff6fb] text-[#28271f]"
+      className="login-showcase group relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl bg-surface-raised text-foreground"
       aria-label={i18nService.t('loginShowcaseRegionLabel')}
       aria-roledescription={i18nService.t('loginShowcaseCarousel')}
       onPointerEnter={(event) => {
@@ -93,7 +93,7 @@ const LoginShowcase: React.FC<{ paused?: boolean }> = ({ paused = false }) => {
             hidden={index !== activeIndex}
             decoding="async"
             draggable={false}
-            className="absolute inset-0 h-full w-full select-none object-cover object-center"
+            className="login-showcase-image absolute inset-0 h-full w-full select-none object-cover object-center"
           />
         ))}
       </div>
@@ -106,10 +106,10 @@ const LoginShowcase: React.FC<{ paused?: boolean }> = ({ paused = false }) => {
         <h2 className="whitespace-pre-line font-normal leading-[1.24] tracking-[-0.8px]">
           {i18nService.t(`${slide.key}Title`)}
         </h2>
-        <p className="mt-3.5 text-[13px] leading-[1.6] text-[#555348]">
+        <p className="mt-3.5 text-[13px] leading-[1.6] text-secondary">
           {i18nService.t(`${slide.key}Description`)}
         </p>
-        <span className="mt-3.5 inline-flex max-w-full items-center gap-[7px] rounded-md border border-[#28271f]/15 px-2.5 py-1.5 text-[11px] leading-[1.4] text-[#454337]">
+        <span className="mt-3.5 inline-flex max-w-full items-center gap-[7px] rounded-md border border-border px-2.5 py-1.5 text-[11px] leading-[1.4] text-secondary">
           <DocumentTextIcon className="h-[15px] w-[15px] shrink-0" aria-hidden="true" />
           <span className="sr-only">{i18nService.t('loginShowcaseResultLabel')}</span>
           <span className="truncate">{i18nService.t(`${slide.key}Result`)}</span>

@@ -18,16 +18,27 @@ import {
 import { parseAgentModelSelection } from '../../../shared/agent/modelSelection';
 import { ExpertUpgradeStatus } from '../../../shared/agent/presets';
 import { usageFailureCode, UsageOutcome, type UsageParams } from '../../../shared/analytics/usage';
+import { LocalResourceKind } from '../../../shared/resources/localInstances';
 import type { AgentManager } from '../../agentManager';
+import { deleteAgentProfileSkill, writeAgentProfileSkill } from '../../agents/agentProfileSkill';
 import { AgentAccessError } from '../../agentOwnership';
 import type { Agent, CoworkStore, CreateAgentRequest, UpdateAgentRequest } from '../../coworkStore';
-import { getLanguage } from '../../i18n';
+import { getLanguage, t } from '../../i18n';
 import type { IMGatewayManager } from '../../im';
 import { createAgentDescriptionBackfiller } from '../../libs/agentDescriptionBackfill';
 import type { CoworkEngineRouter } from '../../libs/agentEngine';
 import { pickChangedAgentPersona, writeAgentPersonaFiles } from '../../libs/agentPersonaFiles';
 import { cleanupLegacyAgentsMdIdentityBlockInWorkspace } from '../../libs/openclawAgentsMdIdentityMigration';
 import { ownershipOperationGate } from '../../ownershipOperationGate';
+import {
+  evaluateCatalogInstallPolicy,
+  markAgentLocallyModified,
+  recordAgentDeleted,
+  recordLocalAgentCreated,
+  recordPresetAgentInstalled,
+  type RemoteCatalogPolicyItem,
+} from '../../resources/localResourceLifecycle';
+import type { LocalResourceStore } from '../../resources/localResourceStore';
 import { captureExpertAccess, isExpertBusy, upgradePreset } from './upgradePreset';
 
 type SyncOpenClawConfig = (options: {
@@ -42,6 +53,7 @@ type SyncOpenClawConfig = (options: {
 export interface AgentHandlerDeps {
   captureAccount?: () => () => boolean;
   reportPresetPreparation?: (fields: UsageParams) => void;
+  onPresetInstalled?: (presetId: string) => void;
   getAgentManager: () => AgentManager;
   getCoworkStore: () => CoworkStore;
   clearLegacyModelPreference: (agentId: string) => void;
@@ -61,6 +73,9 @@ export interface AgentHandlerDeps {
       onProgress?: (preview: AgentDraftStreamPreview) => void;
     },
   ) => Promise<GenerateAgentDraftResult>;
+  getLocalResourceStore?: () => LocalResourceStore;
+  getClientVersion?: () => string;
+  getSkillsRoot?: () => string;
 }
 
 const buildLegacyIdentityCleanupFailure = (
@@ -143,6 +158,14 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
     syncOpenClawConfig,
   } = deps;
 
+  const syncProfileSkill = (agent: Agent): void => {
+    const skillsRoot = deps.getSkillsRoot?.();
+    if (!skillsRoot || agent.id === AgentId.Main) return;
+    void writeAgentProfileSkill(skillsRoot, agent).catch((error) => {
+      console.warn('[Agents] Failed to sync agent profile skill:', error);
+    });
+  };
+
   const descriptionBackfiller = createAgentDescriptionBackfiller({
     getAgentManager,
     generateAgentDraft: deps.generateAgentDraft,
@@ -180,6 +203,15 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
     async (event, request: CreateAgentRequest) => {
       try {
         const agent = getAgentManager().createAgent(request, resolveDefaultAgentModelRef());
+        syncProfileSkill(agent);
+        try {
+          const localStore = deps.getLocalResourceStore?.();
+          if (localStore && agent.id !== AgentId.Main) {
+            recordLocalAgentCreated(localStore, agent.id, resolveAgentWorkspacePath(agent.id));
+          }
+        } catch (error) {
+          console.warn('[Agents] Failed to record local agent instance:', error);
+        }
         writeNewAgentPersonaFiles(agent, resolveAgentWorkspacePath);
         syncOpenClawConfig({ reason: 'agent-created' }).catch(err => {
           console.error('[OpenClaw] config sync after agent-created failed:', err);
@@ -202,6 +234,12 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
     async (event, id: string, updates: UpdateAgentRequest) => {
       try {
         const previousAgent = getAgentManager().getAgent(id);
+        const localAgentInstance = previousAgent && previousAgent.id !== AgentId.Main
+          ? deps.getLocalResourceStore?.()?.get(LocalResourceKind.Agent, previousAgent.id)
+          : null;
+        if (localAgentInstance && !localAgentInstance.allowLocalModify) {
+          return { success: false, error: t('enterpriseResourceModificationDisabled') };
+        }
         const previousWorkingDirectory = previousAgent?.workingDirectory?.trim() || '';
         const nextWorkingDirectory = updates.workingDirectory?.trim() || '';
         const workingDirectoryChanged =
@@ -230,11 +268,29 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
           });
         }
         if (agent) {
+          syncProfileSkill(agent);
           descriptionBackfiller.scheduleForUpdatedAgent({
             previousAgent,
             nextAgent: agent,
             updates,
           });
+          const contentKeys = Object.keys(updates).filter(
+            key => key !== 'pinned' && key !== 'sortOrder',
+          );
+          if (contentKeys.length > 0 && agent.id !== AgentId.Main) {
+            try {
+              const localStore = deps.getLocalResourceStore?.();
+              if (localStore) {
+                markAgentLocallyModified(
+                  localStore,
+                  agent.id,
+                  resolveAgentWorkspacePath(agent.id),
+                );
+              }
+            } catch (error) {
+              console.warn('[Agents] Failed to mark local agent as modified:', error);
+            }
+          }
         }
         notifyAgentsChanged(event.sender, agent && updates.model !== undefined ? id : undefined);
         return { success: true, agent };
@@ -360,6 +416,18 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
       if (!result) return { success: true, deleted: false, deletedSessionIds: [] };
       if (result) {
         descriptionBackfiller.cancel(id);
+        const skillsRoot = deps.getSkillsRoot?.();
+        if (skillsRoot) {
+          void deleteAgentProfileSkill(skillsRoot, id).catch((error) => {
+            console.warn('[Agents] Failed to remove agent profile skill:', error);
+          });
+        }
+        try {
+          const localStore = deps.getLocalResourceStore?.();
+          if (localStore) recordAgentDeleted(localStore, id);
+        } catch (error) {
+          console.warn('[Agents] Failed to remove local agent instance:', error);
+        }
       }
 
       try {
@@ -463,7 +531,12 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
   });
 
   const upgrades = new Map<string, { revision: number; check: () => void; result: Promise<ExpertUpgradeStatus> }>();
-  ipcMain.handle(AgentIpcChannel.UpgradePreset, async (event, agentId: string, revision: number) => {
+  ipcMain.handle(AgentIpcChannel.UpgradePreset, async (
+    event,
+    agentId: string,
+    revision: number,
+    overwriteLocalModification?: boolean,
+  ) => {
     if (!getAgentManager().getAgent(agentId)) return ExpertUpgradeStatus.Unavailable;
     const access = captureExpertAccess(agentId, deps);
     const pending = upgrades.get(agentId);
@@ -474,7 +547,9 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
       access.check();
       return status;
     }
-    const result = upgradePreset(agentId, revision, deps, access);
+    const result = upgradePreset(agentId, revision, deps, access, {
+      overwriteLocalModification: overwriteLocalModification === true,
+    });
     upgrades.set(agentId, { revision, check: access.check, result });
     try {
       const status = await result;
@@ -510,6 +585,26 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
     try {
       const manager = getAgentManager();
       const owner = manager.captureOwner();
+      let preset: RemoteCatalogPolicyItem | undefined;
+      if (typeof manager.getExpertCatalog === 'function') {
+        const catalog = await manager.getExpertCatalog();
+        preset = catalog.experts.find(expert => expert.id === presetId);
+        const policyDecision = evaluateCatalogInstallPolicy(
+          preset,
+          preset?.version,
+          deps.getClientVersion?.(),
+        );
+        if (policyDecision.allowed === false) {
+          return fail(
+            new Error(t(
+              policyDecision.reason === 'blocked'
+                ? 'enterpriseResourceVersionBlocked'
+                : 'enterpriseClientVersionTooOld',
+            )),
+            policyDecision.reason,
+          );
+        }
+      }
       const existing = manager.listAgents().find(agent => agent.source === AgentSource.Preset && agent.presetId === presetId);
       prepareMode = existing ? existing.enabled ? PresetPreparationMode.Reuse : PresetPreparationMode.Reenable : PresetPreparationMode.Install;
       const modelSelection = parseAgentModelSelection(rawModelSelection);
@@ -520,6 +615,7 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
       );
       manager.assertCurrentOwner(owner);
       if (!agent) return fail(new Error(`Preset agent not found: ${presetId}`), 'preset_not_found');
+      syncProfileSkill(agent);
       // A reused or re-enabled instance keeps the persona its workspace already has.
       if (prepareMode === PresetPreparationMode.Install) writeNewAgentPersonaFiles(agent, resolveAgentWorkspacePath);
       manager.assertAgentAccess(agent.id);
@@ -532,8 +628,28 @@ export function registerAgentHandlers(deps: AgentHandlerDeps): void {
       if (!syncResult.success) {
         return fail(new Error(syncResult.error || 'Failed to sync preset agent'));
       }
+      try {
+        const localStore = deps.getLocalResourceStore?.();
+        if (localStore) {
+          recordPresetAgentInstalled(localStore, {
+            agentId: agent.id,
+            presetId,
+            version: preset?.version,
+            installPath: resolveAgentWorkspacePath(agent.id),
+          });
+        }
+      } catch (error) {
+        console.warn('[Agents] Failed to record preset agent instance:', error);
+      }
       notifyAgentsChanged(event.sender);
       report(UsageOutcome.Succeeded);
+      if (prepareMode === PresetPreparationMode.Install) {
+        try {
+          deps.onPresetInstalled?.(presetId);
+        } catch {
+          // Enterprise resource analytics are best-effort.
+        }
+      }
       return { success: true, agent };
     } catch (error) {
       return fail(error);

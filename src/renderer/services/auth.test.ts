@@ -24,7 +24,6 @@ import {
   mapPricingCatalogToPublicServerModels,
 } from './auth';
 import { browserLoginSession, BrowserLoginStatus } from './browserLoginSession';
-import { getPortalLoginUrl } from './endpoints';
 import { i18nService } from './i18n';
 
 afterEach(() => {
@@ -116,6 +115,36 @@ describe('pricing catalog model mapping', () => {
 });
 
 describe('authenticated server model mapping', () => {
+  test('preserves enterprise policy, default-rule and gateway route explanations', () => {
+    const [model] = mapAvailableServerModelsToModels([{
+      modelId: 'enterprise-model',
+      modelName: 'Enterprise Model',
+      provider: 'lobsterai-server',
+      apiFormat: 'openai',
+      defaultSource: 'rule',
+      defaultRuleName: '研发部默认模型',
+      selectionExplanation: {
+        access: { strategy: 'allow-policy', visibilityRestricted: false },
+        routing: { routeCount: 2, fallbackEnabled: true, weighted: true },
+      },
+    }]);
+    expect(model).toMatchObject({
+      defaultSource: 'rule',
+      defaultRuleName: '研发部默认模型',
+      selectionExplanation: {
+        access: {
+          strategy: 'allow-policy',
+          visibilityRestricted: false,
+        },
+        routing: {
+          routeCount: 2,
+          fallbackEnabled: true,
+          weighted: true,
+        },
+      },
+    });
+  });
+
   test('preserves K3 runtime, modality, token, and agentic metadata', () => {
     const [model] = mapAvailableServerModelsToModels([{
       modelId: 'kimi-k3-YoudaoInner',
@@ -140,6 +169,7 @@ describe('authenticated server model mapping', () => {
       contextWindow: 1_048_576,
       maxTokens: 8_192,
       moreModel: true,
+      recommended: true,
       accessible: true,
     }]);
 
@@ -166,6 +196,7 @@ describe('authenticated server model mapping', () => {
       contextWindow: 1_048_576,
       maxTokens: 8_192,
       moreModel: true,
+      recommended: true,
       accessible: true,
     });
   });
@@ -290,30 +321,34 @@ describe('auth-scoped renderer requests', () => {
 });
 
 describe('browser login cancellation and callback ordering', () => {
+  const enterpriseStore = {
+    get: vi.fn().mockResolvedValue({ server: { baseUrl: 'http://127.0.0.1:7801' } }),
+  };
   const setup = () => {
-    const apiFetch = vi.fn().mockResolvedValue({
-      ok: true, data: { data: { value: 'https://lobsterai.youdao.com/portal#/login' } },
-    });
+    const apiFetch = vi.fn();
     const login = vi.fn().mockResolvedValue({ success: true, redirectUrl: 'https://example.com/login' });
     const exchange = vi.fn().mockResolvedValue({ success: false });
     const cancelLogin = vi.fn().mockResolvedValue({ success: true });
     vi.stubGlobal('window', {
-      electron: { api: { fetch: apiFetch }, auth: { login, exchange, cancelLogin }, log: { fromRenderer: vi.fn() } },
+      electron: {
+        api: { fetch: apiFetch },
+        auth: { login, exchange, cancelLogin },
+        store: enterpriseStore,
+        log: { fromRenderer: vi.fn() },
+      },
     });
-    return { apiFetch, login, exchange, cancelLogin };
+    return { apiFetch, login, exchange, cancelLogin, store: enterpriseStore };
   };
 
-  test('cancel while resolving the URL prevents a delayed browser launch', async () => {
+  test('fails before opening the browser when the enterprise login URL is not configured', async () => {
     const mocks = setup();
-    let resolveLookup: (value: unknown) => void = () => {};
-    mocks.apiFetch.mockImplementationOnce(() => new Promise(resolve => { resolveLookup = resolve; }));
-    const pending = authService.login();
-    await vi.waitFor(() => expect(mocks.apiFetch).toHaveBeenCalled());
-    await authService.cancelLogin();
-    resolveLookup({ ok: true, data: { data: { value: 'https://example.com/login' } } });
-    await expect(pending).resolves.toMatchObject({ reason: AuthLoginFailureReason.Cancelled });
+    mocks.store.get.mockResolvedValueOnce(null);
+    await expect(authService.login()).rejects.toThrow('Enterprise server login URL is not configured');
     expect(mocks.login).not.toHaveBeenCalled();
-    expect(browserLoginSession.getSnapshot()).toBeNull();
+    expect(browserLoginSession.getSnapshot()).toEqual({
+      status: BrowserLoginStatus.OpenFailed,
+      url: null,
+    });
   });
 
   test('cancelled browser handoff and callback cannot reopen the wait or exchange credentials', async () => {
@@ -358,23 +393,45 @@ describe('browser login cancellation and callback ordering', () => {
 });
 
 describe('login diagnostics', () => {
+  test('uses the self-hosted enterprise login without querying the hosted login URL', async () => {
+    const apiFetch = vi.fn();
+    const login = vi.fn().mockResolvedValue({
+      success: true,
+      redirectUrl: 'http://127.0.0.1:7801/login?source=electron',
+    });
+    vi.stubGlobal('window', {
+      electron: {
+        api: { fetch: apiFetch },
+        auth: { login, cancelLogin: vi.fn().mockResolvedValue({ success: true }) },
+        store: {
+          get: vi.fn().mockResolvedValue({
+            server: { baseUrl: 'http://127.0.0.1:7801' },
+            adminConsoleUrl: 'http://127.0.0.1:7801/admin/app',
+          }),
+        },
+        log: { fromRenderer: vi.fn() },
+      },
+    });
+
+    await authService.login();
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(login).toHaveBeenCalledWith('http://127.0.0.1:7801/login');
+  });
+
   test('persists renderer lifecycle logs without including the login URL', async () => {
     const fromRenderer = vi.fn();
     const loginResult = {
       success: true,
-      redirectUrl: 'https://lobsterai.youdao.com/portal#/login?source=electron',
+      redirectUrl: 'http://127.0.0.1:7801/login?source=electron',
     };
     const login = vi.fn().mockResolvedValue(loginResult);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     vi.stubGlobal('window', {
       electron: {
-        api: {
-          fetch: vi.fn().mockResolvedValue({
-            ok: true,
-            data: { data: { value: 'https://lobsterai.youdao.com/portal#/login' } },
-          }),
-        },
+        api: { fetch: vi.fn() },
+        store: { get: vi.fn().mockResolvedValue({ server: { baseUrl: 'http://127.0.0.1:7801' } }) },
         auth: { login, cancelLogin: vi.fn().mockResolvedValue({ success: true }) },
         log: { fromRenderer },
       },
@@ -382,7 +439,7 @@ describe('login diagnostics', () => {
 
     await expect(authService.login()).resolves.toEqual(loginResult);
 
-    expect(login).toHaveBeenCalledWith('https://lobsterai.youdao.com/portal#/login');
+    expect(login).toHaveBeenCalledWith('http://127.0.0.1:7801/login');
     expect(fromRenderer).toHaveBeenCalledWith(
       'info',
       'AuthService',
@@ -393,7 +450,7 @@ describe('login diagnostics', () => {
       'AuthService',
       expect.stringMatching(/^login attempt \d+ handed off to the system browser$/),
     );
-    expect(fromRenderer.mock.calls.flat().join(' ')).not.toContain('lobsterai.youdao.com');
+    expect(fromRenderer.mock.calls.flat().join(' ')).not.toContain('127.0.0.1:7801/login');
   });
 
   test('returns the IPC failure result without throwing and records a warning', async () => {
@@ -403,12 +460,8 @@ describe('login diagnostics', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.stubGlobal('window', {
       electron: {
-        api: {
-          fetch: vi.fn().mockResolvedValue({
-            ok: true,
-            data: { data: { value: 'https://lobsterai.youdao.com/portal#/login' } },
-          }),
-        },
+        api: { fetch: vi.fn() },
+        store: { get: vi.fn().mockResolvedValue({ server: { baseUrl: 'http://127.0.0.1:7801' } }) },
         auth: { login: vi.fn().mockResolvedValue({ success: false, error: 'open failed' }) },
         log: { fromRenderer },
       },
@@ -432,15 +485,11 @@ describe('login diagnostics', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    const manualUrl = 'https://lobsterai.youdao.com/portal#/login?source=electron&state=s';
+    const manualUrl = 'http://127.0.0.1:7801/login?source=electron&state=s';
     vi.stubGlobal('window', {
       electron: {
-        api: {
-          fetch: vi.fn().mockResolvedValue({
-            ok: true,
-            data: { data: { value: 'https://lobsterai.youdao.com/portal#/login' } },
-          }),
-        },
+        api: { fetch: vi.fn() },
+        store: { get: vi.fn().mockResolvedValue({ server: { baseUrl: 'http://127.0.0.1:7801' } }) },
         auth: {
           login: vi.fn().mockResolvedValue({
             success: false,
@@ -463,16 +512,12 @@ describe('login diagnostics', () => {
   test('keeps the login wait visible until the account signs in', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     vi.spyOn(console, 'log').mockImplementation(() => {});
-    const loginUrl = 'https://lobsterai.youdao.com/portal#/login?source=electron&state=s';
+    const loginUrl = 'http://127.0.0.1:7801/login?source=electron&state=s';
     let resolveLogin: (value: { success: boolean; redirectUrl: string }) => void = () => {};
     vi.stubGlobal('window', {
       electron: {
-        api: {
-          fetch: vi.fn().mockResolvedValue({
-            ok: true,
-            data: { data: { value: 'https://lobsterai.youdao.com/portal#/login' } },
-          }),
-        },
+        api: { fetch: vi.fn() },
+        store: { get: vi.fn().mockResolvedValue({ server: { baseUrl: 'http://127.0.0.1:7801' } }) },
         auth: { login: vi.fn(() => new Promise(resolve => { resolveLogin = resolve; })) },
         log: { fromRenderer: vi.fn() },
       },
@@ -493,55 +538,6 @@ describe('login diagnostics', () => {
     expect(browserLoginSession.getSnapshot()).toBeNull();
   });
 
-  test('uses the portal login URL when the overmind lookup stalls', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'debug').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const login = vi.fn().mockResolvedValue({ success: true });
-    vi.stubGlobal('window', {
-      electron: {
-        api: { fetch: vi.fn(() => new Promise(() => {})) },
-        auth: { login, cancelLogin: vi.fn().mockResolvedValue({ success: true }) },
-        log: { fromRenderer: vi.fn() },
-      },
-    });
-
-    const pending = authService.login();
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(login).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await pending;
-
-    expect(login).toHaveBeenCalledWith(getPortalLoginUrl());
-  });
-
-  test('reuses the last resolved login URL when a later lookup stalls', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'debug').mockImplementation(() => {});
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const resolvedUrl = 'https://lobsterai.youdao.com/portal#/login?from=overmind';
-    const fetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, data: { data: { value: resolvedUrl } } })
-      .mockImplementation(() => new Promise(() => {}));
-    const login = vi.fn().mockResolvedValue({ success: true });
-    vi.stubGlobal('window', {
-      electron: {
-        api: { fetch },
-        auth: { login, cancelLogin: vi.fn().mockResolvedValue({ success: true }) },
-        log: { fromRenderer: vi.fn() },
-      },
-    });
-
-    await authService.login();
-    const pending = authService.login();
-    await vi.advanceTimersByTimeAsync(3_000);
-    await pending;
-
-    expect(login).toHaveBeenNthCalledWith(1, resolvedUrl);
-    expect(login).toHaveBeenNthCalledWith(2, resolvedUrl);
-  });
 });
 
 describe('quota checks', () => {
@@ -1470,14 +1466,14 @@ describe('auth state restoration', () => {
     expect(dispatchEvent).toHaveBeenCalledOnce();
     const toastEvent = dispatchEvent.mock.calls[0][0] as CustomEvent<string>;
     expect(toastEvent.type).toBe('app:showToast');
-    expect(toastEvent.detail).toBe('你已被移出当前团队，已退出登录。请重新登录并选择可用身份。');
+    expect(toastEvent.detail).toBe('你已被移出当前企业，已退出登录。请重新登录并选择可用身份。');
   });
 
   test('provides the enterprise membership revocation message in English', () => {
     i18nService.setLanguage('en', { persist: false });
 
     expect(i18nService.t('coworkErrorEnterpriseMembershipRevoked')).toBe(
-      'You have been removed from the current team and signed out. '
+      'You have been removed from the current enterprise and signed out. '
       + 'Sign in again to choose an available identity.',
     );
   });

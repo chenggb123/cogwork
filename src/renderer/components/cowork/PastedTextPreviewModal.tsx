@@ -6,6 +6,7 @@ import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
 import MessageCopyIcon from '../icons/MessageCopyIcon';
 import XMarkIcon from '../icons/XMarkIcon';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { countUserMessageLines } from './userMessageCollapse';
 
 interface PastedTextPreviewModalProps {
@@ -61,14 +62,12 @@ const PastedTextPreviewModal: React.FC<PastedTextPreviewModalProps> = ({ text, o
     <Modal
       onClose={onClose}
       onEscape={onClose}
-      overlayClassName="fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4"
-      className="w-full max-w-[760px]"
+      ariaLabel={i18nService.t('coworkPastedTextTitle')}
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`w-full max-w-[760px] overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={i18nService.t('coworkPastedTextTitle')}
-        className="flex max-h-[85vh] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-modal"
+        className="flex max-h-[85vh] flex-col overflow-hidden"
       >
         <header className="flex items-center gap-3 border-b border-border px-5 py-3">
           <div className="min-w-0 flex-1">

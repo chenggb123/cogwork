@@ -212,6 +212,7 @@ export const SchemaForm: React.FC<SchemaFormProps> = ({
             <p className="text-[11px] text-muted-foreground">{description}</p>
           )}
           <select
+            aria-label={hint.label}
             value={String(fieldValue || '')}
             onChange={(e) => handleChange(e.target.value)}
             onBlur={onBlur}

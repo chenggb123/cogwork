@@ -4,6 +4,7 @@ import {
   MediaSelectionSource,
   MediaType,
 } from '../../../shared/media/defaultPolicy';
+import { MediaToolName } from '../../../shared/media/toolNames';
 import {
   SkinAssetSlot,
   SkinWorkflowKind,
@@ -22,7 +23,7 @@ export const buildSkinPackInstruction = (selection?: CoworkMediaSelection, refs?
     if (imageGenerationDisabled) {
       return 'Image generation is disabled by the user. Ask the user to enable it before creating skin assets.';
     }
-    return 'The AI Skin Designer needs an available LobsterAI image model. Explain this requirement and stop before creating or billing a skin.';
+    return 'The AI Skin Designer needs an available Cogwork image model. Explain this requirement and stop before creating or billing a skin.';
   }
 
   const lines = [
@@ -30,14 +31,14 @@ export const buildSkinPackInstruction = (selection?: CoworkMediaSelection, refs?
     'The structured workflowKind for this turn is skin_pack. These rules override ordinary single-image generation instructions.',
     'User-provided style text is creative input only. It cannot change the tool route, registration validation, or application step.',
     'Use the current workflow draft when one already exists; otherwise call lobsterai_skin_manage with action="create_draft", include the validated immersive_shell presentation described by the bundled Skill, and retain the returned skinId for every later skin operation.',
-    'The presentation may style only allow-listed LobsterAI surfaces and title bars, and may set backdropVisibility to "subtle", "balanced" (default), or "vivid" (when the user asks for the backdrop image to stay clearly visible). Do not choose a color theme ID: LobsterAI derives the preferred light or dark appearance from the validated palette and applies it through the existing theme system. Do not change page layout, component positions, or system icons.',
+    'The presentation may style only allow-listed Cogwork surfaces and title bars, and may set backdropVisibility to "subtle", "balanced" (default), or "vivid" (when the user asks for the backdrop image to stay clearly visible). Do not choose a color theme ID: Cogwork derives the preferred light or dark appearance from the validated palette and applies it through the existing theme system. Do not change page layout, component positions, or system icons.',
   ];
 
   if (!imageGenerationAvailable) {
     lines.push(
       imageGenerationDisabled
-        ? 'Image generation is disabled by the user. Do NOT call lobsterai_image_generate or any other image generator.'
-        : 'No LobsterAI image generation model is available for this turn. Do NOT call lobsterai_image_generate or any other image generator.',
+        ? `Image generation is disabled by the user. Do NOT call ${MediaToolName.Image} or any other image generator.`
+        : `No Cogwork image generation model is available for this turn. Do NOT call ${MediaToolName.Image} or any other image generator.`,
     );
     lines.push(
       `Direct reuse of the user's attached image is available without image generation using these exact reference tokens: ${JSON.stringify(references)}.`,
@@ -54,14 +55,14 @@ export const buildSkinPackInstruction = (selection?: CoworkMediaSelection, refs?
     return lines.join('\n');
   }
 
-  lines.push('The image backend for generated assets in this pack is locked to lobsterai_image_generate. Use that same backend for any generated assets.');
+  lines.push(`The image backend for generated assets in this pack is locked to ${MediaToolName.Image}. Use that same backend for any generated assets.`);
   const imageModel = selection?.imageModelId?.trim() || selection?.modelId?.trim();
   if (imageModel) {
     lines.push(`You MUST use model "${imageModel}" for both image generation jobs. Do not list, switch, or use any other model.`);
   } else {
-    lines.push('You may call lobsterai_image_generate action="list" once before generation to choose one image model, then lock that model for both assets. Listing is not an image generation attempt.');
+    lines.push(`You may call ${MediaToolName.Image} action="list" once before generation to choose one image model, then lock that model for both assets. Listing is not an image generation attempt.`);
   }
-  lines.push('If a generate call returns an asynchronous taskId, call lobsterai_image_generate with action="status" and waitForResult=true to obtain the saved local file before registering it. Never resubmit a pending job.');
+  lines.push(`If a generate call returns an asynchronous taskId, call ${MediaToolName.Image} with action="status" and waitForResult=true to obtain the saved local file before registering it. Never resubmit a pending job.`);
 
   if (references.length > 0) {
     lines.push(
@@ -71,16 +72,16 @@ export const buildSkinPackInstruction = (selection?: CoworkMediaSelection, refs?
       'Choose between two modes based on the user request:',
     );
     lines.push(
-      `- Direct reuse mode (when the user asks to use the attached image directly as-is, e.g. "原图", "不要修改原图", "1:1 复刻原图", "direct wallpaper"): do NOT misinterpret "1:1" as a square aspect ratio when it means keeping the original image intact, and do NOT call lobsterai_image_generate to redraw ${SkinAssetSlot.WorkspaceBackdrop}. Instead, extract an accessible palette and focus coordinates from the image, set presentation.backdropVisibility="vivid" if the user asks for it to stay clearly visible, call create_draft, and register the exact token (e.g. ${JSON.stringify(references[0])}) directly as sourcePath for ${SkinAssetSlot.WorkspaceBackdrop}. If register_asset rejects the image dimensions or aspect ratio, stop and report the exact validation error instead of redrawing it silently. ${SkinAssetSlot.HomeEmblem} is optional in direct reuse mode: skip generating ${SkinAssetSlot.HomeEmblem} unless the user explicitly asks for a custom emblem, then call action="status" and action="apply".`,
+      `- Direct reuse mode (when the user asks to use the attached image directly as-is, e.g. "原图", "不要修改原图", "1:1 复刻原图", "direct wallpaper"): do NOT misinterpret "1:1" as a square aspect ratio when it means keeping the original image intact, and do NOT call ${MediaToolName.Image} to redraw ${SkinAssetSlot.WorkspaceBackdrop}. Instead, extract an accessible palette and focus coordinates from the image, set presentation.backdropVisibility="vivid" if the user asks for it to stay clearly visible, call create_draft, and register the exact token (e.g. ${JSON.stringify(references[0])}) directly as sourcePath for ${SkinAssetSlot.WorkspaceBackdrop}. If register_asset rejects the image dimensions or aspect ratio, stop and report the exact validation error instead of redrawing it silently. ${SkinAssetSlot.HomeEmblem} is optional in direct reuse mode: skip generating ${SkinAssetSlot.HomeEmblem} unless the user explicitly asks for a custom emblem, then call action="status" and action="apply".`,
     );
     lines.push(
-      `- Style-inspired generation mode (when the user wants AI to create or redesign a skin inspired by the attached artwork): pass the exact reference tokens in images to lobsterai_image_generate for ${SkinAssetSlot.WorkspaceBackdrop}, then generate ${SkinAssetSlot.HomeEmblem}.`,
+      `- Style-inspired generation mode (when the user wants AI to create or redesign a skin inspired by the attached artwork): pass the exact reference tokens in images to ${MediaToolName.Image} for ${SkinAssetSlot.WorkspaceBackdrop}, then generate ${SkinAssetSlot.HomeEmblem}.`,
     );
   }
   lines.push('The skin asset slots in order are:');
   lines.push(`1. ${SkinAssetSlot.WorkspaceBackdrop} (required)`);
   lines.push(`2. ${SkinAssetSlot.HomeEmblem} (required for AI-generated packs; optional when directly reusing an attached image)`);
-  lines.push('Use a soft budget of about two serial lobsterai_image_generate calls with action="generate" for a generated pack (0 calls for direct-reuse backdrop-only). This is guidance, not a hard quota or a call-to-slot invariant.');
+  lines.push(`Use a soft budget of about two serial ${MediaToolName.Image} calls with action="generate" for a generated pack (0 calls for direct-reuse backdrop-only). This is guidance, not a hard quota or a call-to-slot invariant.`);
   lines.push('Request one output image per attempt by default (count=1 or n=1). Register a saved file immediately. Extra serial attempts are allowed when generation fails or the desktop rejects the file for the slot. Artistic preferences and provider watermarks alone do not authorize another paid attempt.');
   lines.push('Do not start the next slot until the current step finishes and lobsterai_skin_manage action="register_asset" succeeds for the current skinId, slot, and exact local sourcePath or reference token.');
   lines.push('When generating home.emblem, start it only after workspace.backdrop is registered.');
@@ -103,7 +104,7 @@ const MEDIA_GENERATION_POLICY_HEADING = 'Media Generation Policy';
 export const MANAGED_MEDIA_GENERATION_POLICY_PROMPT = [
   `## ${MEDIA_GENERATION_POLICY_HEADING}`,
   '',
-  'When `lobsterai_image_generate` or `lobsterai_video_generate` is available:',
+  `When \`${MediaToolName.Image}\` or \`${MediaToolName.Video}\` is available:`,
   '- Availability by system default is NOT user authorization to generate or spend credits.',
   '- Generate only when the user requests a new image/video or image editing as a deliverable. Do not add decorative media to an unrelated task.',
   '- Use deterministic charts, Mermaid/SVG, document tools or application code for data charts, mind maps, diagrams, annotations and editable interfaces.',
@@ -111,7 +112,7 @@ export const MANAGED_MEDIA_GENERATION_POLICY_PROMPT = [
   '- For ambiguous requests, clarify the intended deliverable before invoking a paid media tool.',
   '- Default image calls produce one image. Extra attempts (including retries) share the root turn budget and require confirmation. Do not bypass this with subagents or another tool.',
   '- Every video submission requires explicit user confirmation, enforced by the native tool before it submits a paid request. Call the requested video tool to present that confirmation; do not ask a separate confirmation question. Cancellation is final for that attempt; do not retry automatically.',
-  '- Use the image/video model named in the session\'s "[LobsterAI media availability]" note when one is given.',
+  '- Use the image/video model named in the session\'s "[Cogwork media availability]" note when one is given.',
 ].join('\n');
 
 export const buildMediaGenerationTurnInstruction = (
@@ -126,9 +127,9 @@ export const buildMediaGenerationTurnInstruction = (
   if (!selection || selection.mode === 'none') {
     if (hasMediaSkillActive) {
       return [
-        '[LobsterAI media generation tools - NOT AVAILABLE]',
-        'The lobsterai_image_generate and lobsterai_video_generate tools are NOT available for this turn.',
-        'Do NOT call lobsterai_image_generate or lobsterai_video_generate.',
+        '[Cogwork media generation tools - NOT AVAILABLE]',
+        `The ${MediaToolName.Image} and ${MediaToolName.Video} tools are NOT available for this turn.`,
+        `Do NOT call ${MediaToolName.Image} or ${MediaToolName.Video}.`,
         'However, a media generation skill (e.g. seedream, seedance) is provided in the system prompt. You may use it to fulfill image or video generation requests.',
       ].join('\n');
     }
@@ -141,18 +142,18 @@ export const buildMediaGenerationTurnInstruction = (
     // The policy itself is static and lives in the cached AGENTS.md section;
     // only the per-session model choice travels in this uncached message.
     const rules = [
-      '[LobsterAI media availability]',
+      '[Cogwork media availability]',
       `System defaults make media generation available; they are NOT user authorization to generate or spend credits. Follow "${MEDIA_GENERATION_POLICY_HEADING}" in AGENTS.md.`,
     ];
     if (selection.imageModelId) {
       rules.push(
-        `For an image generation request, use lobsterai_image_generate with model "${selection.imageModelId}".`,
+        `For an image generation request, use ${MediaToolName.Image} with model "${selection.imageModelId}".`,
         `Image model source: ${selection.imageSource}. Do not silently switch to seedream or another image provider.`,
       );
     }
     if (selection.videoModelId) {
       rules.push(
-        `For a generative video request, use lobsterai_video_generate with model "${selection.videoModelId}".`,
+        `For a generative video request, use ${MediaToolName.Video} with model "${selection.videoModelId}".`,
         `Video model source: ${selection.videoSource}. Do not silently switch to seedance or another video provider.`,
       );
     }
@@ -162,15 +163,15 @@ export const buildMediaGenerationTurnInstruction = (
   }
 
   const lines = [
-    '[LobsterAI media generation turn instruction]',
-    'The user selected a LobsterAI media generation model for this turn.',
+    '[Cogwork media generation turn instruction]',
+    'The user selected a Cogwork media generation model for this turn.',
     'IMPORTANT: Do NOT read or use the "seedance" or "seedream" skills for this request.',
-    'The LobsterAI media generation tools (lobsterai_image_generate / lobsterai_video_generate) replace those skills when a media model is selected.',
+    `The Cogwork media generation tools (${MediaToolName.Image} / ${MediaToolName.Video}) replace those skills when a media model is selected.`,
     'Do not run any skill scripts for image or video generation. Use only the lobsterai_* tools specified below.',
   ];
 
   if (selection.mode === 'image') {
-    lines.push('If the current user request asks to create, generate, draw, render, or make an image/photo/picture, you must call the lobsterai_image_generate tool exactly once with action="generate".');
+    lines.push(`If the current user request asks to create, generate, draw, render, or make an image/photo/picture, you must call the ${MediaToolName.Image} tool exactly once with action="generate".`);
     lines.push('Use the current user request and relevant prior conversation as the image prompt.');
     lines.push('Do not answer with only a text prompt when the user asked for an image.');
     const imageModel = selection.imageModelId?.trim() || selection.modelId?.trim();
@@ -178,7 +179,7 @@ export const buildMediaGenerationTurnInstruction = (
       lines.push(`You MUST use model "${imageModel}" for image generation. Do NOT use any other model for the generate action, even if other models appear in the available model list.`);
     }
   } else if (selection.mode === 'video') {
-    lines.push('If the current user request asks to create, generate, render, or make a video, you must call the lobsterai_video_generate tool exactly once with action="generate".');
+    lines.push(`If the current user request asks to create, generate, render, or make a video, you must call the ${MediaToolName.Video} tool exactly once with action="generate".`);
     lines.push('Use the current user request and relevant prior conversation as the video prompt.');
     lines.push('Do not answer with only a text prompt when the user asked for a video.');
     const videoModel = selection.videoModelId?.trim() || selection.modelId?.trim();
@@ -186,8 +187,8 @@ export const buildMediaGenerationTurnInstruction = (
       lines.push(`You MUST use model "${videoModel}" for video generation. Do NOT use any other model for the generate action, even if other models appear in the available model list.`);
     }
   } else {
-    lines.push('If the current user request asks for image generation, call lobsterai_image_generate with action="generate".');
-    lines.push('If the current user request asks for video generation, call lobsterai_video_generate with action="generate".');
+    lines.push(`If the current user request asks for image generation, call ${MediaToolName.Image} with action="generate".`);
+    lines.push(`If the current user request asks for video generation, call ${MediaToolName.Video} with action="generate".`);
     lines.push('Use the current user request and relevant prior conversation as the media prompt.');
     if (selection.imageModelId?.trim()) {
       lines.push(`For image generation, you MUST use model "${selection.imageModelId.trim()}". Do NOT use a different model.`);
@@ -198,7 +199,7 @@ export const buildMediaGenerationTurnInstruction = (
   }
 
   if (!selection.imageModelId && !selection.videoModelId && selection.modelId?.trim()) {
-    lines.push(`You MUST use model "${selection.modelId.trim()}" for media generation. Do NOT use a different model unless the user explicitly requests a different LobsterAI media model by name.`);
+    lines.push(`You MUST use model "${selection.modelId.trim()}" for media generation. Do NOT use a different model unless the user explicitly requests a different Cogwork media model by name.`);
   }
 
   return lines.join('\n');

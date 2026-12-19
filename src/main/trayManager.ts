@@ -158,11 +158,13 @@ export function createTray(getWindow: () => BrowserWindow | null, actions?: Tray
   let icon = nativeImage.createFromPath(iconPath);
 
   if (process.platform === 'darwin') {
-    icon.setTemplateImage(false);
+    // The asset is a black + alpha template image, so macOS tints it for light
+    // and dark menu bars instead of showing a fixed colour mark.
+    icon.setTemplateImage(true);
     // Keep the tray icon within macOS menu bar bounds.
     if (icon.getSize().height > 18) {
       icon = icon.resize({ height: 18 });
-      icon.setTemplateImage(false);
+      icon.setTemplateImage(true);
     }
   }
 

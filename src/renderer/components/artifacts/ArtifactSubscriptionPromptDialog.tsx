@@ -25,8 +25,6 @@ interface ArtifactSubscriptionPromptDialogProps {
   reason: ArtifactSubscriptionBlockReason;
   onCancel: () => void;
   onLogin: () => void;
-  onSubscribe: () => void;
-  onLearnBenefits?: () => void;
   analyticsAttempt?: PublishingAnalyticsAttemptContext | null;
 }
 
@@ -35,8 +33,6 @@ const ArtifactSubscriptionPromptDialog = ({
   reason,
   onCancel,
   onLogin,
-  onSubscribe,
-  onLearnBenefits = onSubscribe,
   analyticsAttempt,
 }: ArtifactSubscriptionPromptDialogProps) => {
   const initialButtonRef = useRef<HTMLButtonElement>(null);
@@ -48,8 +44,6 @@ const ArtifactSubscriptionPromptDialog = ({
   const titleId = useId();
   const descriptionId = useId();
   const copyKeys = getArtifactSubscriptionPromptCopyKeys(feature, reason);
-  const isEnterpriseUnavailable =
-    reason === ArtifactSubscriptionBlockReason.EnterpriseUnavailable;
   const isLoginRequired = reason === ArtifactSubscriptionBlockReason.LoginRequired;
   const resourcePolicy = feature === ArtifactSubscriptionFeature.Share
     ? trialPolicy?.file
@@ -146,7 +140,6 @@ const ArtifactSubscriptionPromptDialog = ({
       onClose={handleClose}
       initialFocusRef={initialButtonRef}
       maxWidthClassName={!isLoginRequired ? 'max-w-[420px]' : 'max-w-[448px]'}
-      overlayClassName="fixed inset-0 z-[10000] flex items-center justify-center bg-black/35 p-4"
     >
       <div className={!isLoginRequired ? 'p-6' : 'px-8 py-9'}>
         {!isLoginRequired ? (
@@ -167,24 +160,8 @@ const ArtifactSubscriptionPromptDialog = ({
                 onClick={handleClose}
                 className="rounded-md border border-border px-3 py-1.5 text-sm text-secondary transition-colors hover:bg-surface hover:text-foreground"
               >
-                {i18nService.t('cancel')}
+                {i18nService.t('featureUnavailableAcknowledge')}
               </button>
-              {!isEnterpriseUnavailable && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    reportAction(
-                      PublishingAnalyticsActionType.Click,
-                      PublishingAnalyticsCtaId.Primary,
-                      PublishingAnalyticsTarget.Pricing,
-                    );
-                    onSubscribe();
-                  }}
-                  className="ml-2 rounded-md bg-action px-3 py-1.5 text-sm text-action-foreground transition-colors hover:bg-action-hover"
-                >
-                  {i18nService.t('subscriptionGateOpenAction')}
-                </button>
-              )}
             </div>
           </>
         ) : (
@@ -214,20 +191,6 @@ const ArtifactSubscriptionPromptDialog = ({
                 className="h-11 rounded-lg bg-action px-5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
               >
                 {i18nService.t('publishingTrialLoginAction')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  reportAction(
-                    PublishingAnalyticsActionType.Click,
-                    PublishingAnalyticsCtaId.Secondary,
-                    PublishingAnalyticsTarget.LearnBenefits,
-                  );
-                  onLearnBenefits();
-                }}
-                className="self-center text-sm text-muted transition-colors hover:text-foreground"
-              >
-                {i18nService.t('publishingTrialLearnBenefits')}
               </button>
             </div>
           </>

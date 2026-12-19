@@ -86,12 +86,12 @@ describe('codown release configuration and artifacts', () => {
 
   test('publishes simple names and isolates silent payloads', () => {
     expect(artifactPlan(identity).map((artifact: { name: string }) => artifact.name)).toEqual([
-      'lobsterai-2026.9.14.exe', 'lobsterai-2026.9.14-web.exe', 'lobsterai-2026.9.14.nsis.7z',
+      'cogwork-2026.9.14.exe', 'cogwork-2026.9.14-web.exe', 'cogwork-2026.9.14.nsis.7z',
     ]);
     expect(artifactPlan({ ...identity, silent: true }).map((artifact: { name: string }) => artifact.name)).toEqual([
-      'lobsterai-2026.9.14-silent.exe', 'lobsterai-2026.9.14-web-silent.exe', 'lobsterai-2026.9.14-silent.nsis.7z',
+      'cogwork-2026.9.14-silent.exe', 'cogwork-2026.9.14-web-silent.exe', 'cogwork-2026.9.14-silent.nsis.7z',
     ]);
-    expect(artifactPlan({ ...identity, target: ReleaseTarget.MacArm64 })[0].name).toBe('lobsterai-2026.9.14-arm64.dmg');
+    expect(artifactPlan({ ...identity, target: ReleaseTarget.MacArm64 })[0].name).toBe('cogwork-2026.9.14-arm64.dmg');
   });
 
   test('rejects path traversal and non-Windows silent builds', () => {
@@ -101,9 +101,9 @@ describe('codown release configuration and artifacts', () => {
   });
 
   test.each([
-    { target: ReleaseTarget.MacArm64, silent: false, names: ['lobsterai-2026.9.14-arm64.dmg'] },
-    { target: ReleaseTarget.WinWeb, silent: true, names: ['lobsterai-2026.9.14-silent.exe', 'lobsterai-2026.9.14-web-silent.exe', 'lobsterai-2026.9.14-silent.nsis.7z'] },
-    { target: ReleaseTarget.LinuxX64, silent: false, names: ['lobsterai-2026.9.14-x64.AppImage', 'lobsterai-2026.9.14-amd64.deb'] },
+    { target: ReleaseTarget.MacArm64, silent: false, names: ['cogwork-2026.9.14-arm64.dmg'] },
+    { target: ReleaseTarget.WinWeb, silent: true, names: ['cogwork-2026.9.14-silent.exe', 'cogwork-2026.9.14-web-silent.exe', 'cogwork-2026.9.14-silent.nsis.7z'] },
+    { target: ReleaseTarget.LinuxX64, silent: false, names: ['cogwork-2026.9.14-x64.AppImage', 'cogwork-2026.9.14-amd64.deb'] },
   ])('records final download and manual deployment URLs for $target', async ({ target, silent, names }) => {
     const root = temporary();
     const output = path.join(root, 'output');
@@ -165,8 +165,8 @@ describe.skipIf(!hasSvn)('codown real SVN integration', () => {
     expect(second.uploaded).toEqual([]);
     expect(second.reused).toHaveLength(3);
     expect(command('svnlook', ['youngest', repository]).trim()).toBe('1');
-    const remotePayload = command('svn', ['cat', `${config.svnUrl}/${identity.keyfrom}/lobsterai-${identity.version}.nsis.7z`]);
-    expect(remotePayload).toBe(`fixture:lobsterai-${identity.version}.nsis.7z`);
+    const remotePayload = command('svn', ['cat', `${config.svnUrl}/${identity.keyfrom}/cogwork-${identity.version}.nsis.7z`]);
+    expect(remotePayload).toBe(`fixture:cogwork-${identity.version}.nsis.7z`);
   });
 
   test('dry run performs no working-copy mutation or commit', async () => {
@@ -276,9 +276,9 @@ describe.skipIf(!hasSvn)('codown real SVN integration', () => {
     const fetchImpl = vi.fn(async (url: string) => new Response(fs.readFileSync(path.join(path.dirname(manifestPath), path.basename(new URL(url).pathname)))));
     await verifyManifest(manifestPath, { fetchImpl });
     expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14.exe`,
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14-web.exe`,
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14.nsis.7z`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14.exe`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14-web.exe`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14.nsis.7z`,
     ]);
   });
 });
@@ -308,7 +308,7 @@ describe('codown build orchestration and online verification', () => {
     const version = require('../package.json').version;
     expect(probe).toEqual({
       args: ['run', 'dist:win'],
-      url: `${baseUrl}/${identity.keyfrom}/lobsterai-${version}-silent.nsis.7z`,
+      url: `${baseUrl}/${identity.keyfrom}/cogwork-${version}-silent.nsis.7z`,
       targets: ['nsis', 'nsis-web'],
       output,
     });
@@ -330,9 +330,9 @@ describe('codown build orchestration and online verification', () => {
     const manifest = await readManifest(manifestPath);
     expect(manifest.deploymentTicketUrl).toBe(ticketUrl);
     expect(manifest.artifacts.map((artifact: { downloadUrl: string }) => artifact.downloadUrl)).toEqual([
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14.exe`,
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14-web.exe`,
-      `${baseUrl}/${identity.keyfrom}/lobsterai-2026.9.14.nsis.7z`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14.exe`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14-web.exe`,
+      `${baseUrl}/${identity.keyfrom}/cogwork-2026.9.14.nsis.7z`,
     ]);
     expect(fs.readdirSync(path.join(root, '.work'))).toEqual([]);
   });
@@ -370,6 +370,6 @@ describe('codown build orchestration and online verification', () => {
   });
 
   test('publishes the payload as a dependency rather than a user installer', () => {
-    expect(artifactPlan(identity).find((artifact: { kind: string }) => artifact.kind === ArtifactKind.Payload)?.name).toBe('lobsterai-2026.9.14.nsis.7z');
+    expect(artifactPlan(identity).find((artifact: { kind: string }) => artifact.kind === ArtifactKind.Payload)?.name).toBe('cogwork-2026.9.14.nsis.7z');
   });
 });

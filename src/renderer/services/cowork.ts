@@ -36,10 +36,16 @@ import type { CoworkMessageRailIndexItem } from '../../shared/cowork/rail';
 import type { CoworkSelectedTextSnippet } from '../../shared/cowork/selectedText';
 import type { CoworkSessionFilterQuery } from '../../shared/cowork/sessionFilter';
 import {
+  CoworkSteerRejectReason,
   type CoworkSteerRequest,
   CoworkSteerStatus,
 } from '../../shared/cowork/steer';
 import { isDshApprovalRequestId } from '../../shared/dshEngine/hostConstants';
+import {
+  type EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionCode,
+  SensitiveDataAction,
+} from '../../shared/enterpriseAccount/sensitiveDataPolicy';
 import { MediaProtocol } from '../../shared/media/constants';
 import type { ModelPresetId } from '../../shared/modelPresets/constants';
 import {
@@ -58,6 +64,7 @@ import {
   resolveSessionRecoveryPresentation,
   SESSION_RECOVERY_NOTICE_HIGHLIGHT_EVENT,
 } from '../components/cowork/sessionRecoveryPresentation';
+import { ToastTone } from '../components/Toast';
 import { store } from '../store';
 import { sameAccountContext } from '../store/accountSessionBoundary';
 import { clearSessionArtifacts } from '../store/slices/artifactSlice';
@@ -129,12 +136,14 @@ import type {
 } from '../types/cowork';
 import { CoworkSessionStatusValue } from '../types/cowork';
 import { clearSettledMessageMarkdown } from '../utils/settledMessageMarkdown';
+import { emitErrorToast, emitToast } from '../utils/toast';
 import { accountBoundRequest } from './accountBoundRequest';
 import { CoworkQueuedFollowUpCoordinator } from './coworkQueuedFollowUpCoordinator';
 import {
   getPreservedMessageWindow,
   shouldReloadCurrentSessionForChange,
 } from './coworkSessionRefreshPolicy';
+import { requestEnterpriseSensitiveDataDecision } from './enterpriseSensitiveDataPrompt';
 import { i18nService } from './i18n';
 import { restoreNativeQuestionPermissions } from './nativeQuestionRecovery';
 import { reportOnboardingAction } from './onboardingAnalytics';
@@ -700,9 +709,7 @@ class CoworkService {
         store.dispatch(updateSessionStatus({ sessionId, status: 'running' }));
         this.setCurrentSessionStreaming(sessionId, true, 'stream_error_still_running');
         this.queuedFollowUpCoordinator.handleSessionRunning(sessionId);
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('coworkSessionStillRunning'),
-        }));
+        emitToast(i18nService.t('coworkSessionStillRunning'), ToastTone.Warning);
         return;
       }
       this.flushPendingStreamMessageUpdates(sessionId, { markRunning: false });
@@ -974,16 +981,14 @@ class CoworkService {
       }
       console.warn(`[CoworkService] manual context compaction failed for session ${sessionId}: ${result.error ?? 'Unknown error'}`);
       if (result.error) {
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: result.error,
-        }));
+        emitErrorToast(result.error);
       }
       return false;
     } catch (error) {
       console.warn(`[CoworkService] manual context compaction failed for session ${sessionId}:`, error);
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: error instanceof Error ? error.message : 'Failed to compact context',
-      }));
+      emitErrorToast(
+        error instanceof Error ? error.message : 'Failed to compact context',
+      );
       return false;
     } finally {
       // A retry after the timeout owns its own guard and click time.
@@ -1373,9 +1378,40 @@ class CoworkService {
 
     const account = store.getState().auth;
     const analytics = beginTaskSubmission(options.agentId);
+    const submissionId = crypto.randomUUID();
+    const start = (approval?: EnterpriseSensitiveDataApproval) => accountBoundRequest(
+      () => cowork.startSession({
+        ...options,
+        analytics,
+        submissionId,
+        ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+      }),
+    );
     let result: Awaited<ReturnType<typeof cowork.startSession>>;
     try {
-      result = await accountBoundRequest(() => cowork.startSession({ ...options, analytics, submissionId: crypto.randomUUID() }));
+      result = await start();
+      if (
+        result.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+        && result.enterpriseSensitiveData
+        && 'token' in result.enterpriseSensitiveData
+      ) {
+        const challenge = result.enterpriseSensitiveData;
+        if (sameAccountContext(account, store.getState().auth)) store.dispatch(setStreaming(false));
+        const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+        if (
+          decision !== SensitiveDataAction.Allow
+          && decision !== SensitiveDataAction.Redact
+        ) {
+          finishTaskSubmission(analytics, undefined, 'enterprise_sensitive_data_cancelled');
+          return { success: false, session: null };
+        }
+        if (!sameAccountContext(account, store.getState().auth)) {
+          finishTaskSubmission(analytics, undefined, 'account_changed');
+          return { success: false, session: null };
+        }
+        store.dispatch(setStreaming(true));
+        result = await start({ token: challenge.token, action: decision });
+      }
     } catch (error) {
       finishTaskSubmission(analytics, undefined, error);
       if (sameAccountContext(account, store.getState().auth)) store.dispatch(setStreaming(false));
@@ -1398,7 +1434,7 @@ class CoworkService {
     // Show a user-visible error when session start fails
     if (result.error) {
       const errorContent = resolveSessionRequestErrorMessage(result.error, result.code, result.engineStatus);
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: errorContent }));
+      emitErrorToast(errorContent);
     }
 
     store.dispatch(setStreaming(false));
@@ -1434,9 +1470,7 @@ class CoworkService {
     const state = store.getState().cowork;
     if (state.compactingSessionIds.includes(options.sessionId)) {
       console.debug(`[CoworkService] continue was ignored because manual context compaction is running for session ${options.sessionId}.`);
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkContextCompactingSendBlocked'),
-      }));
+      emitToast(i18nService.t('coworkContextCompactingSendBlocked'), ToastTone.Warning);
       return false;
     }
 
@@ -1448,27 +1482,31 @@ class CoworkService {
 
     const account = store.getState().auth;
     const analytics = beginTaskSubmission(undefined, options.sessionId);
-    const result = await accountBoundRequest(() => cowork.continueSession({
-      retryMessageId: options.retryMessageId,
-      submissionId: options.submissionId ?? crypto.randomUUID(),
-      analytics,
-      sessionId: options.sessionId,
-      prompt: options.prompt,
-      systemPrompt: options.systemPrompt,
-      activeSkillIds: options.activeSkillIds,
-      inheritedSkillIds: options.inheritedSkillIds,
-      runtimeSkillIds: options.runtimeSkillIds,
-      kitIds: options.kitIds,
-      kitReferences: options.kitReferences,
-      resolvedKitCapabilities: options.resolvedKitCapabilities,
-      imageAttachments: options.imageAttachments,
-      localInput: options.localInput,
-      stagedAttachments: options.stagedAttachments,
-      mediaSelection: options.mediaSelection,
-      mediaReferences: options.mediaReferences,
-      selectedTextSnippets: options.selectedTextSnippets,
-      browserAnnotations: options.browserAnnotations,
-    })).catch(async error => {
+    const submissionId = options.submissionId ?? crypto.randomUUID();
+    const send = (approval?: EnterpriseSensitiveDataApproval) => accountBoundRequest(
+      () => cowork.continueSession({
+        retryMessageId: options.retryMessageId,
+        submissionId,
+        analytics,
+        sessionId: options.sessionId,
+        prompt: options.prompt,
+        systemPrompt: options.systemPrompt,
+        activeSkillIds: options.activeSkillIds,
+        inheritedSkillIds: options.inheritedSkillIds,
+        runtimeSkillIds: options.runtimeSkillIds,
+        kitIds: options.kitIds,
+        kitReferences: options.kitReferences,
+        resolvedKitCapabilities: options.resolvedKitCapabilities,
+        imageAttachments: options.imageAttachments,
+        localInput: options.localInput,
+        stagedAttachments: options.stagedAttachments,
+        mediaSelection: options.mediaSelection,
+        mediaReferences: options.mediaReferences,
+        selectedTextSnippets: options.selectedTextSnippets,
+        browserAnnotations: options.browserAnnotations,
+        ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+      }),
+    ).catch(async error => {
       finishTaskSubmission(analytics, undefined, error);
       if (sameAccountContext(account, store.getState().auth)) {
         if (options.submissionId) {
@@ -1479,6 +1517,47 @@ class CoworkService {
       }
       throw error;
     });
+    let result = await send();
+    if (
+      result.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+      && result.enterpriseSensitiveData
+      && 'token' in result.enterpriseSensitiveData
+    ) {
+      const challenge = result.enterpriseSensitiveData;
+      if (!options.submissionId) {
+        this.setCurrentSessionStreaming(options.sessionId, false, 'enterprise_sensitive_data_confirmation');
+        store.dispatch(updateSessionStatus({
+          sessionId: options.sessionId,
+          status: CoworkSessionStatusValue.Idle,
+        }));
+      }
+      const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+      if (
+        decision !== SensitiveDataAction.Allow
+        && decision !== SensitiveDataAction.Redact
+      ) {
+        finishTaskSubmission(analytics, undefined, 'enterprise_sensitive_data_cancelled');
+        if (options.submissionId) {
+          store.dispatch(markFollowUpUnsent({
+            sessionId: options.sessionId,
+            submissionId: options.submissionId,
+          }));
+        }
+        return false;
+      }
+      if (!sameAccountContext(account, store.getState().auth)) {
+        finishTaskSubmission(analytics, undefined, 'account_changed');
+        return false;
+      }
+      if (!options.submissionId) {
+        this.setCurrentSessionStreaming(options.sessionId, true, 'continue_session_requested');
+        store.dispatch(updateSessionStatus({
+          sessionId: options.sessionId,
+          status: CoworkSessionStatusValue.Running,
+        }));
+      }
+      result = await send({ token: challenge.token, action: decision });
+    }
     finishTaskSubmission(analytics, result.success ? options.sessionId : undefined, result.code ?? result.error);
     if (result.cancelled && options.submissionId) {
       store.dispatch(setFollowUpPhase({ sessionId: options.sessionId, submissionId: options.submissionId, phase: FollowUpPhase.Cancelled }));
@@ -1505,9 +1584,7 @@ class CoworkService {
               window.dispatchEvent(new CustomEvent(SESSION_RECOVERY_NOTICE_HIGHLIGHT_EVENT, {
                 detail: { sessionId: options.sessionId },
               }));
-              window.dispatchEvent(new CustomEvent('app:showToast', {
-                detail: i18nService.t(recovery.primaryNoticeKey),
-              }));
+              emitToast(i18nService.t(recovery.primaryNoticeKey), ToastTone.Warning);
             } else if (!currentMatches || !hasTrailingRecoveryRequiredMessage(currentMatches.messages)) {
               store.dispatch(addMessage({
                 sessionId: options.sessionId,
@@ -1563,9 +1640,7 @@ class CoworkService {
     const cowork = window.electron?.cowork;
     if (!cowork?.submitSteer) {
       console.error('Cowork steer API not available');
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkSteerUnavailable'),
-      }));
+      emitErrorToast(i18nService.t('coworkSteerUnavailable'));
       return false;
     }
 
@@ -1593,11 +1668,15 @@ class CoworkService {
     );
 
     try {
-      const result = await accountBoundRequest(async () => cowork.submitSteer({
-        ...options,
-        text,
-      }));
-      const currentAuthState = store.getState().auth;
+      const send = (approval?: EnterpriseSensitiveDataApproval) => accountBoundRequest(
+        async () => cowork.submitSteer({
+          ...options,
+          text,
+          ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+        }),
+      );
+      let result = await send();
+      let currentAuthState = store.getState().auth;
       if (
         currentAuthState.ownerAccountKey !== authStateAtStart.ownerAccountKey
         || currentAuthState.accountGeneration !== authStateAtStart.accountGeneration
@@ -1607,6 +1686,35 @@ class CoworkService {
           `discarded steer ${options.clientSteerId} response after the account changed`,
         );
         return false;
+      }
+      if (
+        result?.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+        && result.enterpriseSensitiveData
+        && 'token' in result.enterpriseSensitiveData
+      ) {
+        const challenge = result.enterpriseSensitiveData;
+        const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+        if (
+          decision !== SensitiveDataAction.Allow
+          && decision !== SensitiveDataAction.Redact
+        ) {
+          store.dispatch(updateSteerStatus({
+            sessionId: options.sessionId,
+            steerId: options.clientSteerId,
+            status: CoworkSteerStatus.Rejected,
+            error: i18nService.t('enterpriseSensitiveDataCancelSend'),
+            reason: CoworkSteerRejectReason.Unknown,
+          }));
+          return false;
+        }
+        currentAuthState = store.getState().auth;
+        if (
+          currentAuthState.ownerAccountKey !== authStateAtStart.ownerAccountKey
+          || currentAuthState.accountGeneration !== authStateAtStart.accountGeneration
+        ) {
+          return false;
+        }
+        result = await send({ token: challenge.token, action: decision });
       }
       if (result?.success && result.status === CoworkSteerStatus.Accepted) {
         store.dispatch(updateSteerStatus({
@@ -1629,7 +1737,7 @@ class CoworkService {
         error,
         reason: result?.reason,
       }));
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: error }));
+      emitErrorToast(error);
       this.logDiagnostic(
         'warn',
         `steer ${options.clientSteerId} rejected for session ${options.sessionId}; `
@@ -1651,7 +1759,7 @@ class CoworkService {
         status: CoworkSteerStatus.Rejected,
         error: message,
       }));
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+      emitErrorToast(message);
       this.logDiagnostic(
         'error',
         `steer ${options.clientSteerId} failed for session ${options.sessionId}; error=${message}`,
@@ -1668,9 +1776,7 @@ class CoworkService {
   ): Promise<boolean> {
     const cowork = window.electron?.cowork;
     if (!cowork?.submitBtw || !cowork.onStreamBtwResult) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkBtwUnavailable'),
-      }));
+      emitErrorToast(i18nService.t('coworkBtwUnavailable'));
       this.logDiagnostic(
         'warn',
         `[CoworkBtw] API unavailable for session ${options.sessionId}`,
@@ -1693,9 +1799,7 @@ class CoworkService {
     const existing = store.getState().cowork.btwThreadsBySessionId[options.sessionId]
       ?.entries.find(entry => entry.status === CoworkBtwStatus.Pending);
     if (existing) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkBtwAlreadyPending'),
-      }));
+      emitToast(i18nService.t('coworkBtwAlreadyPending'), ToastTone.Warning);
       this.logDiagnostic(
         'debug',
         `[CoworkBtw] ignored duplicate submission for session ${options.sessionId}; pending=${existing.runId}`,
@@ -1719,11 +1823,40 @@ class CoworkService {
     );
 
     try {
-      const result = await accountBoundRequest(async () => cowork.submitBtw({
-        sessionId: options.sessionId,
-        runId: options.runId,
-        question,
-      }));
+      const send = (approval?: EnterpriseSensitiveDataApproval) => accountBoundRequest(
+        async () => cowork.submitBtw({
+          sessionId: options.sessionId,
+          runId: options.runId,
+          question,
+          ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+        }),
+      );
+      let result = await send();
+      if (
+        result.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+        && result.enterpriseSensitiveData
+        && 'token' in result.enterpriseSensitiveData
+      ) {
+        const challenge = result.enterpriseSensitiveData;
+        const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+        if (
+          decision !== SensitiveDataAction.Allow
+          && decision !== SensitiveDataAction.Redact
+        ) {
+          const current = store.getState().cowork.btwThreadsBySessionId[options.sessionId]
+            ?.entries.find(entry => entry.runId === options.runId);
+          if (current?.runId === options.runId && current.status === CoworkBtwStatus.Pending) {
+            store.dispatch(settleBtwEntry({
+              ...current,
+              status: CoworkBtwStatus.Failed,
+              error: i18nService.t('enterpriseSensitiveDataCancelSend'),
+              completedAt: Date.now(),
+            }));
+          }
+          return false;
+        }
+        result = await send({ token: challenge.token, action: decision });
+      }
       if (result.success) {
         return true;
       }
@@ -1740,7 +1873,7 @@ class CoworkService {
           completedAt: Date.now(),
         }));
       }
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: error }));
+      emitErrorToast(error);
       this.logDiagnostic(
         'warn',
         `[CoworkBtw] rejected run ${options.runId} for session ${options.sessionId}; errorChars=${error.length}`,
@@ -1760,7 +1893,7 @@ class CoworkService {
           completedAt: Date.now(),
         }));
       }
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+      emitErrorToast(message);
       this.logDiagnostic(
         'error',
         `[CoworkBtw] transport failed for run ${options.runId} in session ${options.sessionId}; `
@@ -1793,9 +1926,7 @@ class CoworkService {
 
     const cowork = window.electron?.cowork;
     if (!cowork?.abortBtw) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('coworkBtwUnavailable'),
-      }));
+      emitErrorToast(i18nService.t('coworkBtwUnavailable'));
       this.logDiagnostic(
         'warn',
         `[CoworkBtw] stop API unavailable for session ${options.sessionId}`,
@@ -1814,7 +1945,7 @@ class CoworkService {
         const message = result.error
           ? classifyError(result.error)
           : i18nService.t('coworkBtwStopFailed');
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+        emitErrorToast(message);
         this.logDiagnostic(
           'warn',
           `[CoworkBtw] stop rejected for run ${options.runId} in session ${options.sessionId}; `
@@ -1840,7 +1971,7 @@ class CoworkService {
       return true;
     } catch (error) {
       const message = i18nService.t('coworkBtwStopFailed');
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+      emitErrorToast(message);
       this.logDiagnostic(
         'error',
         `[CoworkBtw] stop transport failed for run ${options.runId} in session ${options.sessionId}; `
@@ -1916,7 +2047,7 @@ class CoworkService {
       const errorContent = result.code === 'ENGINE_NOT_READY'
         ? resolveEngineNotReadyMessage(result.engineStatus)
         : classifyError(result.error || 'Failed to run goal command');
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: errorContent }));
+      emitErrorToast(errorContent);
       console.error('[CoworkGoal] goal command failed:', result.error);
       return false;
     }
@@ -1956,12 +2087,12 @@ class CoworkService {
 
     this.logDiagnostic('info', `stop requested for session ${sessionId}.`);
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('coworkStopRequested') }));
+      emitToast(i18nService.t('coworkStopRequested'));
     }
     const result = await accountBoundRequest(async () => cowork.stopSession(sessionId));
     if (result.success && result.pending) {
       if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('coworkStopAwaitingConfirmation') }));
+        emitToast(i18nService.t('coworkStopAwaitingConfirmation'), ToastTone.Warning);
       }
       return false;
     }
@@ -2122,7 +2253,34 @@ class CoworkService {
   }
 
   async editMessage(request: CoworkMessageEditRequest): Promise<CoworkMessageEditResult> {
-    return this.runMessageEdit(request.sessionId, () => window.electron.cowork.editMessage(request));
+    return this.runMessageEdit(request.sessionId, async () => {
+      const edit = (approval?: EnterpriseSensitiveDataApproval) => (
+        window.electron.cowork.editMessage({
+          ...request,
+          ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+        })
+      );
+      let result = await edit();
+      if (
+        result.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+        && result.enterpriseSensitiveData
+        && 'token' in result.enterpriseSensitiveData
+      ) {
+        const challenge = result.enterpriseSensitiveData;
+        const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+        if (
+          decision !== SensitiveDataAction.Allow
+          && decision !== SensitiveDataAction.Redact
+        ) {
+          return {
+            success: false,
+            error: i18nService.t('enterpriseSensitiveDataCancelSend'),
+          };
+        }
+        result = await edit({ token: challenge.token, action: decision });
+      }
+      return result;
+    });
   }
 
   async recoverMessageEdit(sessionId: string, operationId: string): Promise<CoworkMessageEditResult> {
@@ -2141,9 +2299,7 @@ class CoworkService {
       result = { success: false };
     }
     if (!result.success) {
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: result.error ?? i18nService.t('coworkVersionSwitchFailed'),
-      }));
+      emitErrorToast(result.error ?? i18nService.t('coworkVersionSwitchFailed'));
     }
     return result;
   }
@@ -2176,7 +2332,9 @@ class CoworkService {
       if (store.getState().cowork.currentSession?.id === id) {
         void this.refreshSessionRecoveryTokens(id);
       }
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: error instanceof Error ? error.message : i18nService.t('coworkForkFailed') }));
+      emitErrorToast(
+        error instanceof Error ? error.message : i18nService.t('coworkForkFailed'),
+      );
     }
   }
 
@@ -2189,9 +2347,9 @@ class CoworkService {
       if (store.getState().cowork.currentSession?.id === id) {
         void this.refreshSessionRecoveryTokens(id);
       }
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: error instanceof Error ? error.message : i18nService.t('coworkForkFailed'),
-      }));
+      emitErrorToast(
+        error instanceof Error ? error.message : i18nService.t('coworkForkFailed'),
+      );
     }
   }
 
@@ -2209,19 +2367,17 @@ class CoworkService {
         store.dispatch(addSession(result.session));
         this.setCurrentSessionStreaming(result.session.id, false, 'fork_session_created');
         console.log(`[CoworkFork] renderer received forked session ${result.session.id} successfully`);
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('coworkForkCreated'),
-        }));
+        emitToast(i18nService.t('coworkForkCreated'), ToastTone.Success);
         return { session: result.session };
       }
 
       const error = result.error || i18nService.t('coworkForkFailed');
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: error }));
+      emitErrorToast(error);
       console.warn(`[CoworkFork] renderer fork request for session ${options.sessionId} was rejected`);
       return { session: null, error };
     } catch (error) {
       const message = error instanceof Error ? error.message : i18nService.t('coworkForkFailed');
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+      emitErrorToast(message);
       console.error('[CoworkFork] renderer fork request failed:', error);
       return { session: null, error: message };
     }
@@ -3193,17 +3349,14 @@ class CoworkService {
       const result = await engineApi.repairGatewayState();
       const historyWarning = result && resolveOpenClawRepairHistoryWarning(result);
       if (historyWarning) {
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: {
-            message: historyWarning,
-            actionLabel: result.backupPath ? i18nService.t('openClawRepairViewBackup') : undefined,
-            onAction: result.backupPath ? () => {
-              void window.electron.shell.showItemInFolder(result.backupPath!).catch(error => {
-                console.error('[Cowork] Failed to reveal repair backup:', error);
-              });
-            } : undefined,
-          },
-        }));
+        emitToast(historyWarning, ToastTone.Warning, {
+          actionLabel: result.backupPath ? i18nService.t('openClawRepairViewBackup') : undefined,
+          onAction: result.backupPath ? () => {
+            void window.electron.shell.showItemInFolder(result.backupPath!).catch(error => {
+              console.error('[Cowork] Failed to reveal repair backup:', error);
+            });
+          } : undefined,
+        });
       }
       if (result?.status) {
         this.notifyOpenClawStatus(result.status);
@@ -3245,6 +3398,11 @@ class CoworkService {
       return [];
     }
     return window.electron.getRecentCwds(limit);
+  }
+
+  async checkWorkingDirectory(directory: string) {
+    if (!window.electron?.checkWorkingDirectory) return null;
+    return window.electron.checkWorkingDirectory(directory);
   }
 
   clearSession(options: { restoreAgentSkills?: boolean } = {}): void {

@@ -6,7 +6,7 @@ import { bootstrapCompanionComposer, refreshCompanionComposer } from './companio
 import { observeCompanionTheme, synchronizeCompanionTheme } from './companionTheme';
 
 const mocks = vi.hoisted(() => ({
-  config: { theme: 'light', themeId: 'classic-light', language: 'zh' },
+  config: { theme: 'light', themeId: 'still-light', language: 'zh' },
   updateConfig: vi.fn(async () => {}),
 }));
 
@@ -27,7 +27,7 @@ let setItem: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   values = new Map([
-    [THEME_ID_STORAGE_KEY, 'ocean'],
+    [THEME_ID_STORAGE_KEY, 'forestline-dark'],
     [THEME_APPEARANCE_STORAGE_KEY, 'dark'],
   ]);
   setItem = vi.fn((key: string, value: string) => values.set(key, value));
@@ -62,31 +62,33 @@ describe('companion composer auth synchronization', () => {
 describe('companion composer theme ownership', () => {
   test('first opening follows the active main-window skin without rewriting shared appearance', async () => {
     await bootstrapCompanionComposer();
-    expect(root.dataset.theme).toBe('ocean');
+    expect(root.dataset.theme).toBe('forestline-dark');
+    expect(root.dataset.themeFamily).toBe('forestline');
     expect(values.get(THEME_APPEARANCE_STORAGE_KEY)).toBe('dark');
     expect(setItem).not.toHaveBeenCalled();
     expect(mocks.updateConfig).not.toHaveBeenCalled();
   });
 
   test('reopening follows the latest main-window theme instead of the default setting', async () => {
-    values.set(THEME_ID_STORAGE_KEY, 'sakura');
+    values.set(THEME_ID_STORAGE_KEY, 'still-dark');
     await refreshCompanionComposer();
-    expect(root.dataset.theme).toBe('sakura');
+    expect(root.dataset.theme).toBe('still-dark');
+    expect(root.dataset.themeFamily).toBe('still');
     expect(setItem).not.toHaveBeenCalled();
   });
 
   test('follows theme changes immediately, ignores unrelated storage and releases listeners', () => {
     const stop = observeCompanionTheme();
-    expect(root.dataset.theme).toBe('ocean');
-    values.set(THEME_ID_STORAGE_KEY, 'sakura');
+    expect(root.dataset.theme).toBe('forestline-dark');
+    values.set(THEME_ID_STORAGE_KEY, 'still-dark');
     window.dispatchEvent(Object.assign(new Event('storage'), { key: 'unrelated-key' }));
-    expect(root.dataset.theme).toBe('ocean');
+    expect(root.dataset.theme).toBe('forestline-dark');
     window.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_ID_STORAGE_KEY }));
-    expect(root.dataset.theme).toBe('sakura');
+    expect(root.dataset.theme).toBe('still-dark');
     stop();
-    values.set(THEME_ID_STORAGE_KEY, 'midnight');
+    values.set(THEME_ID_STORAGE_KEY, 'still-light');
     window.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_ID_STORAGE_KEY }));
-    expect(root.dataset.theme).toBe('sakura');
+    expect(root.dataset.theme).toBe('still-dark');
     expect(setItem).not.toHaveBeenCalled();
   });
 
@@ -94,11 +96,12 @@ describe('companion composer theme ownership', () => {
     for (const themeId of ['', 'removed-theme']) {
       values.set(THEME_ID_STORAGE_KEY, themeId);
       synchronizeCompanionTheme();
-      expect(root.dataset.theme).toBe('classic-light');
+      expect(root.dataset.theme).toBe('still-light');
+      expect(root.dataset.themeFamily).toBe('still');
     }
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('Storage blocked'); } });
     synchronizeCompanionTheme();
-    expect(root.dataset.theme).toBe('classic-light');
+    expect(root.dataset.theme).toBe('still-light');
     expect(mocks.updateConfig).not.toHaveBeenCalled();
   });
 });

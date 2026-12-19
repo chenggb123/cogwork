@@ -151,8 +151,8 @@ const LINE_COLORS: Record<DiffLineType, { bg: string; text: string; gutter: stri
   },
   context: {
     bg: '',
-    text: 'dark:text-claude-darkTextSecondary text-claude-textSecondary',
-    gutter: 'dark:text-claude-darkTextSecondary/40 text-claude-textSecondary/40',
+    text: 'text-secondary',
+    gutter: 'text-secondary/40',
   },
 };
 
@@ -219,12 +219,12 @@ const DiffView: React.FC<DiffViewProps> = ({ oldStr, newStr, filePath }) => {
   if (diffLines.length === 0) return null;
 
   return (
-    <div className="rounded-lg overflow-hidden border dark:border-claude-darkBorder border-claude-border">
+    <div className="overflow-hidden rounded-lg border border-border">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 dark:bg-claude-darkSurface bg-claude-surfaceInset border-b dark:border-claude-darkBorder border-claude-border">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-inset px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           {filePath && (
-            <span className="text-[11px] font-mono dark:text-claude-darkTextSecondary text-claude-textSecondary truncate">
+            <span className="truncate font-mono text-[11px] text-secondary">
               {filePath}
             </span>
           )}
@@ -245,8 +245,8 @@ const DiffView: React.FC<DiffViewProps> = ({ oldStr, newStr, filePath }) => {
             aria-pressed={viewMode === DiffViewMode.Unified}
             className={`px-2 py-0.5 text-[10px] font-medium rounded transition-colors ${
               viewMode === DiffViewMode.Unified
-                ? 'bg-white dark:bg-claude-darkSurfaceHover shadow-sm dark:text-claude-darkText text-claude-text'
-                : 'dark:text-claude-darkTextSecondary text-claude-textSecondary hover:dark:text-claude-darkText hover:text-claude-text'
+                ? 'bg-surface-raised text-foreground shadow-sm'
+                : 'text-secondary hover:text-foreground'
             }`}
           >
             {i18nService.t('workspaceDiffUnified')}
@@ -257,8 +257,8 @@ const DiffView: React.FC<DiffViewProps> = ({ oldStr, newStr, filePath }) => {
             aria-pressed={viewMode === DiffViewMode.Split}
             className={`px-2 py-0.5 text-[10px] font-medium rounded transition-colors ${
               viewMode === DiffViewMode.Split
-                ? 'bg-white dark:bg-claude-darkSurfaceHover shadow-sm dark:text-claude-darkText text-claude-text'
-                : 'dark:text-claude-darkTextSecondary text-claude-textSecondary hover:dark:text-claude-darkText hover:text-claude-text'
+                ? 'bg-surface-raised text-foreground shadow-sm'
+                : 'text-secondary hover:text-foreground'
             }`}
           >
             {i18nService.t('workspaceDiffSplit')}
@@ -320,14 +320,14 @@ const DiffView: React.FC<DiffViewProps> = ({ oldStr, newStr, filePath }) => {
                     <td className={`select-none text-right px-2 py-0 w-8 ${leftColors.gutter} ${pair.left ? leftColors.bg : ''}`}>
                       {pair.left?.oldLineNo ?? ''}
                     </td>
-                    <td className={`px-2 py-0 whitespace-pre-wrap break-all border-r dark:border-claude-darkBorder/50 border-claude-border/50 ${pair.left ? `${leftColors.bg} ${leftColors.text}` : 'dark:bg-claude-darkSurfaceInset/50 bg-claude-surfaceInset/50'}`}>
+                    <td className={`whitespace-pre-wrap break-all border-r border-border/50 px-2 py-0 ${pair.left ? `${leftColors.bg} ${leftColors.text}` : 'bg-surface-inset/50'}`}>
                       {pair.left ? (pair.left.text || '\u00A0') : '\u00A0'}
                     </td>
                     {/* Right (new) */}
                     <td className={`select-none text-right px-2 py-0 w-8 ${rightColors.gutter} ${pair.right ? rightColors.bg : ''}`}>
                       {pair.right?.newLineNo ?? ''}
                     </td>
-                    <td className={`px-2 py-0 whitespace-pre-wrap break-all ${pair.right ? `${rightColors.bg} ${rightColors.text}` : 'dark:bg-claude-darkSurfaceInset/50 bg-claude-surfaceInset/50'}`}>
+                    <td className={`whitespace-pre-wrap break-all px-2 py-0 ${pair.right ? `${rightColors.bg} ${rightColors.text}` : 'bg-surface-inset/50'}`}>
                       {pair.right ? (pair.right.text || '\u00A0') : '\u00A0'}
                     </td>
                   </tr>

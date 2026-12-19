@@ -257,7 +257,7 @@ const DateInput: React.FC<DateInputProps> = ({ value, onChange, min, max, placeh
                     onClick={() => handleSelect(day)}
                     className={`w-7 h-7 rounded text-xs transition-colors ${
                       isSelected
-                        ? 'bg-primary text-white font-medium'
+                        ? 'bg-primary text-primary-foreground font-medium'
                         : disabled
                           ? 'text-secondary/30 cursor-not-allowed'
                           : isToday

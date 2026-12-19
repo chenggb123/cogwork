@@ -100,6 +100,9 @@ export interface DshAgentPresetMenuItemProps {
   presets: readonly DshAgentPresetInfo[];
   onSelect: (presetId: string) => void;
   disabled?: boolean;
+  alias?: string;
+  description?: string;
+  active?: boolean;
   menuItem: PromptMenuItemControl;
 }
 
@@ -108,6 +111,9 @@ export const DshAgentPresetMenuItem: React.FC<DshAgentPresetMenuItemProps> = ({
   presets,
   onSelect,
   disabled = false,
+  alias,
+  description,
+  active = false,
   menuItem,
 }) => {
   const visiblePresets = getUsableDshAgentPresets(presets);
@@ -130,20 +136,30 @@ export const DshAgentPresetMenuItem: React.FC<DshAgentPresetMenuItemProps> = ({
         onClick={openSubmenu}
         onMouseEnter={openSubmenu}
         onFocus={openSubmenu}
-        className={`${PROMPT_MENU_ROW_CLASS} ${menuItem.open ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+        className={`${PROMPT_MENU_ROW_CLASS} ${menuItem.open || active ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+        data-prompt-command-option="true"
+        data-active={active ? 'true' : undefined}
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={menuItem.open}
       >
-        <AgentPresetIcon className="h-5 w-5 shrink-0 text-secondary" />
-        <span className="min-w-0 flex-1 truncate">{i18nService.t('dshAgentPresetMenuItem')}</span>
+        <AgentPresetIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+        <span className="min-w-0 shrink-0 truncate">{i18nService.t('dshAgentPresetMenuItem')}</span>
+        {alias && (
+          <span className="shrink-0 text-xs leading-[18px] text-secondary">{alias}</span>
+        )}
         {isCustomPreset && (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
             aria-hidden="true"
           />
         )}
-        <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
+        {description && (
+          <span className="ml-auto min-w-0 max-w-[58%] flex-1 truncate text-right text-xs leading-[18px] text-secondary">
+            {description}
+          </span>
+        )}
+        <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
       </button>
 
       {menuItem.open && (

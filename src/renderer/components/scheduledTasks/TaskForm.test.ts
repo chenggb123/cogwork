@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'vitest';
 
-import { DeliveryMode, PayloadKind, ScheduleKind, SessionTarget, WakeMode } from '../../../scheduledTask/constants';
+import {
+  DeliveryMode,
+  PayloadKind,
+  ScheduleKind,
+  SessionReuseMode,
+  SessionTarget,
+  WakeMode,
+} from '../../../scheduledTask/constants';
 import type { ScheduledTask, ScheduledTaskChannelOption } from '../../../scheduledTask/types';
+import { buildManagedSessionKey } from '../../../shared/cowork/managedSessionKey';
 import { i18nService } from '../../services/i18n';
 import { getScheduleAnalyticsParams } from './analytics';
 import {
@@ -90,13 +98,41 @@ describe('createScheduledTaskFormState', () => {
     expect(form.modelId).toBe('');
   });
 
+  test('restores linked execution target from a managed session key', () => {
+    const form = createScheduledTaskFormState(
+      makeTask({
+        sessionTarget: SessionTarget.Main,
+        sessionKey: buildManagedSessionKey('session-linked', 'agent-linked'),
+      }),
+      fallbackModelRef,
+    );
+
+    expect(form.executionTarget).toBe('linked');
+    expect(form.linkedSessionId).toBe('session-linked');
+  });
+
+  test('defaults an unlinked task to the isolated task conversation', () => {
+    const form = createScheduledTaskFormState(makeTask(), fallbackModelRef);
+
+    expect(form.executionTarget).toBe('reuse');
+    expect(form.linkedSessionId).toBe('');
+  });
+
+  test('restores fresh session mode for tasks that create a conversation every run', () => {
+    const form = createScheduledTaskFormState(
+      makeTask({ sessionMode: SessionReuseMode.NewEachRun }),
+      fallbackModelRef,
+    );
+
+    expect(form.executionTarget).toBe('fresh');
+    expect(form.linkedSessionId).toBe('');
+  });
+
   test.each([
     { expr: '0 9 * 1 *', tz: undefined },
-    { expr: '0 9 * * *', tz: 'America/New_York' },
-    { expr: '0 9 * * 1-5', tz: 'America/New_York' },
+    { expr: '0 9 * * 1-5', tz: undefined },
     { expr: '15 * * * 1-5', tz: undefined },
     { expr: '*/15 * * * *', tz: undefined },
-    { expr: '0 */2 * * *', tz: undefined },
   ])('opens builder-compatible 5-field cron $expr ($tz) in cron builder mode', ({ expr, tz }) => {
     const task = makeTask({ schedule: { kind: ScheduleKind.Cron, expr, tz } });
 
@@ -106,6 +142,44 @@ describe('createScheduledTaskFormState', () => {
       cronExpr: expr,
       cronTz: tz ?? '',
     });
+  });
+
+  test('keeps basic plans editable when they have an explicit timezone', () => {
+    const daily = createScheduledTaskFormState(
+      makeTask({ schedule: { kind: ScheduleKind.Cron, expr: '0 9 * * *', tz: 'America/New_York' } }),
+      fallbackModelRef,
+    );
+    const weekly = createScheduledTaskFormState(
+      makeTask({
+        schedule: {
+          kind: ScheduleKind.Cron,
+          expr: '0 9 * * 1,2,3,4,5',
+          tz: 'America/New_York',
+        },
+      }),
+      fallbackModelRef,
+    );
+
+    expect(daily).toMatchObject({ planType: 'daily', cronTz: 'America/New_York', interval: 1 });
+    expect(weekly).toMatchObject({
+      planType: 'weekly',
+      cronTz: 'America/New_York',
+      weekdays: [1, 2, 3, 4, 5],
+      interval: 1,
+    });
+  });
+
+  test.each([
+    { expr: '0 */2 * * *', planType: 'hourly', interval: 2 },
+    { expr: '0 9 */3 * *', planType: 'daily', interval: 3 },
+  ])('restores repeat interval from $expr', ({ expr, planType, interval }) => {
+    const form = createScheduledTaskFormState(
+      makeTask({ schedule: { kind: ScheduleKind.Cron, expr } }),
+      fallbackModelRef,
+    );
+
+    expect(form.planType).toBe(planType);
+    expect(form.interval).toBe(interval);
   });
 
   test.each([
@@ -169,6 +243,22 @@ describe('createScheduledTaskFormState', () => {
 });
 
 describe('scheduleToPlanInfo', () => {
+  test('keeps timezone on basic plans and recognizes repeat intervals', () => {
+    expect(scheduleToPlanInfo({
+      kind: ScheduleKind.Cron,
+      expr: '0 9 * * *',
+      tz: 'Asia/Shanghai',
+    })).toMatchObject({ planType: 'daily', cronTz: 'Asia/Shanghai', interval: 1 });
+    expect(scheduleToPlanInfo({
+      kind: ScheduleKind.Cron,
+      expr: '0 */4 * * *',
+    })).toMatchObject({ planType: 'hourly', interval: 4 });
+    expect(scheduleToPlanInfo({
+      kind: ScheduleKind.Cron,
+      expr: '0 9 */2 * *',
+    })).toMatchObject({ planType: 'daily', interval: 2 });
+  });
+
   test('parses comma-separated weekdays from cron schedules', () => {
     const planInfo = scheduleToPlanInfo({
       kind: ScheduleKind.Cron,
@@ -260,6 +350,39 @@ describe('resolveSubmittedSchedule', () => {
     expect(resolveSubmittedSchedule(editedForm, task, snapshot)).toEqual({
       kind: ScheduleKind.Cron,
       expr: '0 9 * * *',
+    });
+  });
+
+  test('rebuilds daily repeat interval while preserving timezone', () => {
+    const task = makeTask({
+      schedule: {
+        kind: ScheduleKind.Cron,
+        expr: '0 9 * * *',
+        tz: 'Asia/Shanghai',
+      },
+    });
+    const initialForm = createScheduledTaskFormState(task, fallbackModelRef);
+    const snapshot = serializeScheduleFormState(initialForm);
+    const editedForm = { ...initialForm, interval: 2 };
+
+    expect(resolveSubmittedSchedule(editedForm, task, snapshot)).toEqual({
+      kind: ScheduleKind.Cron,
+      expr: '0 9 */2 * *',
+      tz: 'Asia/Shanghai',
+    });
+  });
+
+  test('rebuilds hourly repeat interval', () => {
+    const task = makeTask({
+      schedule: { kind: ScheduleKind.Cron, expr: '15 * * * *' },
+    });
+    const initialForm = createScheduledTaskFormState(task, fallbackModelRef);
+    const snapshot = serializeScheduleFormState(initialForm);
+    const editedForm = { ...initialForm, interval: 3 };
+
+    expect(resolveSubmittedSchedule(editedForm, task, snapshot)).toEqual({
+      kind: ScheduleKind.Cron,
+      expr: '15 */3 * * *',
     });
   });
 });

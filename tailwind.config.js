@@ -33,14 +33,24 @@ export default {
       black: '900',
     },
     extend: {
+      fontFamily: {
+        sans: ['var(--lobster-font-sans)'],
+        mono: ['var(--lobster-font-mono)'],
+      },
       boxShadow: {
-        subtle: '0 1px 2px rgba(0,0,0,0.05)',
-        card: '0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)',
-        elevated: '0 4px 12px rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.04)',
-        modal: '0 8px 30px rgba(0,0,0,0.16), 0 2px 8px rgba(0,0,0,0.08)',
-        popover: '0 4px 20px rgba(0,0,0,0.12), 0 1px 4px rgba(0,0,0,0.05)',
+        sm: 'var(--lobster-shadow-subtle, 0 1px 2px rgba(26,28,31,0.035))',
+        DEFAULT: 'var(--lobster-shadow-card, 0 2px 8px rgba(26,28,31,0.035), 0 1px 2px rgba(26,28,31,0.025))',
+        md: 'var(--lobster-shadow-card, 0 2px 8px rgba(26,28,31,0.035), 0 1px 2px rgba(26,28,31,0.025))',
+        lg: 'var(--lobster-shadow-elevated, 0 12px 36px -24px rgba(26,28,31,0.2), 0 1px 2px rgba(26,28,31,0.04))',
+        xl: 'var(--lobster-shadow-elevated, 0 12px 36px -24px rgba(26,28,31,0.2), 0 1px 2px rgba(26,28,31,0.04))',
+        '2xl': 'var(--lobster-shadow-modal, 0 28px 70px -38px rgba(26,28,31,0.28), 0 8px 22px -18px rgba(26,28,31,0.1))',
+        subtle: 'var(--lobster-shadow-subtle, 0 1px 2px rgba(26,28,31,0.035))',
+        card: 'var(--lobster-shadow-card, 0 2px 8px rgba(26,28,31,0.035), 0 1px 2px rgba(26,28,31,0.025))',
+        elevated: 'var(--lobster-shadow-elevated, 0 12px 36px -24px rgba(26,28,31,0.2), 0 1px 2px rgba(26,28,31,0.04))',
+        modal: 'var(--lobster-shadow-modal, 0 28px 70px -38px rgba(26,28,31,0.28), 0 8px 22px -18px rgba(26,28,31,0.1))',
+        popover: 'var(--lobster-shadow-popover, 0 12px 36px -24px rgba(26,28,31,0.2), 0 1px 2px rgba(26,28,31,0.04))',
         // Wide, faint halo for the prompt composer on the white canvas.
-        composer: '0 4px 16px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.03)',
+        composer: 'var(--lobster-shadow-composer, 0 12px 32px -24px rgba(26,28,31,0.18), 0 1px 2px rgba(26,28,31,0.035))',
         'glow-accent': '0 0 20px var(--lobster-primary-muted)',
       },
       keyframes: {

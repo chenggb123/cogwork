@@ -5,7 +5,7 @@ import {
   type LanguageToolRequest, SpeechCommand, SpeechStatus, TranslationTarget,
 } from '../../../shared/desktopCompanion/languageTools';
 import { companionTranslationTarget } from '../../../shared/desktopCompanion/selectionActions';
-import { type SpeechPlayback, SpeechQueue } from './speechQueue';
+import { createSpeechPlayer, type SpeechPlayback, type SpeechPlayer } from './speechQueue';
 
 const EMPTY_PLAYBACK: SpeechPlayback = { status: SpeechStatus.Idle, index: 0, completed: 0, total: 0 };
 
@@ -23,9 +23,10 @@ export function useLanguageTools() {
   const [quota, setQuota] = useState<LanguageToolQuotas | null>(null);
   const [playback, setPlayback] = useState<SpeechPlayback>(EMPTY_PLAYBACK);
   const [speechText, setSpeechText] = useState('');
+  const speechTextRef = useRef('');
   const [segmentTotal, setSegmentTotal] = useState(0);
   const [rate, setRate] = useState(1);
-  const player = useRef<SpeechQueue | null>(null);
+  const player = useRef<SpeechPlayer | null>(null);
   const translationId = useRef<string | null>(null);
   const speechId = useRef<string | null>(null);
   const inputId = useRef<string>();
@@ -74,6 +75,7 @@ export function useLanguageTools() {
     } else {
       stopSpeech();
       speechId.current = request.requestId;
+      speechTextRef.current = text;
       setSpeechText(text);
       player.current?.begin();
       player.current?.setRate(rateRef.current);
@@ -88,14 +90,26 @@ export function useLanguageTools() {
       setErrorTool(tool);
       refreshQuota(tool);
     };
+    const fallbackToLocal = (code: number): boolean => {
+      if (isTranslation || (code !== LanguageToolCode.Unavailable && code !== LanguageToolCode.Upstream)) return false;
+      if (speechId.current !== request.requestId || !player.current?.speakLocal) return false;
+      speechId.current = null;
+      player.current.speakLocal(text);
+      return true;
+    };
     void api.startLanguageTool(request).then(result => {
-      if (!result.success) reject(result.code ?? LanguageToolCode.Unavailable);
-    }).catch(() => reject(LanguageToolCode.Unavailable));
+      if (!result.success) {
+        const code = result.code ?? LanguageToolCode.Unavailable;
+        if (!fallbackToLocal(code)) reject(code);
+      }
+    }).catch(() => {
+      if (!fallbackToLocal(LanguageToolCode.Unavailable)) reject(LanguageToolCode.Unavailable);
+    });
   }, [api, refreshQuota, stopSpeech, stopTranslation]);
 
   useEffect(() => {
     let disposed = false;
-    const queue = new SpeechQueue(new Audio(), value => {
+    const queue = createSpeechPlayer(value => {
       setPlayback(value);
       void api.setSpeechStatus(value.status).catch(() => undefined);
     });
@@ -125,6 +139,12 @@ export function useLanguageTools() {
         try { queue.append(event.index, event.audioBase64, event.mimeType); }
         catch { stopSpeech(); setError(LanguageToolCode.Upstream); setErrorTool(LanguageTool.Tts); }
       } else if (event.type === LanguageToolEventType.Error) {
+        if (isSpeech && (event.code === LanguageToolCode.Unavailable || event.code === LanguageToolCode.Upstream)
+          && player.current?.speakLocal && speechId.current === event.requestId) {
+          speechId.current = null;
+          player.current.speakLocal(speechTextRef.current);
+          return;
+        }
         setError(event.code);
         setErrorTool(isSpeech ? LanguageTool.Tts : LanguageTool.Translate);
         setErrorDetail({ reason: event.reason, quota: event.quota });
@@ -146,6 +166,7 @@ export function useLanguageTools() {
     });
     const offReset = api.onLanguageToolsReset(() => {
       stopSpeech(); stopTranslation(); setInput(null); setTranslation(''); setSpeechText(''); setQuota(null);
+      speechTextRef.current = '';
       setError(null); setErrorTool(null); setErrorDetail(null); inputId.current = undefined;
       invalidateQuota();
     });

@@ -2,6 +2,7 @@ import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import React from 'react';
 
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CONFIRM_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { AgentConfirmDialogVariant } from './constants';
 
 interface AgentConfirmDialogProps {
@@ -31,8 +32,11 @@ const AgentConfirmDialog: React.FC<AgentConfirmDialogProps> = ({
   return (
     <Modal
       onClose={onCancel}
-      overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center modal-backdrop px-4"
-      className="modal-content w-full max-w-sm rounded-2xl border border-border bg-surface shadow-modal overflow-hidden"
+      onEscape={onCancel}
+      role="alertdialog"
+      ariaLabel={title}
+      overlayClassName={MODAL_OVERLAY_CONFIRM_CLASS}
+      className={`modal-content w-full max-w-sm overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       <div className="flex items-start gap-3 px-5 py-4">
         <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${variantIconClassName[variant]}`}>

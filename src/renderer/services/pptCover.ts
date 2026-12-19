@@ -6,6 +6,7 @@ import { store } from '../store';
 import { CoworkSessionStatusValue } from '../types/cowork';
 import type { MediaModel } from '../types/mediaGeneration';
 import { agentService } from './agent';
+import { retryAfterEnterpriseSensitiveDataConfirmation } from './enterpriseSensitiveDataPrompt';
 import { i18nService } from './i18n';
 
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
@@ -34,7 +35,7 @@ export async function startCoverImage(catalog: PptCatalog, exampleId: string, su
   const language = i18nService.getLanguage();
   // This is a normal, billed client task. The explicit button authorizes one image
   // for this turn only; it does not alter the user's global media preference.
-  const result = await window.electron.cowork.startSession({
+  const request = {
     pptCover: { version: catalog.version, exampleId },
     title: `${i18nService.t('pptCoverImageTask')}: ${subject.slice(0, 32)}`,
     prompt: `${buildCoverImagePrompt(subject, (catalog.coverStylePrompt ?? defaultCoverStyle)[language])}\nReference image: @cover-style (${staged.path}). Use this reference in the image tool's images parameter.`,
@@ -45,10 +46,19 @@ export async function startCoverImage(catalog: PptCatalog, exampleId: string, su
       videoPreference: MediaPreferenceMode.Off },
     mediaReferences: [{ token: '@cover-style', mediaType: MediaType.Image, index: 1, fileId: 'cover-style',
       fileName: 'cover-style.png', mimeType: 'image/png', localPath: staged.path, role: 'reference_image' }],
-  });
+  };
+  const result = await retryAfterEnterpriseSensitiveDataConfirmation(
+    await window.electron.cowork.startSession(request),
+    approval => window.electron.cowork.startSession({
+      ...request,
+      enterpriseSensitiveDataApproval: approval,
+    }),
+    { success: false, error: i18nService.t('enterpriseSensitiveDataCancelSend') },
+  );
   if (!result.success || !result.session) {
-    console.warn('[PptCover] Could not start image task:', result.error);
-    throw new Error(i18nService.t('pptCoverGenerationFailed'));
+    const message = result.error || i18nService.t('pptCoverGenerationFailed');
+    console.warn('[PptCover] Could not start image task:', message);
+    throw new Error(message);
   }
   return result.session.id;
 }

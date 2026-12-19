@@ -1,6 +1,9 @@
 import {
   ArrowTopRightOnSquareIcon,
+  ChatBubbleLeftRightIcon,
+  CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -36,13 +39,18 @@ import type { IMGatewayConfig } from '../../types/im';
 import type { Skill } from '../../types/skill';
 import { getAgentDisplayName, isDefaultAgentId, usesManagedPresetAvatar } from '../../utils/agentDisplay';
 import { resolveOpenClawModelRef, toOpenClawModelRef } from '../../utils/openclawModelRef';
+import { emitErrorToast } from '../../utils/toast';
 import Modal from '../common/Modal';
+import ComposeIcon from '../icons/ComposeIcon';
+import SidebarToggleIcon from '../icons/SidebarToggleIcon';
 import TrashIcon from '../icons/TrashIcon';
 import ModelSelector from '../ModelSelector';
 import {
   SETTINGS_DESCRIPTION_TEXT,
   SETTINGS_ITEM_TITLE_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
+import { MAC_TRAFFIC_LIGHT_INSET_CLASS } from '../window/windowZoom';
 import AgentAvatarPicker from './AgentAvatarPicker';
 import {
   AgentCapabilitiesSummaryKind,
@@ -122,9 +130,27 @@ const getModelSelectorGroup = (model: Model | null): 'server' | 'user' | undefin
 interface AgentSettingsPanelProps {
   agentId: string | null;
   onClose: () => void;
+  presentation?: 'modal' | 'page';
+  onStartChat?: (agent: Agent) => void;
+  isSidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
+  onNewChat?: () => void;
+  updateBadge?: React.ReactNode;
 }
 
-const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClose }) => {
+const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
+  agentId,
+  onClose,
+  presentation = 'modal',
+  onStartChat,
+  isSidebarCollapsed,
+  onToggleSidebar,
+  onNewChat,
+  updateBadge,
+}) => {
+  const isPage = presentation === 'page';
+  const isMac = window.electron.platform === 'darwin';
+  const isWindows = window.electron.platform === 'win32';
   const agents = useSelector((state: RootState) => state.agent.agents);
   const availableModels = useSelector((state: RootState) => state.model.availableModels);
   const defaultSelectedModel = useSelector((state: RootState) => state.model.defaultSelectedModel);
@@ -761,7 +787,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (onSaved?: () => void) => {
     if (!name.trim() || saving) return;
     const changedFields = getChangedFields();
     const committedFields = committedFieldsRef.current;
@@ -835,7 +861,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
           isDirty: changedFields.length > 0,
           result: 'failed',
         });
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('agentSaveFailed') }));
+        emitErrorToast(i18nService.t('agentSaveFailed'));
         return;
       }
 
@@ -868,7 +894,8 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
         isDirty: false,
         result: 'success',
       });
-      onClose();
+      if (onSaved) onSaved();
+      else onClose();
     } catch {
       reportAgentSettingsAction('save_failed', {
         changedFields,
@@ -876,10 +903,27 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
         isDirty: changedFields.length > 0,
         result: 'failed',
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('agentSaveFailed') }));
+      emitErrorToast(i18nService.t('agentSaveFailed'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleStartChat = async () => {
+    if (!agent || !onStartChat || saving) return;
+    if (getChangedFields().length > 0) {
+      const updatedAgent: Agent = {
+        ...agent,
+        name: name.trim(),
+        description: description.trim(),
+        icon,
+        workingDirectory: workingDirectory.trim(),
+        skillIds: effectiveSkillIds,
+      };
+      await handleSave(() => onStartChat(updatedAgent));
+      return;
+    }
+    onStartChat(agent);
   };
 
   const handleDelete = async () => {
@@ -996,16 +1040,14 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
 
   const hasRules = unifiedText.trim().length > 0;
 
-  return (
+  const panelContent = (
     <>
-      <Modal
-        onClose={handleClose}
-        onEscape={showDeleteConfirm || showUnsavedConfirm || rulesMenuOpen ? undefined : handleClose}
-        overlayClassName="fixed inset-0 z-50 flex items-center justify-center modal-backdrop px-4"
-        className="modal-content flex h-[min(84vh,700px)] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
-      >
         {/* Header */}
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4">
+        <div className={`flex shrink-0 items-start justify-between gap-4 ${
+          isPage
+            ? 'px-0 pb-5 pt-0'
+            : 'border-b border-border px-6 pb-4 pt-5'
+        }`}>
           <div className={AGENT_HEADER_IDENTITY_CLASS}>
             <AgentAvatarPicker
               value={icon}
@@ -1043,20 +1085,26 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
               />
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label={i18nService.t('close')}
-            className="-mr-1 -mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
-          >
-            <XMarkIcon className="h-[18px] w-[18px]" />
-          </button>
+          {!isPage && (
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label={i18nService.t('close')}
+              className="-mr-1 -mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
+            >
+              <XMarkIcon className="h-[18px] w-[18px]" />
+            </button>
+          )}
         </div>
 
         {/* Scrollable Body */}
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable]">
+        <div className={`grid min-h-0 flex-1 content-start gap-4 ${
+          isPage
+            ? 'grid-cols-1 overflow-visible px-0 py-0 xl:grid-cols-[minmax(0,1fr)_326px]'
+            : 'grid-cols-1 overflow-y-auto px-6 py-5 [scrollbar-gutter:stable] lg:grid-cols-[minmax(0,1fr)_300px]'
+        }`}>
           {/* 1. Role & Rules */}
-          <section className="space-y-2.5">
+          <section className="col-start-1 row-start-1 space-y-2.5 rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
             <div className="px-0.5">
               <h3 className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
                 {i18nService.t('agentRulesTitle')}
@@ -1106,11 +1154,11 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
           </section>
 
           {/* 2. Core Configuration Group */}
-          <section className="space-y-2">
+          <section className="col-start-1 row-start-2 space-y-2 rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
             <h3 className="px-0.5 text-xs font-medium text-secondary">
               {i18nService.t('agentSettingsBasicsGroup')}
             </h3>
-            <div className="divide-y divide-border rounded-xl border border-border bg-surface">
+            <div className="divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
               {/* Working Folder */}
               <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -1187,87 +1235,101 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
                 )}
               </div>
 
-              {/* Capabilities & Tools */}
-              <div className="px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
-                      {i18nService.t('agentSettingsCapabilitiesSection')}
-                    </div>
-                    <p className={`mt-0.5 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
-                      {capabilitiesDescription}
-                    </p>
-                  </div>
+            </div>
+          </section>
 
-                  {isMainAgent ? (
+          {/* 3. Capabilities, memory and advanced settings */}
+          <section className={`col-start-1 row-start-3 space-y-3 ${
+            isPage
+              ? 'xl:col-start-2 xl:row-span-2 xl:row-start-1'
+              : 'lg:col-start-2 lg:row-span-2 lg:row-start-1'
+          }`}>
+            <div className="rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
+                    {i18nService.t('agentSettingsCapabilitiesSection')}
+                  </h3>
+                  <p className={`mt-0.5 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
+                    {capabilitiesDescription}
+                  </p>
+                </div>
+                {isMainAgent ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenGlobalSkills}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  >
+                    <span>{i18nService.t('agentSettingsCapabilitiesManageSkillsButton')}</span>
+                    <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 text-secondary" />
+                  </button>
+                ) : (
+                  <div className="inline-flex shrink-0 rounded-lg bg-surface-raised p-0.5">
                     <button
                       type="button"
-                      onClick={handleOpenGlobalSkills}
-                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised active:scale-[0.98]"
+                      onClick={() => setRestrictSkills(false)}
+                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                        !restrictSkills
+                          ? 'bg-surface font-medium text-foreground shadow-subtle'
+                          : 'text-secondary hover:text-foreground'
+                      }`}
                     >
-                      <span>{i18nService.t('agentSettingsCapabilitiesManageSkillsButton')}</span>
-                      <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 text-secondary" />
+                      {i18nService.t('agentSettingsSkillScopeAllShort')}
                     </button>
-                  ) : (
-                    <div className="inline-flex shrink-0 rounded-lg bg-surface-raised p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setRestrictSkills(false)}
-                        className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                          !restrictSkills
-                            ? 'bg-surface font-medium text-foreground shadow-subtle'
-                            : 'text-secondary hover:text-foreground'
-                        }`}
-                      >
-                        {i18nService.t('agentSettingsSkillScopeAllShort')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRestrictSkills(true)}
-                        className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                          restrictSkills
-                            ? 'bg-surface font-medium text-foreground shadow-subtle'
-                            : 'text-secondary hover:text-foreground'
-                        }`}
-                      >
-                        {i18nService.t('agentSettingsSkillScopeCustomShort')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {!isMainAgent && restrictSkills && (
-                  <div className="mt-3 h-[340px] rounded-lg border border-border bg-surface-raised/25 p-3">
-                    <AgentSkillSelector selectedSkillIds={skillIds} onChange={setSkillIds} />
-                  </div>
-                )}
-
-                {enabledMcpServers.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-2.5">
-                    <span
-                      className="mr-1 text-xs text-secondary"
-                      title={i18nService.t('agentSettingsMcpSummaryHint')}
+                    <button
+                      type="button"
+                      onClick={() => setRestrictSkills(true)}
+                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                        restrictSkills
+                          ? 'bg-surface font-medium text-foreground shadow-subtle'
+                          : 'text-secondary hover:text-foreground'
+                      }`}
                     >
-                      {i18nService.t('agentSettingsMcpSummaryTitle')}
-                    </span>
-                    {enabledMcpServers.map(server => (
-                      <span
-                        key={server.id}
-                        className="max-w-[160px] truncate rounded-md bg-surface-raised px-2 py-0.5 text-xs text-foreground/85"
-                      >
-                        {server.name}
-                      </span>
-                    ))}
+                      {i18nService.t('agentSettingsSkillScopeCustomShort')}
+                    </button>
                   </div>
                 )}
               </div>
 
-              {/* Long-Term Memory */}
-              <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
+              {!isMainAgent && restrictSkills && (
+                <div className="mt-3 h-[240px] rounded-[10px] border border-border-subtle bg-surface-raised/20 p-3">
+                  <AgentSkillSelector selectedSkillIds={skillIds} onChange={setSkillIds} />
+                </div>
+              )}
+
+              <div
+                className="mt-4 border-t border-border-subtle pt-3"
+                title={i18nService.t('agentSettingsMcpSummaryHint')}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-foreground">
+                    {i18nService.t('agentSettingsMcpSectionTitle')}
+                  </span>
+                  <span className="text-[11px] text-muted">{enabledMcpServers.length}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {enabledMcpServers.length > 0 ? enabledMcpServers.map(server => (
+                    <span
+                      key={server.id}
+                      className="max-w-[180px] truncate rounded-md bg-surface-raised px-2 py-1 text-[11px] text-secondary"
+                    >
+                      {server.name}
+                    </span>
+                  )) : (
+                    <span className="text-[11px] text-muted">
+                      {i18nService.t('agentSettingsMcpEmpty')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
+                  <h3 className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>
                     {i18nService.t('agentSettingsMemorySection')}
-                  </div>
+                  </h3>
                   <p className={`mt-0.5 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
                     {memoryDescription}
                   </p>
@@ -1275,21 +1337,19 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
                 <button
                   type="button"
                   onClick={handleOpenMemorySettings}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised active:scale-[0.98]"
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
                 >
                   <span>{i18nService.t('agentSettingsMemoryManageButton')}</span>
                   <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 text-secondary" />
                 </button>
               </div>
             </div>
-          </section>
 
-          {/* 3. Advanced Settings Group */}
-          <section className="space-y-2">
-            <h3 className="px-0.5 text-xs font-medium text-secondary">
-              {i18nService.t('agentSettingsAdvancedDivider')}
-            </h3>
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+            <div className="rounded-[14px] border border-border bg-surface p-4 shadow-subtle">
+              <h3 className="px-0.5 pb-2 text-xs font-medium text-secondary">
+                {i18nService.t('agentSettingsAdvancedDivider')}
+              </h3>
+              <div className="divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle">
               {/* IM Channels */}
               <div>
                 <button
@@ -1436,11 +1496,16 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
                 )}
               </div>
             </div>
+            </div>
           </section>
         </div>
 
         {/* Footer */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-6 py-3.5">
+        <div className={
+          isPage
+            ? 'mt-4 flex shrink-0 items-center justify-between gap-3 rounded-[14px] border border-border bg-surface px-4 py-3 shadow-subtle'
+            : 'flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-6 py-3.5'
+        }>
           <div className="flex items-center gap-2">
             {!isMainAgent && (
               <button
@@ -1454,25 +1519,129 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ agentId, onClos
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleClose}
-              className={`h-9 rounded-xl border border-border bg-surface px-4 ${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground transition-colors hover:bg-surface-raised active:scale-[0.98]`}
-            >
-              {i18nService.t('cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={!name.trim() || saving}
-              className={`h-9 rounded-xl bg-action px-5 ${SETTINGS_ITEM_TITLE_TEXT} font-medium text-action-foreground transition-colors hover:bg-action-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40`}
-            >
-              {saving ? i18nService.t('saving') : i18nService.t('save')}
-            </button>
+          {isPage ? (
+            <span className="text-xs text-secondary">
+              {i18nService.t('agentSettingsFooterHint')}
+            </span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClose}
+                className={`h-9 rounded-xl border border-border bg-surface px-4 ${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground transition-colors hover:bg-surface-raised active:scale-[0.98]`}
+              >
+                {i18nService.t('cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={!name.trim() || saving}
+                className={`h-9 rounded-xl bg-action px-5 ${SETTINGS_ITEM_TITLE_TEXT} font-medium text-action-foreground transition-colors hover:bg-action-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                {saving ? i18nService.t('saving') : i18nService.t('save')}
+              </button>
+            </div>
+          )}
+        </div>
+    </>
+  );
+
+  const displayName = name.trim() || agent?.name || i18nService.t('myAgents');
+  const sourceLabel = isMainAgent
+    ? i18nService.t('agentSettingsSourceMainBadge')
+    : agent?.source === AgentSource.Preset
+      ? i18nService.t('agentSettingsSourcePresetBadge')
+      : i18nService.t('agentSourceCustom');
+
+  return (
+    <>
+      {isPage ? (
+        <div
+          data-agent-settings-page="true"
+          className="relative z-10 flex h-full min-w-0 flex-1 flex-col bg-background"
+        >
+          <div className="draggable flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-6">
+            <div className="non-draggable flex min-w-0 items-center gap-2">
+              {isSidebarCollapsed && !isWindows && (
+                <div className={`flex items-center gap-1 ${
+                  isMac ? MAC_TRAFFIC_LIGHT_INSET_CLASS : ''
+                }`}>
+                  <button
+                    type="button"
+                    onClick={onToggleSidebar}
+                    aria-label={i18nService.t('expertExpandSidebar')}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  >
+                    <SidebarToggleIcon className="h-4 w-4" isCollapsed />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onNewChat}
+                    aria-label={i18nService.t('newChat')}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                  >
+                    <ComposeIcon className="h-4 w-4" />
+                  </button>
+                  {updateBadge}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleClose}
+                className="inline-flex h-8 min-w-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+              >
+                <ChevronLeftIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{i18nService.t('agentBackToList')}</span>
+              </button>
+              <span className="text-secondary/35" aria-hidden="true">/</span>
+              <strong className="truncate text-xs font-semibold text-foreground">
+                {displayName}
+              </strong>
+            </div>
+            <div className="non-draggable flex shrink-0 items-center gap-2">
+              <span className="hidden items-center gap-1 rounded-lg bg-surface-raised px-2.5 py-1.5 text-[11px] font-medium text-secondary lg:inline-flex">
+                <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                {sourceLabel}
+              </span>
+              {!isMainAgent && agent && onStartChat && (
+                <button
+                  type="button"
+                  onClick={() => void handleStartChat()}
+                  disabled={saving}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground shadow-subtle transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChatBubbleLeftRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {i18nService.t('agentStartChat')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={!name.trim() || saving}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-action px-3.5 text-xs font-semibold text-action-foreground shadow-subtle transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                {saving ? i18nService.t('saving') : i18nService.t('agentSaveChanges')}
+              </button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+            <div className="mx-auto w-full max-w-[1110px] px-7 py-6">
+              {panelContent}
+            </div>
           </div>
         </div>
-      </Modal>
+      ) : (
+        <Modal
+          onClose={handleClose}
+          onEscape={handleClose}
+          escapeDisabled={showDeleteConfirm || showUnsavedConfirm || rulesMenuOpen}
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content flex h-[min(88vh,780px)] w-full max-w-[1040px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
+        >
+          {panelContent}
+        </Modal>
+      )}
 
       {showDeleteConfirm && (
         <AgentConfirmDialog

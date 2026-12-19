@@ -496,20 +496,18 @@ test('startup preserves a pre-fix custom skin-creator, its files and its disable
   expect(fs.existsSync(existing)).toBe(false);
 });
 
-test('startup cleans the old stock skin template but keeps a user-edited reference', () => {
+test('startup retires the built-in skin title while preserving a user-authored skill', () => {
   const id = SkinPackSkillId.BuiltIn;
-  const source = path.resolve('resources', 'skin-pack', id);
   const target = path.join(userRoot, id);
-  fs.cpSync(source, target, { recursive: true });
+  writeSkill(userRoot, id);
+  fs.mkdirSync(path.join(target, 'references'), { recursive: true });
+  fs.writeFileSync(path.join(target, 'references', 'asset-contract.md'), 'Local instructions\n');
   manager.syncBundledSkillsToUserData();
-  expect(manager.listSkills()).toEqual([]);
   expect(fs.existsSync(target)).toBe(false);
-
-  fs.cpSync(source, target, { recursive: true });
-  const reference = path.join('references', 'asset-contract.md');
-  fs.appendFileSync(path.join(target, reference), '\nLocal instructions\n');
-  manager.syncBundledSkillsToUserData();
-  expect(fs.readFileSync(path.join(userRoot, `${id}-1`, reference), 'utf8')).toContain('Local instructions');
+  expect(fs.readFileSync(
+    path.join(userRoot, `${id}-1`, 'references', 'asset-contract.md'),
+    'utf8',
+  )).toContain('Local instructions');
 });
 
 test('startup keeps a case-variant legacy ID associated with its disabled preference', () => {

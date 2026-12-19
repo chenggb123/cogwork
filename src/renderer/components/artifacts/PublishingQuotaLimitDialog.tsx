@@ -25,8 +25,6 @@ interface PublishingQuotaLimitDialogProps {
   quota: PublishingQuotaErrorData;
   onClose: () => void;
   onManage: () => void;
-  onSubscribe: () => void;
-  onLearnBenefits?: () => void;
   analyticsAttempt?: PublishingAnalyticsAttemptContext | null;
 }
 
@@ -36,8 +34,6 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
   quota,
   onClose,
   onManage,
-  onSubscribe,
-  onLearnBenefits = onSubscribe,
   analyticsAttempt,
 }) => {
   const titleId = useId();
@@ -88,12 +84,6 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
   }, [onClose, reportAction]);
 
   if (isFreeTrialLimit) {
-    const trialFeatureLabel = t(isFile
-      ? 'publishingTrialFeatureShare'
-      : 'publishingTrialFeatureSite');
-    const trialMessage = t('publishingTrialLimitReachedMessage')
-      .replace('{feature}', trialFeatureLabel)
-      .replace(/\{limit\}/g, String(quota.limit));
     return (
       <PublishingRestrictionDialogShell
         titleId={titleId}
@@ -106,40 +96,19 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
             id={titleId}
             className="px-8 text-center text-lg font-semibold text-foreground"
           >
-            {t(isFile ? 'publishingTrialShareTitle' : 'publishingTrialSiteTitle')}
+            {t('featureUnavailableTitle')}
           </h2>
           <p id={descriptionId} className="mt-5 text-center text-sm leading-6 text-foreground">
-            {trialMessage}
+            {t('featureUnavailableDesc')}
           </p>
           <div className="mt-8 flex flex-col items-stretch gap-3">
             <button
               ref={initialButtonRef}
               type="button"
-              onClick={() => {
-                reportAction(
-                  PublishingAnalyticsActionType.Click,
-                  PublishingAnalyticsCtaId.Primary,
-                  PublishingAnalyticsTarget.Pricing,
-                );
-                onSubscribe();
-              }}
+              onClick={handleClose}
               className="h-11 rounded-lg bg-action px-5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
             >
-              {t('subscriptionGateOpenAction')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                reportAction(
-                  PublishingAnalyticsActionType.Click,
-                  PublishingAnalyticsCtaId.Secondary,
-                  PublishingAnalyticsTarget.LearnBenefits,
-                );
-                onLearnBenefits();
-              }}
-              className="self-center text-sm text-muted transition-colors hover:text-foreground"
-            >
-              {t('publishingTrialLearnBenefits')}
+              {t('featureUnavailableAcknowledge')}
             </button>
           </div>
         </div>

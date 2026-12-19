@@ -63,6 +63,7 @@ export function resolveCoworkStartBlock(input: {
 export interface CoworkStartRequestInput {
   prompt: string;
   title: string;
+  projectId?: string;
   skillPrompt?: string;
   configSystemPrompt?: string;
   /** Kits selected in the composer when it was submitted. */
@@ -88,10 +89,12 @@ export interface CoworkStartRequestInput {
 export interface CoworkStartPlan {
   options: CoworkStartOptions;
   isPlanMode: boolean;
+  isAskMode: boolean;
+  isReadOnlyMode: boolean;
   /** Skills shown on the first message. */
   displaySkillIds: string[];
   displayKitIds: string[];
-  /** Skills the run loads; Plan Mode loads none. */
+  /** Skills the run loads; Ask and Plan modes load none. */
   runtimeSkillIds: string[];
   /** Plan Mode dropped selected skills or kits from the run. */
   suppressedCapabilities: boolean;
@@ -101,24 +104,29 @@ export interface CoworkStartPlan {
 export function buildCoworkStartPlan(input: CoworkStartRequestInput): CoworkStartPlan {
   const { directSkillIds, runtimeSkillIds, kitReferences, resolvedKitCapabilities } = input.capabilities;
   const isPlanMode = input.collaborationMode === CoworkCollaborationMode.Plan;
+  const isAskMode = input.collaborationMode === CoworkCollaborationMode.Ask;
+  const isReadOnlyMode = isPlanMode || isAskMode;
   const displayKitIds = input.kitIds;
-  const effectiveRuntimeSkillIds = isPlanMode ? [] : runtimeSkillIds;
+  const effectiveRuntimeSkillIds = isReadOnlyMode ? [] : runtimeSkillIds;
   return {
     isPlanMode,
+    isAskMode,
+    isReadOnlyMode,
     displaySkillIds: directSkillIds,
     displayKitIds,
     runtimeSkillIds: effectiveRuntimeSkillIds,
-    suppressedCapabilities: isPlanMode && (directSkillIds.length > 0 || runtimeSkillIds.length > 0 || displayKitIds.length > 0),
+    suppressedCapabilities: isReadOnlyMode && (directSkillIds.length > 0 || runtimeSkillIds.length > 0 || displayKitIds.length > 0),
     options: {
       prompt: input.prompt,
       title: input.title,
+      projectId: input.projectId,
       cwd: input.cwd || undefined,
       // OpenClaw loads skills natively via skills.load.extraDirs, so only the
       // selected skills' prompt is combined with the configured system prompt.
       systemPrompt: buildCoworkSystemPrompt(input.skillPrompt, input.configSystemPrompt),
       activeSkillIds: directSkillIds.length > 0 ? directSkillIds : undefined,
       inheritedSkillIds: input.inheritedSkillIds,
-      runtimeSkillIds: isPlanMode ? [] : (effectiveRuntimeSkillIds.length > 0 ? effectiveRuntimeSkillIds : undefined),
+      runtimeSkillIds: isReadOnlyMode ? [] : (effectiveRuntimeSkillIds.length > 0 ? effectiveRuntimeSkillIds : undefined),
       kitIds: displayKitIds.length > 0 ? displayKitIds : undefined,
       kitReferences: displayKitIds.length > 0 ? kitReferences : undefined,
       resolvedKitCapabilities: displayKitIds.length > 0 ? resolvedKitCapabilities : undefined,

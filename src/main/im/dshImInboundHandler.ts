@@ -126,6 +126,7 @@ export type DshImInboundCommandDeps = Pick<
   | 'applyModelSelection'
   | 'resetModelToDefault'
   | 'getPermissionPreset'
+  | 'isPermissionPresetAllowed'
   | 'setPermissionPreset'
   | 'now'
   | 'modelCacheTtlMs'
@@ -379,6 +380,7 @@ export class DshImInboundHandler {
       applyModelSelection: deps.applyModelSelection,
       resetModelToDefault: deps.resetModelToDefault,
       getPermissionPreset: deps.getPermissionPreset,
+      isPermissionPresetAllowed: deps.isPermissionPresetAllowed,
       setPermissionPreset: deps.setPermissionPreset,
       now: deps.now,
       modelCacheTtlMs: deps.modelCacheTtlMs,

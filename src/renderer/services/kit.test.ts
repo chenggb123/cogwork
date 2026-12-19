@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { KitStoreResponse } from '../../shared/kit/constants';
+import { type InstalledKitRecord, KitSource, type KitStoreResponse } from '../../shared/kit/constants';
 import type { MarketplaceKit } from '../types/kit';
-import { kitService } from './kit';
+import { installedLocalKits, kitService } from './kit';
 
 const builtInKit: MarketplaceKit = { id: 'builtin', name: 'Built in', description: 'Available offline' };
 const onlineKit: MarketplaceKit = { id: 'online', name: 'Online', description: 'From the catalog' };
@@ -117,5 +117,57 @@ describe('marketplace kit recovery', () => {
       data: JSON.stringify({ data: { value: JSON.stringify({ kits: [onlineKit] }) } }),
     });
     expect(await kitService.fetchMarketplaceKits()).toEqual([onlineKit]);
+  });
+});
+
+describe('installed local plugins', () => {
+  test('projects private local plugin records into display cards', () => {
+    const installed: Record<string, InstalledKitRecord> = {
+      'store-kit': {
+        id: 'store-kit',
+        version: '1.0.0',
+        installedAt: 1,
+        skills: null,
+        mcpServers: [],
+        connectors: [],
+      },
+      'local-a1': {
+        id: 'local-a1',
+        version: '1.0.0',
+        installedAt: 2,
+        source: KitSource.Local,
+        name: { zh: '我的插件', en: 'My plugin' },
+        description: { zh: '本地安装的个人插件', en: 'Private local plugin' },
+        skills: {
+          skillIds: ['review'],
+          metadata: {
+            review: {
+              id: 'review',
+              name: 'Review',
+              description: 'Review a change',
+            },
+          },
+        },
+        mcpServers: [],
+        connectors: [],
+        cliTools: [],
+      },
+    };
+
+    expect(installedLocalKits(installed)).toEqual([{
+      id: 'local-a1',
+      source: KitSource.Local,
+      name: { zh: '我的插件', en: 'My plugin' },
+      description: { zh: '本地安装的个人插件', en: 'Private local plugin' },
+      version: '1.0.0',
+      installationPolicy: 'optional',
+      skills: {
+        bundle: '',
+        list: [{ id: 'review', name: 'Review', description: 'Review a change' }],
+      },
+      mcpServers: [],
+      connectors: [],
+      cliTools: [],
+    }]);
   });
 });

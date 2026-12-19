@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · Bot Plaza</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/shared.css">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/desktop.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="catalog.css">
+  <link rel="stylesheet" href="bots.css">
+</head>
+<body>
+  <div class="window-shell">
+    <div class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+        </div>
+      </div>
+      <div class="titlebar-main">
+        <div class="window-buttons" aria-hidden="true">
+          <span class="window-button" data-icon="minimize"></span>
+          <span class="window-button" data-icon="maximize"></span>
+          <span class="window-button close" data-icon="close"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav class="primary-nav">
+          <div class="nav-item new-task-nav">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+            <span>新建任务</span>
+            <span class="nav-note">Ctrl N</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="clock"></span>
+            <span>定时任务</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="layers"></span>
+            <span>技能连接器</span>
+          </div>
+          <div class="nav-item active">
+            <span data-icon="sparkle"></span>
+            <span>Bot</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="fileText"></span>
+            <span>我的文件</span>
+          </div>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <section class="sidebar-task-area" aria-label="任务列表">
+          <div class="task-section-head">
+            <span>最近</span>
+            <span class="task-section-actions">
+              <span class="mini-icon-button" data-icon="search"></span>
+              <span class="mini-icon-button" data-icon="filter"></span>
+            </span>
+          </div>
+          <div class="recent-list">
+            <div class="recent-row"><span class="title">询问专家设计方式</span><span class="time">1小时前</span></div>
+            <div class="recent-row"><span class="title">skill_2097880143023640576</span><span class="time">3小时前</span></div>
+            <div class="recent-row"><span class="title">滚动渐入动效术语</span><span class="time">昨天</span></div>
+            <div class="recent-row"><span class="title">为项目编写供应商投标书</span><span class="time">2天前</span></div>
+            <div class="recent-row"><span class="title">将网址链接生成二维码</span><span class="time">6天前</span></div>
+          </div>
+          <div class="show-more-row">查看更多 <span class="count">(98)</span></div>
+
+          <div class="task-section-divider"></div>
+
+          <div class="task-section-head">
+            <span>分组</span>
+            <span class="task-section-actions"><span class="mini-icon-button" data-icon="plus"></span></span>
+          </div>
+          <div class="group-list">
+            <div class="group-row expanded">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">维修大师</span>
+              <span data-icon="chevronDown" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-children">
+              <div class="group-task-row">
+                <span class="title">用智能体查询装备全生命周期</span>
+                <span class="date">9月4日</span>
+              </div>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">市场部周报</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">2026-08-14-21-00</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">图片生成项目</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-bottom-row">
+            <div class="profile-card">
+              <span class="avatar">程</span>
+              <span class="profile-copy">
+                <span class="profile-name">程关兵</span>
+                <span class="profile-dept">研发中心</span>
+              </span>
+            </div>
+            <div class="sidebar-bottom-actions">
+              <span class="sidebar-bottom-icon" data-icon="monitor" title="远程与设备"></span>
+              <span class="sidebar-bottom-icon" data-icon="settings" title="设置"></span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="catalog-main">
+        <div class="catalog-topbar">
+          <div class="catalog-tabs" role="tablist" aria-label="Bot">
+            <span class="catalog-tab active" role="tab" aria-selected="true"><span data-icon="sparkle" class="icon-sm"></span>Bot 广场</span>
+            <span class="catalog-tab" role="tab" aria-selected="false"><span data-icon="users" class="icon-sm"></span>我的 Bot</span>
+          </div>
+          <div class="bot-topbar-actions">
+            <span class="catalog-topbar-meta"><span data-icon="check" class="icon-xs"></span>已添加 <strong>2</strong></span>
+            <span class="bot-topbar-create"><span data-icon="plus"></span>新建 Bot</span>
+          </div>
+        </div>
+
+        <div class="catalog-body">
+          <div class="catalog-container">
+            <div class="catalog-heading">
+              <div>
+                <h1>Bot 广场</h1>
+                <p>选择企业发布或官方预置的 Bot，添加到工作区后再使用。</p>
+              </div>
+              <span class="catalog-visible-note"><span data-icon="eye" class="icon-sm"></span>仅显示你有权查看的 8 项资源</span>
+            </div>
+
+            <div class="catalog-toolbar">
+              <div class="segmented">
+                <span class="segmented-item active">全部 <span class="count">8</span></span>
+                <span class="segmented-item">单 Bot <span class="count">6</span></span>
+                <span class="segmented-item">协作团队 <span class="count">2</span></span>
+              </div>
+              <div class="catalog-controls">
+                <div class="search-box">
+                  <span data-icon="search"></span>
+                  <input type="text" placeholder="搜索 Bot" aria-label="搜索 Bot">
+                </div>
+                <span class="select-field">全部领域 <span data-icon="chevronDown" class="icon-xs"></span></span>
+              </div>
+            </div>
+
+            <div class="catalog-grid">
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/scales.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">法规检索助手</div>
+                    <div class="catalog-card-meta"><span>法务</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.3.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">检索法规、监管要求与内部制度，按效力层级整理依据并给出可核验出处。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>3 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>1 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>128 条记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status installed"><span class="dot"></span>已添加</span>
+                  <span class="catalog-card-action">配置</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/repair.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">维修大师</div>
+                    <div class="catalog-card-meta"><span>设备</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.2.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">结合设备档案与维修记录，定位故障原因、生成排查步骤，并整理维修工单。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>4 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>2 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>已启用记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status installed"><span class="dot"></span>已添加</span>
+                  <span class="catalog-card-action">配置</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/data.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">数据分析顾问</div>
+                    <div class="catalog-card-meta"><span>数据</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.4.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">读取业务数据与报表口径，完成指标拆解、趋势分析、异常定位和结论汇报。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>3 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>2 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>已启用记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/briefcase.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">项目管理助手</div>
+                    <div class="catalog-card-meta"><span>效率</span><span class="sep">·</span><span class="bot-card-meta-origin">官方预设</span><span class="sep">·</span><span>v1.1.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">拆解目标与里程碑，跟踪风险、依赖和行动项，并生成简洁的项目进展摘要。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>2 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>1 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>未启用记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/code.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">代码评审专家</div>
+                    <div class="catalog-card-meta"><span>研发</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.2.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">检查代码变更中的缺陷、安全风险和可维护性问题，按严重程度给出修改建议。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>3 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>1 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>已启用记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar"><img src="../../src/renderer/assets/agent-avatars/heart.svg" alt=""></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">客户成功助手</div>
+                    <div class="catalog-card-meta"><span>客户</span><span class="sep">·</span><span class="bot-card-meta-origin">官方预设</span><span class="sep">·</span><span>v1.0.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">汇总客户沟通过往、问题与续约风险，辅助整理回访计划和服务跟进建议。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="layers"></span>2 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>2 个连接器</span>
+                  <span class="bot-capability"><span data-icon="database"></span>已启用记忆</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar team"><span data-icon="users"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">财务分析团队</div>
+                    <div class="catalog-card-meta"><span>协作团队</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.1.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">由报表分析、预算管理和风险审查成员协作，完成财务分析、差异解释与建议汇总。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="users"></span>4 个成员</span>
+                  <span class="bot-capability"><span data-icon="layers"></span>6 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>3 个连接器</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+
+              <article class="catalog-card bot-card">
+                <div class="catalog-card-header">
+                  <span class="bot-avatar team"><span data-icon="users"></span></span>
+                  <div class="catalog-card-title-area">
+                    <div class="catalog-card-title">内容运营团队</div>
+                    <div class="catalog-card-meta"><span>协作团队</span><span class="sep">·</span><span class="bot-card-meta-origin">企业预设</span><span class="sep">·</span><span>v1.0.0</span></div>
+                  </div>
+                </div>
+                <p class="catalog-card-desc">由选题策划、内容撰写和合规审核成员协作，完成从主题构思到发布检查的内容工作流。</p>
+                <div class="bot-capabilities">
+                  <span class="bot-capability"><span data-icon="users"></span>3 个成员</span>
+                  <span class="bot-capability"><span data-icon="layers"></span>5 项技能</span>
+                  <span class="bot-capability"><span data-icon="plug"></span>2 个连接器</span>
+                </div>
+                <div class="catalog-card-footer">
+                  <span class="catalog-card-status">未添加</span>
+                  <span class="catalog-card-action primary"><span data-icon="plus"></span>添加</span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

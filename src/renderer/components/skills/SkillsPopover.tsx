@@ -190,6 +190,7 @@ const SkillsPopover: React.FC<SkillsPopoverProps> = ({
       >
         <SkillIconTile
           icon={skillService.getSkillIcon(skill.id)}
+          seed={skill.id}
           className={asSubmenu ? 'mt-[2px] h-[22px] w-[22px] rounded-md' : 'mt-0.5 h-7 w-7 rounded-lg'}
           iconClassName={asSubmenu ? 'h-[13px] w-[13px]' : 'h-4 w-4'}
         />

@@ -2,15 +2,18 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { AgentAccessErrorCode, AgentId, AgentSource } from '../../../shared/agent/constants';
 import { ExpertUpgradeStatus, hasExpertUpdate } from '../../../shared/agent/presets';
+import { LocalResourceKind } from '../../../shared/resources/localInstances';
 import { AgentAccessError } from '../../agentOwnership';
 import { replaceAgentPersonaForUpgrade } from '../../libs/agentPersonaFiles';
 import { acquirePresetUpgradeLease } from '../../libs/agentSettingsConversation/runtime';
 import { ownershipOperationGate } from '../../ownershipOperationGate';
 import { presetToCreateRequest } from '../../presetAgents';
+import { recordPresetAgentInstalled } from '../../resources/localResourceLifecycle';
 import type { AgentHandlerDeps } from './handlers';
 
 type UpgradeDeps = Pick<AgentHandlerDeps, 'getAgentManager' | 'getCoworkStore'
-  | 'resolveAgentWorkspacePath' | 'syncOpenClawConfig' | 'hasPendingMediaTask' | 'captureAccount'> & {
+  | 'resolveAgentWorkspacePath' | 'syncOpenClawConfig' | 'hasPendingMediaTask' | 'captureAccount'
+  | 'getLocalResourceStore'> & {
     getCoworkEngineRouter: () => Pick<ReturnType<AgentHandlerDeps['getCoworkEngineRouter']>, 'isSessionActive'>;
   };
 
@@ -37,7 +40,9 @@ export function isExpertBusy(agentId: string, deps: Pick<UpgradeDeps, 'getCowork
 
 /** A revision is selected on the card. Never silently substitute a newer offer or another instance. */
 export async function upgradePreset(agentId: string, revision: number, deps: UpgradeDeps,
-  access = captureExpertAccess(agentId, deps)): Promise<ExpertUpgradeStatus> {
+  access = captureExpertAccess(agentId, deps),
+  options: { overwriteLocalModification?: boolean } = {},
+): Promise<ExpertUpgradeStatus> {
   const manager = deps.getAgentManager();
   const catalog = await manager.getExpertCatalog();
   access.check();
@@ -47,6 +52,21 @@ export async function upgradePreset(agentId: string, revision: number, deps: Upg
   if (!preset?.revision || preset.revision !== revision) return ExpertUpgradeStatus.Unavailable;
   if (agent.presetRevision === revision) return ExpertUpgradeStatus.Updated;
   if (!hasExpertUpdate(agent.presetRevision, revision)) return ExpertUpgradeStatus.Unavailable;
+
+  const localStore = deps.getLocalResourceStore?.();
+  let localInstance = localStore?.get(LocalResourceKind.Agent, agentId) ?? null;
+  if (localStore && !localInstance) {
+    recordPresetAgentInstalled(localStore, {
+      agentId,
+      presetId: agent.presetId,
+      version: preset.version || String(agent.presetRevision ?? '0.0.0'),
+      installPath: deps.resolveAgentWorkspacePath(agentId),
+    });
+    localInstance = localStore.get(LocalResourceKind.Agent, agentId);
+  }
+  if (localInstance?.localModified && !options.overwriteLocalModification) {
+    return ExpertUpgradeStatus.LocalChanges;
+  }
 
   if (isExpertBusy(agentId, deps)) return ExpertUpgradeStatus.Busy;
   const store = deps.getCoworkStore();
@@ -67,7 +87,18 @@ export async function upgradePreset(agentId: string, revision: number, deps: Upg
     const result = await deps.syncOpenClawConfig({ reason: 'expert-upgraded' });
     access.check();
     if (!result.success) throw new Error(result.error || 'Failed to apply expert configuration');
-    return store.setExpertRevision(agentId, revision) ? ExpertUpgradeStatus.Updated : ExpertUpgradeStatus.Unavailable;
+    const revisionSaved = store.setExpertRevision(agentId, revision);
+    if (!revisionSaved) {
+      throw new Error('Failed to persist the upgraded agent revision');
+    }
+    if (localStore) {
+      localStore.markUpdateApplied(LocalResourceKind.Agent, agentId, {
+        version: preset.version || String(revision),
+        installPath: deps.resolveAgentWorkspacePath(agentId),
+        clearLocalModification: options.overwriteLocalModification === true,
+      });
+    }
+    return ExpertUpgradeStatus.Updated;
   } catch (error) {
     const current = saved && store.getVisibleAgent(agentId, access.owner);
     restorePersona?.();

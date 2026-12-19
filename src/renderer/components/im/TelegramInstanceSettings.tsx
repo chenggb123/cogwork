@@ -271,6 +271,7 @@ const TelegramInstanceSettings: React.FC<TelegramInstanceSettingsProps> = ({
               DM Policy
             </label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as TelegramOpenClawConfig['dmPolicy'] };
@@ -363,6 +364,7 @@ const TelegramInstanceSettings: React.FC<TelegramInstanceSettingsProps> = ({
               Group Policy
             </label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as TelegramOpenClawConfig['groupPolicy'] };
@@ -451,6 +453,7 @@ const TelegramInstanceSettings: React.FC<TelegramInstanceSettingsProps> = ({
               Streaming
             </label>
             <select
+              aria-label="Streaming"
               value={instance.streaming}
               onChange={(e) => {
                 const update = { streaming: e.target.value as TelegramOpenClawConfig['streaming'] };
@@ -487,6 +490,7 @@ const TelegramInstanceSettings: React.FC<TelegramInstanceSettingsProps> = ({
               Reply-to Mode
             </label>
             <select
+              aria-label="Reply-to Mode"
               value={instance.replyToMode}
               onChange={(e) => {
                 const update = { replyToMode: e.target.value as TelegramOpenClawConfig['replyToMode'] };

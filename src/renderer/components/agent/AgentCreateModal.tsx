@@ -37,12 +37,14 @@ import type { IMGatewayConfig } from '../../types/im';
 import type { Skill } from '../../types/skill';
 import { getAgentDisplayName } from '../../utils/agentDisplay';
 import { toOpenClawModelRef } from '../../utils/openclawModelRef';
+import { emitErrorToast } from '../../utils/toast';
 import Modal from '../common/Modal';
 import ModelSelector from '../ModelSelector';
 import {
   SETTINGS_DESCRIPTION_TEXT,
   SETTINGS_ITEM_TITLE_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import AgentAvatarPicker from './AgentAvatarPicker';
 import {
   countSelectedCollaborators,
@@ -679,7 +681,7 @@ const AgentCreateModal: React.FC<AgentCreateModalProps> = ({
           isDirty: changedFields.length > 0,
           result: 'failed',
         });
-        window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('agentCreateFailed') }));
+        emitErrorToast(i18nService.t('agentCreateFailed'));
       }
     } catch {
       reportAgentCreateAction('create_failed', {
@@ -689,7 +691,7 @@ const AgentCreateModal: React.FC<AgentCreateModalProps> = ({
         isDirty: changedFields.length > 0,
         result: 'failed',
       });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('agentCreateFailed') }));
+      emitErrorToast(i18nService.t('agentCreateFailed'));
     } finally {
       setCreating(false);
     }
@@ -1205,8 +1207,8 @@ const AgentCreateModal: React.FC<AgentCreateModalProps> = ({
         <Modal
           isOpen={isOpen}
           onClose={handleClose}
-          overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/15 dark:bg-black/50"
-          className="flex max-h-[86vh] w-[calc(100vw-48px)] max-w-[580px] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_16px_48px_rgba(0,0,0,0.16)]"
+          overlayClassName={MODAL_OVERLAY_CLASS}
+          className={`modal-content flex max-h-[86vh] w-[calc(100vw-32px)] max-w-[580px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
         >
           {editorContent}
         </Modal>

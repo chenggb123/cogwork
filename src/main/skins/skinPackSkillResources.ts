@@ -160,29 +160,19 @@ function preserveUnownedSkinCreator(
 }
 
 /**
- * Keep `<userData>/SKILLs/skin-creator` aligned with the `ai-skin-designer`
- * Kit installation state on startup:
- * - Installed: refresh skill files from bundled `resources/skin-pack/skin-creator`.
- * - Not installed: remove stock templates and recover user imports under a free ID.
+ * Retire the former AI skin-designer kit on startup. Stock skill copies are
+ * removed, while user-authored copies are preserved under a free ID.
  */
 export function syncSkinCreatorSkillOnStartup(
   skillsRoot: string,
   store: SkinPackSkillStore,
   sourceDir?: string | null,
 ): void {
-  if (isSkinPackKitInstalled(store)) {
-    const resolvedSource = sourceDir === undefined ? resolveBundledSkinCreatorSkillDir() : sourceDir;
-    if (!resolvedSource) {
-      console.warn('[SkinPackKit] Bundled skin-creator resource directory not found during startup refresh');
-      return;
-    }
-    try {
-      installSkinCreatorSkillToUserRoot(skillsRoot, resolvedSource);
-    } catch (error) {
-      console.warn('[SkinPackKit] Failed to refresh skin-creator skill on startup:', error);
-    }
-    return;
+  const installed = store.get<InstalledKitsMap>(KitStoreKey.Installed);
+  if (installed?.[SkinPackKitId.BuiltIn]) {
+    const next = { ...installed };
+    delete next[SkinPackKitId.BuiltIn];
+    store.set(KitStoreKey.Installed, next);
   }
-
   removeSkinCreatorSkillFromUserRoot(skillsRoot, store, sourceDir);
 }

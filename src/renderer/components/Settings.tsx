@@ -1,4 +1,4 @@
-import { ArchiveBoxIcon, ArrowPathIcon, ArrowPathRoundedSquareIcon, ChatBubbleLeftIcon, CheckCircleIcon, CpuChipIcon, CubeIcon, EnvelopeIcon, ExclamationTriangleIcon, GlobeAltIcon, InformationCircleIcon, MagnifyingGlassIcon, QuestionMarkCircleIcon, ShieldCheckIcon, SignalIcon, SunIcon, TrashIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxIcon, ArrowPathIcon, ArrowPathRoundedSquareIcon, ChartBarIcon, ChatBubbleLeftIcon, CheckCircleIcon, CpuChipIcon, CubeIcon, EnvelopeIcon, ExclamationTriangleIcon, GlobeAltIcon, InformationCircleIcon, MagnifyingGlassIcon, QuestionMarkCircleIcon, ShieldCheckIcon, SignalIcon, SunIcon, TrashIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -35,11 +35,14 @@ import {
 } from '../../shared/providers';
 import { isUrlOnDomain } from '../../shared/url/hostname';
 import { defaultConfig, FontPreferences, getVisibleProviders, isCustomProvider, normalizeFontPreference, resolveArtifactAutoPreviewEnabled, ShortcutAction, type ShortcutConfig } from '../config';
-import { OPEN_SOURCE_ENTERPRISE_UI_KEY } from '../constants/openSource';
+import { EnterpriseQuotaSettings } from '../features/enterpriseAccount/components/EnterpriseQuotaSettings';
+import { EnterpriseUsageAnalytics } from '../features/enterpriseAccount/components/EnterpriseUsageAnalytics';
+import { selectEnterpriseAccountContext } from '../features/enterpriseAccount/selectors';
 import { useSkin } from '../providers/SkinProvider';
 import { apiService } from '../services/api';
 import { configService } from '../services/config';
 import { coworkService } from '../services/cowork';
+import { getEnterpriseHelpCenterUrl } from '../services/enterpriseConsole';
 import { i18nService, LanguageType } from '../services/i18n';
 import { LogReporterAction, reportYdAnalyzer } from '../services/logReporter';
 import { resolveOpenClawRepairError, resolveOpenClawRepairHistoryWarning } from '../services/openclawRepair';
@@ -78,12 +81,7 @@ import RemoteControlIcon from './icons/RemoteControlIcon';
 import IMSettings from './im/IMSettings';
 import { RemoteDeviceHelp } from './remote/RemoteDeviceHelp';
 import { RemoteDeviceSettings } from './remote/RemoteDeviceSettings';
-import {
-  AboutEngineAcknowledgement,
-  AboutOpenSourceAction,
-  AboutOpenSourceRows,
-  AboutOpenSourceStarPrompt,
-} from './settings/AboutOpenSource';
+import { AppearanceThemeSettings } from './settings/AppearanceThemeSettings';
 import BrowserWebAccessSettings from './settings/BrowserWebAccessSettings';
 import { hasCloudSyncAttention } from './settings/CloudSyncSettingsCard';
 import DataMigrationDialogs from './settings/DataMigrationDialogs';
@@ -165,6 +163,11 @@ import { useProviderTransfer } from './settings/useProviderTransfer';
 import EmailSkillConfig from './skills/EmailSkillConfig';
 import SkinPresentationScope from './skin/SkinPresentationScope';
 import SkinSettingsSection from './skin/SkinSettingsSection';
+import {
+  MODAL_OVERLAY_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from './ui/overlayStyles';
 
 type TabType = SettingsTab;
 
@@ -571,10 +574,6 @@ const reportAboutAction = (
   });
 };
 
-const reportAboutOpenSourceAction = (action: AboutOpenSourceAction): void => {
-  reportAboutAction(action, 'success');
-};
-
 const reportAgentEngineSettingChanged = (
   settingKey: string,
   settingValue: SettingsAnalyticsValue,
@@ -793,13 +792,17 @@ export type SettingsOpenOptions = {
 interface SettingsProps extends SettingsOpenOptions {
   onShowLogin: () => void;
   onClose: () => void;
-  onStartAiSkin?: (text: string, kitId: string) => void;
   initialTabRequestId?: number;
   onUpdateFound?: (info: AppUpdateInfo) => void;
   enterpriseConfig?: {
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
     disableUpdate?: boolean;
   } | null;
+  customModelManagementDisabled?: boolean;
+  pluginsDisabled?: boolean;
+  dshPluginInstallDisabled?: boolean;
+  imChannelsDisabled?: boolean;
+  imBlockedPlatforms?: string[];
 }
 
 
@@ -808,11 +811,6 @@ type ProviderConnectionTestResult = {
   message: string;
   provider: ProviderType;
 };
-
-const ABOUT_CONTACT_EMAIL = 'lobsterai.project@rd.netease.com';
-const ABOUT_USER_MANUAL_URL = 'https://lobsterai.youdao.com/#/docs/lobsterai_user_manual';
-const ABOUT_USER_COMMUNITY_URL = 'https://lobsterai.youdao.com/#/about';
-const ABOUT_SERVICE_TERMS_URL = 'https://c.youdao.com/dict/hardware/lobsterai/lobsterai_service.html';
 
 // MiniMax Portal OAuth constants
 const MINIMAX_OAUTH_CLIENT_ID = '78257093-7e40-4613-99e0-527b14b39113';
@@ -1071,7 +1069,7 @@ const SendShortcutSelect: React.FC<{ value: string; onChange: (v: string) => voi
         <div
           onClick={() => setOpen(!open)}
           className={`w-28 rounded-lg border px-2.5 py-1 text-xs cursor-pointer select-none text-center outline-none transition-colors
-            dark:bg-claude-darkSurfaceInset bg-claude-surfaceInset dark:text-claude-darkText text-claude-text
+            bg-surface-inset text-foreground
             ${open
               ? 'border-foreground/40 ring-1 ring-foreground/10'
               : 'border-border hover:border-foreground/25'
@@ -1113,7 +1111,6 @@ const skipCloudSyncSubscription = () => () => undefined;
 const Settings: React.FC<SettingsProps> = ({
   onClose,
   onShowLogin,
-  onStartAiSkin,
   initialTab,
   initialMemoryAgentId,
   initialTabRequestId,
@@ -1122,8 +1119,14 @@ const Settings: React.FC<SettingsProps> = ({
   noticeExtra,
   onUpdateFound,
   enterpriseConfig,
+  customModelManagementDisabled = false,
+  pluginsDisabled = false,
+  dshPluginInstallDisabled = false,
+  imChannelsDisabled = false,
+  imBlockedPlatforms = [],
 }) => {
   const dispatch = useDispatch();
+  const enterpriseAccountContext = useSelector(selectEnterpriseAccountContext);
   const showCloudSync = ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && enterpriseConfig?.ui?.['settings.cloudSync'] !== 'hide';
   const remoteSyncSnapshot = useSyncExternalStore(
     showCloudSync ? remoteSettingsService.subscribe : skipCloudSyncSubscription,
@@ -1141,6 +1144,7 @@ const Settings: React.FC<SettingsProps> = ({
   // 状态
   const [activeTab, setActiveTab] = useState<TabType>(() => normalizeSettingsTab(initialTab));
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [helpCenterUrl, setHelpCenterUrl] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
   const [themeId, setThemeId] = useState<string>(themeService.getDefaultThemeId());
   const [uiFontSize, setUiFontSize] = useState<number>(FontPreferences.UiFontSizeDefault);
@@ -1357,7 +1361,6 @@ const Settings: React.FC<SettingsProps> = ({
   // 创建引用来确保内容区域的滚动
   const contentRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const emailCopiedTimerRef = useRef<number | null>(null);
   const openClawGatewayCopiedTimerRef = useRef<number | null>(null);
   const updateCheckTimerRef = useRef<number | null>(null);
 
@@ -1392,14 +1395,12 @@ const Settings: React.FC<SettingsProps> = ({
 
   // About tab
   const [appVersion, setAppVersion] = useState('');
-  const [emailCopied, setEmailCopied] = useState(false);
   const [isExportingLogs, setIsExportingLogs] = useState(false);
   const [testMode, setTestMode] = useState(false);
   const [logoClickCount, setLogoClickCount] = useState(0);
   const [testModeUnlocked, setTestModeUnlocked] = useState(false);
   const [updateCheckStatus, setUpdateCheckStatus] = useState<'idle' | 'checking' | 'upToDate' | 'error' | 'downloading' | 'ready'>('idle');
   const [appUpdateState, setAppUpdateState] = useState<AppUpdateRuntimeState | null>(null);
-  const showOpenSourceEntries = enterpriseConfig?.ui?.[OPEN_SOURCE_ENTERPRISE_UI_KEY] !== 'hide';
 
   useEffect(() => {
     window.electron.appInfo.getVersion().then(setAppVersion);
@@ -1446,22 +1447,22 @@ const Settings: React.FC<SettingsProps> = ({
     };
   }, []);
 
-  const handleCopyContactEmail = useCallback(async () => {
-    const copied = await copyTextToClipboard(ABOUT_CONTACT_EMAIL);
-    reportAboutAction('copy_contact_email', copied ? 'success' : 'failed');
-    if (copied) {
-      setEmailCopied(true);
-      if (emailCopiedTimerRef.current != null) {
-        window.clearTimeout(emailCopiedTimerRef.current);
-      }
-      emailCopiedTimerRef.current = window.setTimeout(() => {
-        setEmailCopied(false);
-        emailCopiedTimerRef.current = null;
-      }, 1200);
-    }
-  }, []);
-
   const authUser = useSelector((state: RootState) => state.auth.user);
+
+  useEffect(() => {
+    let mounted = true;
+    void getEnterpriseHelpCenterUrl().then((url) => {
+      if (mounted) setHelpCenterUrl(url);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [enterpriseConfig]);
+
+  const handleOpenHelpCenter = useCallback(() => {
+    if (!helpCenterUrl) return;
+    void window.electron.shell.openExternal(helpCenterUrl);
+  }, [helpCenterUrl]);
 
   const handleCheckUpdate = useCallback(async () => {
     if (updateCheckStatus === 'checking' || !appVersion) return;
@@ -1529,21 +1530,6 @@ const Settings: React.FC<SettingsProps> = ({
     if (updateCheckStatus === 'error') return i18nService.t('updateCheckFailed');
     return i18nService.t('checkForUpdate');
   })();
-
-  const handleOpenUserManual = useCallback(() => {
-    reportAboutAction('open_user_manual', 'success');
-    void window.electron.shell.openExternal(ABOUT_USER_MANUAL_URL);
-  }, []);
-
-  const handleOpenUserCommunity = useCallback(() => {
-    reportAboutAction('open_user_community', 'success');
-    void window.electron.shell.openExternal(ABOUT_USER_COMMUNITY_URL);
-  }, []);
-
-  const handleOpenServiceTerms = useCallback(() => {
-    reportAboutAction('open_service_terms', 'success');
-    void window.electron.shell.openExternal(ABOUT_SERVICE_TERMS_URL);
-  }, []);
 
   const handleExportLogs = useCallback(async () => {
     if (isExportingLogs) {
@@ -1727,9 +1713,6 @@ const Settings: React.FC<SettingsProps> = ({
   }, [isCleaningTempStorage, refreshTempStorageUsage, tempCleanSelectedDirs]);
 
   useEffect(() => () => {
-    if (emailCopiedTimerRef.current != null) {
-      window.clearTimeout(emailCopiedTimerRef.current);
-    }
     if (openClawGatewayCopiedTimerRef.current != null) {
       window.clearTimeout(openClawGatewayCopiedTimerRef.current);
     }
@@ -3777,11 +3760,6 @@ const Settings: React.FC<SettingsProps> = ({
   };
 
   const handleModelDialogKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      handleCancelModelEdit();
-      return;
-    }
     // Plain Enter must keep its default behavior (e.g. newline in the custom
     // params textarea); only Cmd/Ctrl+Enter saves from the keyboard.
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -4075,6 +4053,7 @@ const Settings: React.FC<SettingsProps> = ({
   const sidebarTabs = (() => {
     const allTabs: Array<{ key: TabType; label: string; icon: React.ReactNode }> = [
       { key: SettingsTabId.General,          label: i18nService.t('general'),               icon: <SettingsSlidersIcon className="h-5 w-5" /> },
+      { key: SettingsTabId.UsageQuota,       label: i18nService.t('enterpriseQuotaSectionTitle'), icon: <ChartBarIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Appearance,       label: i18nService.t('appearance'),            icon: <SunIcon className="h-5 w-5" /> },
       { key: SettingsTabId.DesktopCompanion, label: i18nService.t('desktopCompanionTitle'), icon: <FloatingOrbTabIcon className="h-5 w-5" /> },
       { key: SettingsTabId.Shortcuts,        label: i18nService.t('shortcuts'),             icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5"><rect x="2" y="4" width="20" height="14" rx="2" /><line x1="6" y1="8" x2="8" y2="8" /><line x1="10" y1="8" x2="12" y2="8" /><line x1="14" y1="8" x2="16" y2="8" /><line x1="6" y1="12" x2="8" y2="12" /><line x1="10" y1="12" x2="14" y2="12" /><line x1="16" y1="12" x2="18" y2="12" /><line x1="8" y1="15.5" x2="16" y2="15.5" /></svg> },
@@ -4091,8 +4070,22 @@ const Settings: React.FC<SettingsProps> = ({
       { key: SettingsTabId.About,            label: i18nService.t('about'),                 icon: <InformationCircleIcon className="h-5 w-5" /> },
     ];
     const tabsByKey = new Map(allTabs.map((tab) => [tab.key, tab]));
+    if (!enterpriseAccountContext) tabsByKey.delete(SettingsTabId.UsageQuota);
+    if (pluginsDisabled) tabsByKey.delete(SettingsTabId.Plugins);
     return filterVisibleSettingsTabs(tabsByKey, enterpriseConfig?.ui);
   })();
+
+  useEffect(() => {
+    if (pluginsDisabled && activeTab === SettingsTabId.Plugins) {
+      setActiveTab(SettingsTabId.General);
+    }
+  }, [activeTab, pluginsDisabled]);
+
+  useEffect(() => {
+    if (!sidebarTabs.some(tab => tab.key === activeTab)) {
+      setActiveTab(SettingsTabId.General);
+    }
+  }, [activeTab, sidebarTabs]);
 
   const activeTabLabel = useMemo(() => {
     return sidebarTabs.find(t => t.key === activeTab)?.label ?? '';
@@ -4253,155 +4246,16 @@ const Settings: React.FC<SettingsProps> = ({
   const renderAppearanceSettings = () => (
     <div className="space-y-8">
       <div>
-        <h4 className="text-sm font-medium mb-3" style={{ color: 'var(--lobster-text-primary)' }}>
-          {i18nService.t('appearance')}
-        </h4>
+        <AppearanceThemeSettings
+          theme={theme}
+          themeId={themeId}
+          activeSkin={Boolean(activeSkin)}
+          isChanging={isAppearanceChanging}
+          onSelectMode={mode => void handleThemeModeSelection(mode)}
+          onSelectTheme={nextThemeId => void handleThemeIdSelection(nextThemeId)}
+        />
 
-        <div className="grid max-w-xl grid-cols-3 gap-3 mb-4">
-          {(['light', 'dark', 'system'] as const).map((mode) => {
-            const isSelected = !activeSkin && theme === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => void handleThemeModeSelection(mode)}
-                disabled={isAppearanceChanging}
-                className="flex flex-col items-center rounded-xl border-2 p-3 transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
-                style={{
-                  borderColor: isSelected ? 'var(--lobster-action)' : 'var(--lobster-border)',
-                  backgroundColor: isSelected ? 'var(--lobster-surface-raised)' : undefined,
-                }}
-              >
-                <svg viewBox="0 0 120 80" className="w-full h-auto rounded-md mb-2 overflow-hidden" xmlns="http://www.w3.org/2000/svg">
-                  {mode === 'light' && (
-                    <>
-                      <rect width="120" height="80" fill="#F9F9F9" />
-                      <rect x="0" y="0" width="30" height="80" fill="#EDEDED" />
-                      <rect x="4" y="8" width="22" height="4" rx="2" fill="#CBCBCB" />
-                      <rect x="4" y="16" width="18" height="3" rx="1.5" fill="#D8D8D8" />
-                      <rect x="4" y="22" width="20" height="3" rx="1.5" fill="#D8D8D8" />
-                      <rect x="4" y="28" width="16" height="3" rx="1.5" fill="#D8D8D8" />
-                      <rect x="36" y="8" width="78" height="64" rx="4" fill="#FFFFFF" />
-                      <rect x="42" y="16" width="50" height="4" rx="2" fill="#D8D8D8" />
-                      <rect x="42" y="24" width="66" height="3" rx="1.5" fill="#E5E5E5" />
-                      <rect x="42" y="30" width="60" height="3" rx="1.5" fill="#E5E5E5" />
-                      <rect x="42" y="36" width="55" height="3" rx="1.5" fill="#E5E5E5" />
-                      <rect x="42" y="46" width="40" height="4" rx="2" fill="#D8D8D8" />
-                      <rect x="42" y="54" width="66" height="3" rx="1.5" fill="#E5E5E5" />
-                      <rect x="42" y="60" width="58" height="3" rx="1.5" fill="#E5E5E5" />
-                    </>
-                  )}
-                  {mode === 'dark' && (
-                    <>
-                      <rect width="120" height="80" fill="#0F1117" />
-                      <rect x="0" y="0" width="30" height="80" fill="#151820" />
-                      <rect x="4" y="8" width="22" height="4" rx="2" fill="#3A3F4B" />
-                      <rect x="4" y="16" width="18" height="3" rx="1.5" fill="#2A2F3A" />
-                      <rect x="4" y="22" width="20" height="3" rx="1.5" fill="#2A2F3A" />
-                      <rect x="4" y="28" width="16" height="3" rx="1.5" fill="#2A2F3A" />
-                      <rect x="36" y="8" width="78" height="64" rx="4" fill="#1A1D27" />
-                      <rect x="42" y="16" width="50" height="4" rx="2" fill="#3A3F4B" />
-                      <rect x="42" y="24" width="66" height="3" rx="1.5" fill="#252930" />
-                      <rect x="42" y="30" width="60" height="3" rx="1.5" fill="#252930" />
-                      <rect x="42" y="36" width="55" height="3" rx="1.5" fill="#252930" />
-                      <rect x="42" y="46" width="40" height="4" rx="2" fill="#3A3F4B" />
-                      <rect x="42" y="54" width="66" height="3" rx="1.5" fill="#252930" />
-                      <rect x="42" y="60" width="58" height="3" rx="1.5" fill="#252930" />
-                    </>
-                  )}
-                  {mode === 'system' && (
-                    <>
-                      <defs>
-                        <clipPath id="left-half">
-                          <rect x="0" y="0" width="60" height="80" />
-                        </clipPath>
-                        <clipPath id="right-half">
-                          <rect x="60" y="0" width="60" height="80" />
-                        </clipPath>
-                      </defs>
-                      <g clipPath="url(#left-half)">
-                        <rect width="120" height="80" fill="#F9F9F9" />
-                        <rect x="0" y="0" width="30" height="80" fill="#EDEDED" />
-                        <rect x="4" y="8" width="22" height="4" rx="2" fill="#CBCBCB" />
-                        <rect x="4" y="16" width="18" height="3" rx="1.5" fill="#D8D8D8" />
-                        <rect x="4" y="22" width="20" height="3" rx="1.5" fill="#D8D8D8" />
-                        <rect x="4" y="28" width="16" height="3" rx="1.5" fill="#D8D8D8" />
-                        <rect x="36" y="8" width="78" height="64" rx="4" fill="#FFFFFF" />
-                        <rect x="42" y="16" width="50" height="4" rx="2" fill="#D8D8D8" />
-                        <rect x="42" y="24" width="66" height="3" rx="1.5" fill="#E5E5E5" />
-                        <rect x="42" y="30" width="60" height="3" rx="1.5" fill="#E5E5E5" />
-                        <rect x="42" y="36" width="55" height="3" rx="1.5" fill="#E5E5E5" />
-                        <rect x="42" y="46" width="40" height="4" rx="2" fill="#D8D8D8" />
-                        <rect x="42" y="54" width="66" height="3" rx="1.5" fill="#E5E5E5" />
-                      </g>
-                      <g clipPath="url(#right-half)">
-                        <rect width="120" height="80" fill="#0F1117" />
-                        <rect x="0" y="0" width="30" height="80" fill="#151820" />
-                        <rect x="4" y="8" width="22" height="4" rx="2" fill="#3A3F4B" />
-                        <rect x="4" y="16" width="18" height="3" rx="1.5" fill="#2A2F3A" />
-                        <rect x="4" y="22" width="20" height="3" rx="1.5" fill="#2A2F3A" />
-                        <rect x="4" y="28" width="16" height="3" rx="1.5" fill="#2A2F3A" />
-                        <rect x="36" y="8" width="78" height="64" rx="4" fill="#1A1D27" />
-                        <rect x="42" y="16" width="50" height="4" rx="2" fill="#3A3F4B" />
-                        <rect x="42" y="24" width="66" height="3" rx="1.5" fill="#252930" />
-                        <rect x="42" y="30" width="60" height="3" rx="1.5" fill="#252930" />
-                        <rect x="42" y="36" width="55" height="3" rx="1.5" fill="#252930" />
-                        <rect x="42" y="46" width="40" height="4" rx="2" fill="#3A3F4B" />
-                        <rect x="42" y="54" width="66" height="3" rx="1.5" fill="#252930" />
-                      </g>
-                      <line x1="60" y1="0" x2="60" y2="80" stroke="#888" strokeWidth="0.5" />
-                    </>
-                  )}
-                </svg>
-                <span className={`text-xs ${isSelected ? 'font-semibold' : 'font-medium'}`} style={{ color: 'var(--lobster-text-primary)' }}>
-                  {i18nService.t(mode)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <h4 className="text-sm font-medium mb-3 mt-5" style={{ color: 'var(--lobster-text-primary)' }}>
-          {i18nService.t('themeColor')}
-        </h4>
-        {(() => {
-          const allThemes = themeService.getAllThemes();
-          const renderTile = (t: import('../theme').ThemeDefinition) => {
-            const isSelected = !activeSkin && themeId === t.meta.id;
-            const [bg, c1, c2, c3] = t.meta.preview;
-            return (
-              <button
-                key={t.meta.id}
-                type="button"
-                onClick={() => void handleThemeIdSelection(t.meta.id)}
-                disabled={isAppearanceChanging}
-                className="flex flex-col items-center rounded-xl border-2 p-2 transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60"
-                style={{
-                  borderColor: isSelected ? 'var(--lobster-action)' : 'var(--lobster-border)',
-                  backgroundColor: isSelected ? 'var(--lobster-surface-raised)' : undefined,
-                }}
-              >
-                <svg viewBox="0 0 80 48" className="w-full h-auto rounded-md mb-1.5 overflow-hidden" xmlns="http://www.w3.org/2000/svg">
-                  <rect width="80" height="48" fill={bg} />
-                  <rect x="4" y="6" width="20" height="36" rx="3" fill={c1} opacity="0.7" />
-                  <rect x="28" y="6" width="48" height="36" rx="3" fill={c2} opacity="0.5" />
-                  <circle cx="52" cy="24" r="8" fill={c3} opacity="0.8" />
-                  <rect x="32" y="34" width="40" height="4" rx="2" fill={c1} opacity="0.6" />
-                </svg>
-                <span className={`${SETTINGS_META_TEXT} ${isSelected ? 'font-semibold' : 'font-medium'} truncate w-full text-center`} style={{ color: 'var(--lobster-text-primary)' }}>
-                  {i18nService.t('theme-name-' + t.meta.id) || t.meta.name}
-                </span>
-              </button>
-            );
-          };
-          return (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
-              {allThemes.map(renderTile)}
-            </div>
-          );
-        })()}
-
-        <SkinSettingsSection onStartAiSkin={onStartAiSkin} />
+        <SkinSettingsSection />
 
         <div className="mt-5 divide-y divide-border rounded-xl border border-border bg-surface">
           <div className="px-4 py-3">
@@ -4529,6 +4383,13 @@ const Settings: React.FC<SettingsProps> = ({
 
   const renderTabContent = () => {
     switch(activeTab) {
+      case SettingsTabId.UsageQuota:
+        return (
+          <div className="space-y-8">
+            <EnterpriseUsageAnalytics />
+            <EnterpriseQuotaSettings />
+          </div>
+        );
       case SettingsTabId.RemoteDevices:
         return <RemoteDeviceSettings onLogin={onShowLogin} loginAllowed={enterpriseConfig?.ui?.login !== 'hide'} />;
       case SettingsTabId.Experimental:
@@ -4539,6 +4400,7 @@ const Settings: React.FC<SettingsProps> = ({
         );
       case SettingsTabId.General:
         return (
+          <div className="space-y-8">
           <GeneralSettingsSection
             language={language}
             onLanguageChange={(nextLanguage) => {
@@ -4573,6 +4435,7 @@ const Settings: React.FC<SettingsProps> = ({
             isUpdatingUseSystemProxy={isUpdatingUseSystemProxy}
             onToggleUseSystemProxy={handleToggleUseSystemProxy}
           />
+          </div>
         );
 
       case SettingsTabId.DataPrivacy:
@@ -4995,6 +4858,7 @@ const Settings: React.FC<SettingsProps> = ({
       case 'model':
         return (
           <ModelSettingsSection
+            managementDisabled={customModelManagementDisabled}
             providers={providers}
             activeProvider={activeProvider}
             visibleProviders={visibleProviders}
@@ -5071,6 +4935,7 @@ const Settings: React.FC<SettingsProps> = ({
               <input
                 value={shortcutSearchQuery}
                 onChange={(event) => setShortcutSearchQuery(event.target.value)}
+                aria-label={i18nService.t('shortcutSearchPlaceholder')}
                 placeholder={i18nService.t('shortcutSearchPlaceholder')}
                 className="h-9 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-xs text-foreground outline-none transition-colors placeholder:text-secondary/70 focus:border-primary focus:ring-1 focus:ring-primary/25"
               />
@@ -5167,23 +5032,22 @@ const Settings: React.FC<SettingsProps> = ({
           <IMSettings
             onRegisterDirtyGuard={registerDirtyGuard}
             requestNavigation={requestGuardedAction}
+            channelsDisabled={imChannelsDisabled}
+            blockedPlatforms={imBlockedPlatforms}
           />
         );
 
-      case 'plugins':
-        return <DshPluginEcosystemView />;
+      case SettingsTabId.Plugins:
+        return pluginsDisabled ? null : (
+          <DshPluginEcosystemView installDisabled={dshPluginInstallDisabled} />
+        );
 
       case 'help':
         return (
           <HelpFeedbackSettings
-            contactEmail={ABOUT_CONTACT_EMAIL}
-            userManualUrl={ABOUT_USER_MANUAL_URL}
-            userCommunityUrl={ABOUT_USER_COMMUNITY_URL}
-            emailCopied={emailCopied}
+            helpCenterUrl={helpCenterUrl}
+            onOpenHelpCenter={handleOpenHelpCenter}
             onOpenFeedback={() => setFeedbackOpen(true)}
-            onCopyContactEmail={handleCopyContactEmail}
-            onOpenUserManual={handleOpenUserManual}
-            onOpenUserCommunity={handleOpenUserCommunity}
           />
         );
 
@@ -5193,7 +5057,7 @@ const Settings: React.FC<SettingsProps> = ({
             {/* Logo & App Name */}
             <img
               src="logo.png"
-              alt="LobsterAI"
+              alt="Cogwork"
               className="w-16 h-16 mb-3 cursor-pointer select-none"
               onClick={(e) => {
                 if (!e.altKey || !e.shiftKey) return;
@@ -5205,7 +5069,7 @@ const Settings: React.FC<SettingsProps> = ({
                 }
               }}
             />
-            <h3 className="text-lg font-semibold text-foreground">LobsterAI</h3>
+            <h3 className="text-lg font-semibold text-foreground">Cogwork</h3>
             <span className="text-xs text-secondary mt-1">v{appVersion}</span>
 
             {/* Info Card */}
@@ -5228,13 +5092,12 @@ const Settings: React.FC<SettingsProps> = ({
                   </button>
                   )}
                   {enterpriseConfig?.disableUpdate && (
-                  <span className="text-xs text-claude-textSecondary dark:text-claude-darkTextSecondary">
+                  <span className="text-xs text-secondary">
                     {i18nService.t('settings.enterprise.managed')}
                   </span>
                   )}
                 </div>
               </div>
-              {showOpenSourceEntries && <AboutOpenSourceRows onAction={reportAboutOpenSourceAction} />}
               {testModeUnlocked && (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
                   <span className={`shrink-0 ${SETTINGS_ITEM_TITLE_TEXT} text-foreground`}>{i18nService.t('testMode')}</span>
@@ -5257,22 +5120,9 @@ const Settings: React.FC<SettingsProps> = ({
               )}
             </div>
 
-            {showOpenSourceEntries && <AboutOpenSourceStarPrompt onAction={reportAboutOpenSourceAction} />}
-
             {/* Footer */}
             <div className="mt-auto w-full pt-14 pb-2 flex flex-col items-center">
               <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-2 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenServiceTerms();
-                  }}
-                  className="bg-transparent border-none appearance-none px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded-md cursor-pointer hover:text-foreground transition-colors"
-                >
-                  {i18nService.t('aboutServiceTerms')}
-                </button>
-                <span className="text-xs opacity-40">|</span>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -5285,17 +5135,6 @@ const Settings: React.FC<SettingsProps> = ({
                   {isExportingLogs ? i18nService.t('aboutExportingLogs') : i18nService.t('aboutExportLogs')}
                 </button>
               </div>
-
-              {showOpenSourceEntries && (
-                <AboutEngineAcknowledgement onAction={reportAboutOpenSourceAction} />
-              )}
-
-              <p className={`${showOpenSourceEntries ? 'mt-4' : 'mt-5'} text-center text-xs text-secondary`}>
-                {i18nService.t('copyrightHolder')}
-              </p>
-              <p className="mt-1 text-center text-xs text-secondary">
-                Copyright &copy; {new Date().getFullYear()} NetEase Youdao. All Rights Reserved.
-              </p>
             </div>
           </div>
         );
@@ -5309,27 +5148,27 @@ const Settings: React.FC<SettingsProps> = ({
     <Modal
       onClose={guardedClose}
       onEscape={handleEscape}
-      overlayClassName="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4"
+      overlayClassName={MODAL_OVERLAY_CLASS}
       className="w-[calc(100vw-1.5rem)] min-w-0 sm:w-[85vw] max-w-[1200px]"
     >
       <SkinPresentationScope
         enabled
         data-skin-settings="true"
-        className="relative flex h-[min(90vh,calc(100vh-6rem))] w-full min-w-0 rounded-2xl border-border border shadow-modal overflow-hidden modal-content"
+        className="relative flex h-[min(90vh,calc(100vh-6rem))] w-full min-w-0 rounded-2xl border-border border shadow-modal overflow-hidden modal-content max-sm:flex-col"
         onClick={handleSettingsClick}
       >
         {/* Left sidebar */}
-        <div className="w-[220px] shrink-0 flex flex-col bg-surface-raised border-r border-border rounded-l-2xl overflow-y-auto">
-          <div className="px-5 pt-5 pb-3">
+        <div className="w-[220px] shrink-0 flex flex-col bg-surface-raised border-r border-border rounded-l-2xl overflow-y-auto max-sm:w-full max-sm:flex-none max-sm:rounded-l-none max-sm:rounded-t-2xl max-sm:border-r-0 max-sm:border-b max-sm:overflow-x-auto max-sm:overflow-y-hidden">
+          <div className="px-5 pt-5 pb-3 max-sm:px-4 max-sm:pt-3 max-sm:pb-2">
             <h2 className={`${SETTINGS_PAGE_TITLE_TEXT} font-semibold text-foreground`}>{i18nService.t('settings')}</h2>
           </div>
-          <nav className="flex flex-col gap-0.5 px-3 pb-4">
+          <nav className="flex flex-col gap-0.5 px-3 pb-4 max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:pb-2">
             {sidebarTabs.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => handleTabChange(tab.key)}
-                className={`flex items-center gap-3 px-3 py-2 rounded-lg ${SETTINGS_NAV_TEXT} font-medium transition-colors text-left ${
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg ${SETTINGS_NAV_TEXT} font-medium transition-colors text-left max-sm:shrink-0 max-sm:gap-1.5 max-sm:px-2.5 max-sm:py-1.5 ${
                   activeTab === tab.key
                     ? 'bg-[var(--lobster-sidebar-item-hover)] text-foreground'
                     : 'text-secondary hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground'
@@ -5351,9 +5190,9 @@ const Settings: React.FC<SettingsProps> = ({
         </div>
 
         {/* Right content */}
-        <div className="relative flex-1 flex flex-col min-w-0 overflow-hidden bg-background rounded-r-2xl">
+        <div className="relative flex-1 flex flex-col min-w-0 overflow-hidden bg-background rounded-r-2xl max-sm:rounded-r-none max-sm:rounded-b-2xl">
           {/* Content header */}
-          <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3 shrink-0">
+          <div className="flex justify-between items-center gap-3 px-6 pt-5 pb-3 shrink-0 max-sm:px-4 max-sm:pt-3">
             <div className="flex min-w-0 items-center gap-1.5">
               <h3 className={`min-w-0 truncate ${SETTINGS_PAGE_TITLE_TEXT} font-semibold text-foreground`}>{activeTabLabel}</h3>
               {activeTab === SettingsTabId.RemoteDevices && <RemoteDeviceHelp />}
@@ -5406,7 +5245,7 @@ const Settings: React.FC<SettingsProps> = ({
             {/* Tab content */}
             <div
               ref={contentRef}
-              className={`px-6 flex-1 min-h-0 ${
+              className={`px-6 flex-1 min-h-0 max-sm:px-4 ${
                 activeTab === SettingsTabId.CoworkMemory
                   ? 'pt-2 pb-5 overflow-hidden'
                   : 'py-4 pb-6 overflow-y-auto'
@@ -5433,10 +5272,12 @@ const Settings: React.FC<SettingsProps> = ({
           <Modal
             onClose={() => setShowResetShortcutsConfirm(false)}
             onEscape={() => setShowResetShortcutsConfirm(false)}
-            overlayClassName="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 px-4"
-            className="w-full max-w-[400px] rounded-2xl border border-border bg-background p-5 shadow-modal"
+            role="alertdialog"
+            ariaLabelledby="shortcut-reset-confirm-title"
+            overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+            className={`modal-content w-full max-w-[400px] p-5 ${MODAL_SURFACE_CLASS}`}
           >
-            <h3 className="text-base font-semibold text-foreground">
+            <h3 id="shortcut-reset-confirm-title" className="text-base font-semibold text-foreground">
               {i18nService.t('shortcutResetConfirmTitle')}
             </h3>
             <p className={`mt-2 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
@@ -5521,22 +5362,25 @@ const Settings: React.FC<SettingsProps> = ({
         />
 
           {showOpenClawRepairConfirm && (
-            <div
-              className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 px-4 rounded-2xl"
-              onClick={() => {
+            <Modal
+              onClose={() => {
                 if (!isRepairingOpenClaw) setShowOpenClawRepairConfirm(false);
               }}
+              onEscape={() => {
+                if (!isRepairingOpenClaw) setShowOpenClawRepairConfirm(false);
+              }}
+              escapeDisabled={isRepairingOpenClaw}
+              role="alertdialog"
+              ariaLabelledby="openclaw-repair-confirm-title"
+              overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+              className={`modal-content w-full max-w-md overflow-hidden ${MODAL_SURFACE_CLASS}`}
             >
-              <div
-                className="bg-surface border-border border rounded-2xl shadow-xl w-full max-w-md"
-                onClick={(e) => e.stopPropagation()}
-              >
                 <div className="px-5 pt-5 pb-4 border-b border-border">
                   <div className="flex items-center gap-3">
                     <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-foreground">
                       <WrenchScrewdriverIcon className="h-5 w-5" />
                     </span>
-                    <h3 className="text-base font-semibold text-foreground">
+                    <h3 id="openclaw-repair-confirm-title" className="text-base font-semibold text-foreground">
                       {i18nService.t('openClawRepairConfirmTitle')}
                     </h3>
                   </div>
@@ -5568,27 +5412,28 @@ const Settings: React.FC<SettingsProps> = ({
                       : i18nService.t('openClawRepairConfirmAction')}
                   </button>
                 </div>
-              </div>
-            </div>
+            </Modal>
           )}
 
           {showTempCleanConfirm && (
-            <div
-              className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 px-4 rounded-2xl"
-              onClick={() => {
+            <Modal
+              onClose={() => {
                 if (!isCleaningTempStorage) setShowTempCleanConfirm(false);
               }}
+              onEscape={() => {
+                if (!isCleaningTempStorage) setShowTempCleanConfirm(false);
+              }}
+              escapeDisabled={isCleaningTempStorage}
+              ariaLabelledby="temp-clean-dialog-title"
+              overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+              className={`modal-content w-full max-w-lg overflow-hidden ${MODAL_SURFACE_CLASS}`}
             >
-              <div
-                className="bg-surface border-border border rounded-2xl shadow-xl w-full max-w-lg"
-                onClick={(e) => e.stopPropagation()}
-              >
                 <div className="px-5 pt-5 pb-4 border-b border-border">
                   <div className="flex items-center gap-3">
                     <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-foreground">
                       <TrashIcon className="h-5 w-5" />
                     </span>
-                    <h3 className="text-base font-semibold text-foreground">
+                    <h3 id="temp-clean-dialog-title" className="text-base font-semibold text-foreground">
                       {i18nService.t('coworkTempCleanDialogTitle')}
                     </h3>
                   </div>
@@ -5680,8 +5525,7 @@ const Settings: React.FC<SettingsProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
-            </div>
+            </Modal>
           )}
 
           <DataMigrationDialogs

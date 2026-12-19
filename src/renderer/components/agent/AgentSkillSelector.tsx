@@ -31,6 +31,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
   const [pendingSecurityReview, setPendingSecurityReview] = useState<{
     pendingInstallId: string;
     auditReport: SkillSecurityReportData;
+    highRiskInstallBlockedByPolicy?: boolean;
   } | null>(null);
   const [isConfirmingReview, setIsConfirmingReview] = useState(false);
   const shouldUseFallbackDescription = i18nReady || i18nService.getLanguage() !== 'zh';
@@ -94,6 +95,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
         setPendingSecurityReview({
           pendingInstallId: firstPending.pendingInstallId,
           auditReport: firstPending.auditReport,
+          highRiskInstallBlockedByPolicy: firstPending.highRiskInstallBlockedByPolicy,
         });
       } else if (summary.installedIds.length > 0 && summary.failedIds.length === 0 && summary.unresolvedIds.length === 0) {
         window.dispatchEvent(new CustomEvent('app:showToast', {
@@ -276,6 +278,7 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
       {pendingSecurityReview && createPortal(
         <SkillSecurityReport
           report={pendingSecurityReview.auditReport}
+          blockedByPolicy={pendingSecurityReview.highRiskInstallBlockedByPolicy}
           isLoading={isConfirmingReview}
           onAction={(action) => void handleSecurityDecision(action)}
         />,

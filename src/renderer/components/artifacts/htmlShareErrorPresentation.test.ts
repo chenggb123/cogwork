@@ -72,4 +72,17 @@ describe('formatHtmlShareFailure', () => {
       'Sharing failed. Please try again later.',
     );
   });
+
+  test('shows the enterprise policy reason instead of a generic sharing failure', () => {
+    setLanguage('zh');
+    expect(formatHtmlShareFailure({
+      code: HtmlShareErrorCode.PolicyDisabled,
+      error: 'policy disabled',
+    })).toBe('企业策略限制了当前云端分享类型或访问方式，请调整分享设置或联系管理员。');
+    setLanguage('en');
+    expect(formatHtmlShareFailure({
+      code: HtmlShareErrorCode.PolicyDisabled,
+      error: 'policy disabled',
+    })).toBe('Your organization restricts this cloud share type or access mode. Adjust the share settings or contact an administrator.');
+  });
 });

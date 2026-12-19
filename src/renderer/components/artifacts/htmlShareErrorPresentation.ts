@@ -91,6 +91,8 @@ export function formatHtmlShareFailure(failure?: HtmlShareFailureDescriptor | nu
       return i18nService.t('htmlShareActiveLimitReached');
     case HtmlShareErrorCode.DisabledCannotUpdate:
       return i18nService.t('htmlShareDisabledCannotUpdate');
+    case HtmlShareErrorCode.PolicyDisabled:
+      return i18nService.t('enterpriseCloudSharingDisabled');
     case HtmlShareErrorCode.UnsafeSvg:
       return i18nService.t('artifactShareSvgRejected');
     case HtmlShareErrorCode.VideoTaskNotFound:

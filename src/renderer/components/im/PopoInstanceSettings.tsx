@@ -389,6 +389,7 @@ const PopoInstanceSettings: React.FC<PopoInstanceSettingsProps> = ({
               {i18nService.t('imPopoConnectionMode')}
             </label>
             <select
+              aria-label={i18nService.t('imPopoConnectionMode')}
               value={effectiveConnectionMode}
               onChange={(e) => {
                 const update = { connectionMode: e.target.value as PopoOpenClawConfig['connectionMode'] };
@@ -551,6 +552,7 @@ const PopoInstanceSettings: React.FC<PopoInstanceSettingsProps> = ({
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-secondary">DM Policy</label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as PopoOpenClawConfig['dmPolicy'] };
@@ -634,6 +636,7 @@ const PopoInstanceSettings: React.FC<PopoInstanceSettingsProps> = ({
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-secondary">Group Policy</label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as PopoOpenClawConfig['groupPolicy'] };

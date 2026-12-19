@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LobsterAI</title>
+    <title>Cogwork</title>
     <style>
       /* Pre-React app-shell skeleton matching the real sidebar + main canvas
          so the window renders immediately with zero splash flash. Replaced
@@ -24,28 +24,47 @@
         position: fixed;
         inset: 0;
         display: flex;
-        background: #ffffff;
+        padding-top: 36px;
+        background: #f6f9fc;
       }
       html.dark .boot-shell {
-        background: #0f1117;
+        background: #14171e;
       }
       .boot-shell-sidebar {
         width: 260px;
         flex-shrink: 0;
-        background: #f9f9f9;
-        border-right: 1px solid rgba(0, 0, 0, 0.06);
+        background: transparent;
       }
       html.dark .boot-shell-sidebar {
-        background: #151820;
-        border-right: 1px solid rgba(42, 46, 56, 0.6);
+        background: transparent;
       }
       .boot-shell-main {
         flex: 1;
         min-width: 0;
         background: #ffffff;
+        border: 1px solid rgba(0, 0, 0, 0.06);
+        border-right: 0;
+        border-radius: 12px 0 0 12px;
       }
       html.dark .boot-shell-main {
         background: #0f1117;
+        border-color: rgba(255, 255, 255, 0.06);
+      }
+      html[data-theme-family='forestline'] .boot-shell {
+        background: #f5f6f5;
+      }
+      html[data-theme-family='forestline'].dark .boot-shell {
+        background: #151916;
+      }
+      html[data-theme-family='forestline'] .boot-shell-sidebar {
+        background: transparent;
+      }
+      html[data-theme-family='forestline'].dark .boot-shell-main {
+        background: #101310;
+        border-color: #292f2b;
+      }
+      html[data-theme-family='forestline'] .boot-shell-main {
+        background: #ffffff;
       }
     </style>
     <script>
@@ -53,12 +72,29 @@
       // 'lobster-theme-appearance' 由 theme-manager.ts 在每次应用主题时写入。
       (function () {
         try {
+          var themes = {
+            'classic-light': { family: 'classic', appearance: 'light', background: '#FFFFFF' },
+            'classic-dark': { family: 'classic', appearance: 'dark', background: '#0F1117' },
+            'still-light': { family: 'still', appearance: 'light', background: '#F8F8F9' },
+            'still-dark': { family: 'still', appearance: 'dark', background: '#0E0E10' },
+            'forestline-light': { family: 'forestline', appearance: 'light', background: '#FFFFFF' },
+            'forestline-dark': { family: 'forestline', appearance: 'dark', background: '#101310' }
+          };
           var appearance = localStorage.getItem('lobster-theme-appearance');
           if (appearance !== 'dark' && appearance !== 'light') {
             appearance = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           }
+          var savedThemeId = localStorage.getItem('lobster-theme-id');
+          var theme = themes[savedThemeId];
+          if (!theme) {
+            savedThemeId = appearance === 'dark' ? 'classic-dark' : 'classic-light';
+            theme = themes[savedThemeId];
+          }
+          appearance = theme.appearance;
+          document.documentElement.dataset.theme = savedThemeId;
+          document.documentElement.dataset.themeFamily = theme.family;
           document.documentElement.classList.add(appearance);
-          document.documentElement.style.backgroundColor = appearance === 'dark' ? '#0F1117' : '#FFFFFF';
+          document.documentElement.style.backgroundColor = theme.background;
         } catch (e) {
           console.error('Error applying theme early:', e);
         }

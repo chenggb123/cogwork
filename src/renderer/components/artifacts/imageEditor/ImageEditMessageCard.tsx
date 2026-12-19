@@ -1,5 +1,5 @@
 import { ArrowsPointingOutIcon, ChatBubbleBottomCenterTextIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { imageRegionCoordinates } from '../../../../shared/imageEditing/geometry';
 import { type ImageEditMessageSnapshot, ImageEditOperation } from '../../../../shared/imageEditing/types';
@@ -7,6 +7,7 @@ import { i18nService } from '../../../services/i18n';
 import { imageEditTitle } from '../../../services/imageEditing';
 import { useImageEditSnapshotImage } from '../../../services/imageEditSnapshots';
 import Modal from '../../common/Modal';
+import { MODAL_OVERLAY_CRITICAL_CLASS, MODAL_SURFACE_CLASS } from '../../ui/overlayStyles';
 import { DrawIcon, EraserIcon } from './ImageEditingIcons';
 
 const t = (key: string) => i18nService.t(key);
@@ -78,24 +79,11 @@ function SnapshotPreview({ snapshot, selected, onSelect, preview, onClose }: Reg
   ] as const;
   const displaySrc = isMarkup && view === SnapshotView.Edited ? image.markupSrc ?? image.src
     : isErase && view === SnapshotView.Mask ? image.maskSrc : image.src;
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    closeRef.current?.focus();
-    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
-  }, []);
   return <Modal onClose={onClose} onEscape={onClose}
-    overlayClassName="fixed inset-0 z-[10000] flex items-center justify-center bg-neutral-950/60 p-4 backdrop-blur-sm"
-    className="max-h-[92vh] w-[1000px] max-w-full overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl">
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('imageEditSnapshot')} onKeyDown={event => {
-      if (event.key !== 'Tab') return;
-      const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
-      if (!buttons?.length) return;
-      const first = buttons[0]; const last = buttons[buttons.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    }}>
+    ariaLabel={t('imageEditSnapshot')}
+    overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+    className={`max-h-[92vh] w-[1000px] max-w-full overflow-y-auto ${MODAL_SURFACE_CLASS}`}>
+    <div>
       <div className="flex items-start gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-medium text-foreground">{t('imageEditSnapshot')}</h2>
@@ -103,7 +91,7 @@ function SnapshotPreview({ snapshot, selected, onSelect, preview, onClose }: Reg
           <p className="mt-1 truncate text-xs text-muted" title={snapshot.source.title}>{snapshot.source.title} · {snapshot.source.width} × {snapshot.source.height}</p>
           <p className="mt-1 text-xs text-muted">{t('imageEditSnapshotHint')}</p>
         </div>
-        <button ref={closeRef} type="button" onClick={onClose} aria-label={t('close')} className="rounded-lg p-1.5 text-muted hover:bg-surface-raised"><XMarkIcon className="h-5 w-5" /></button>
+        <button type="button" onClick={onClose} aria-label={t('close')} className="rounded-lg p-1.5 text-muted hover:bg-surface-raised"><XMarkIcon className="h-5 w-5" /></button>
       </div>
       <div className="grid items-start gap-5 p-5 md:grid-cols-[minmax(0,1fr)_270px]">
         <div className="flex min-w-0 flex-col items-center justify-center">

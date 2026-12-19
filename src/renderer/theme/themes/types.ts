@@ -2,6 +2,7 @@ import type { TokenName } from '../tokens/contract';
 
 export interface ThemeMeta {
   id: string;
+  family: 'classic' | 'still' | 'forestline';
   name: string;
   description: string;
   appearance: 'light' | 'dark';

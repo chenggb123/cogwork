@@ -1,6 +1,5 @@
 import { ArrowPathIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 import type { ScheduledTask, ScheduledTaskRun } from '../../../scheduledTask/types';
 import { collectSessionArtifacts, loadDetectedFileArtifact } from '../../services/artifactDetection';
@@ -8,6 +7,7 @@ import { i18nService } from '../../services/i18n';
 import { type Artifact, isConversationPreview } from '../../types/artifact';
 import type { CoworkMessage, CoworkSession } from '../../types/cowork';
 import { showShellFailureToast } from '../../utils/localFileActions';
+import Modal from '../common/Modal';
 import AssistantTurnBlock from '../cowork/AssistantTurnBlock';
 import { buildMediaTaskPresentations } from '../cowork/mediaTaskPresentation';
 import {
@@ -16,6 +16,7 @@ import {
   getTurnMessageIds,
 } from '../cowork/messageDisplayUtils';
 import UserMessageItem from '../cowork/UserMessageItem';
+import { MODAL_OVERLAY_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import RunDeliveryNotice from './RunDeliveryNotice';
 import { formatDateTime, stripCronMetadataPrefix } from './utils';
 
@@ -254,42 +255,37 @@ const RunSessionModal: React.FC<RunSessionModalProps> = ({
     return Number.isFinite(date.getTime()) ? formatDateTime(date) : null;
   }, [runStartedAt]);
 
-  const modal = (
-    <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center"
-      onClick={onClose}
+  return (
+    <Modal
+      onClose={onClose}
+      onEscape={onClose}
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`modal-content flex max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40 dark:bg-black/60" />
-
-      {/* Modal */}
-      <div
-        className="relative w-full max-w-3xl mx-4 max-h-[80vh] flex flex-col rounded-2xl shadow-2xl bg-background border border-border overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-border-subtle bg-surface/50 shrink-0">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-foreground truncate">
-              {taskName?.trim() || session?.title || i18nService.t('scheduledTasksViewSession')}
-            </h3>
-            {runTimeLabel && (
-              <p className="mt-0.5 text-xs text-secondary">
-                {i18nService.t('scheduledTasksRunAtTime').replace('{time}', runTimeLabel)}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 p-1 rounded-lg text-secondary hover:bg-surface-raised transition-colors"
-          >
-            <XMarkIcon className="w-5 h-5" />
-          </button>
+      {/* Header */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface-raised/40 px-5 py-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-semibold text-foreground">
+            {taskName?.trim() || session?.title || i18nService.t('scheduledTasksViewSession')}
+          </h3>
+          {runTimeLabel && (
+            <p className="mt-0.5 text-xs text-secondary">
+              {i18nService.t('scheduledTasksRunAtTime').replace('{time}', runTimeLabel)}
+            </p>
+          )}
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={i18nService.t('close')}
+          className="shrink-0 rounded-lg p-1 text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
+        >
+          <XMarkIcon className="h-5 w-5" />
+        </button>
+      </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto">
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto">
           {run && <RunDeliveryNotice key={run.id} run={run} task={task} />}
           {loading && (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -365,16 +361,9 @@ const RunSessionModal: React.FC<RunSessionModalProps> = ({
               })}
             </div>
           )}
-        </div>
       </div>
-    </div>
+    </Modal>
   );
-
-  if (typeof document === 'undefined') {
-    return modal;
-  }
-
-  return createPortal(modal, document.body);
 };
 
 export default RunSessionModal;

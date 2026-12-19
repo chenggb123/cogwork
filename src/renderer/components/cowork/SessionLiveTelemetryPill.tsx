@@ -147,7 +147,6 @@ const SessionLiveTelemetryPill: React.FC<SessionLiveTelemetryPillProps> = ({
         maxHeight: `${Math.max(120, placement.maxHeight)}px`,
       }
     : undefined;
-
   return (
     <div
       ref={rootRef}

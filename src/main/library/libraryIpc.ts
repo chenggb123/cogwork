@@ -1,7 +1,12 @@
 import crypto from 'crypto';
+import type { IpcMainInvokeEvent } from 'electron';
 import { ipcMain, shell } from 'electron';
 
 import { AgentAccessErrorCode } from '../../shared/agent/constants';
+import {
+  DEFAULT_ENTERPRISE_LIBRARY_POLICY,
+  type EnterpriseLibraryPolicy,
+} from '../../shared/enterpriseAccount/libraryPolicy';
 import {
   isLibraryArtifactType,
   isLibraryCategory,
@@ -46,6 +51,8 @@ export interface LibraryIpcDependencies {
   indexService: LibraryIndexService;
   getServerApiBaseUrl: () => string;
   fetchWithAuth: (url: string, options?: RequestInit) => Promise<Response>;
+  isLibraryAllowed?: () => boolean;
+  getLibraryPolicy?: () => EnterpriseLibraryPolicy;
 }
 
 const success = <T>(data: T): LibraryResult<T> => ({ success: true, data });
@@ -234,6 +241,8 @@ export const registerLibraryIpcHandlers = ({
   getOwner = () => null,
   getFavoriteOwnerKey,
   fileAccess,
+  isLibraryAllowed,
+  getLibraryPolicy,
 }: LibraryIpcDependencies): void => {
   const captureAccess = () => {
     const owner = getOwner();
@@ -242,7 +251,24 @@ export const registerLibraryIpcHandlers = ({
       if (!sameAgentOwner(actor, getOwner())) throw new AgentAccessError(AgentAccessErrorCode.AccountChanged);
     } };
   };
-  ipcMain.handle(LibraryIpc.ListLocalTaskGroups, (_event, input: unknown) => {
+  const handle = <TArgs extends unknown[]>(
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: TArgs) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (isLibraryAllowed?.() === false) {
+        return failure(
+          LibraryErrorCode.PermissionDenied,
+          'Library is disabled by your organization.',
+        );
+      }
+      return listener(event, ...(args as TArgs));
+    });
+  };
+  const libraryPolicy = (): EnterpriseLibraryPolicy => (
+    getLibraryPolicy?.() ?? DEFAULT_ENTERPRISE_LIBRARY_POLICY
+  );
+  handle(LibraryIpc.ListLocalTaskGroups, (_event, input: unknown) => {
     try {
       return success(localStore.listTaskGroups(normalizeLibraryTaskGroupsOptions(input), getOwner()));
     } catch (error) {
@@ -253,7 +279,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.ListLocalTaskItems, (_event, input: unknown) => {
+  handle(LibraryIpc.ListLocalTaskItems, (_event, input: unknown) => {
     try {
       return success(localStore.listTaskItems(normalizeLibraryTaskItemsOptions(input), getOwner()));
     } catch (error) {
@@ -264,7 +290,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.ListLocal, (_event, input: unknown) => {
+  handle(LibraryIpc.ListLocal, (_event, input: unknown) => {
     try {
       return success(localStore.list(normalizeLocalListOptions(input), getOwner()));
     } catch (error) {
@@ -275,7 +301,13 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.ListCloud, async (_event, input: unknown) => {
+  handle(LibraryIpc.ListCloud, async (_event, input: unknown) => {
+    if (!libraryPolicy().cloudFilesEnabled) {
+      return failure(
+        LibraryErrorCode.PermissionDenied,
+        'Cloud library is disabled by your organization.',
+      );
+    }
     try {
       const options = normalizeCloudListOptions(input);
       const ownerScope = normalizeCloudOwnerScope(getFavoriteOwnerKey?.());
@@ -301,7 +333,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.GetLocalItems, (_event, input: unknown) => {
+  handle(LibraryIpc.GetLocalItems, (_event, input: unknown) => {
     try {
       return success(localStore.getVisibleItems(normalizeLibraryTargetItemIds(input), getOwner()));
     } catch (error) {
@@ -312,7 +344,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.GetLocalAccess, (_event, itemId: unknown) => {
+  handle(LibraryIpc.GetLocalAccess, (_event, itemId: unknown) => {
     try {
       if (!fileAccess) return failure(LibraryErrorCode.NotFound, 'Library item was not found.');
       return success(fileAccess.authorize(requireItemId(itemId)));
@@ -321,7 +353,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.GetLocalDetail, (_event, itemId: unknown) => {
+  handle(LibraryIpc.GetLocalDetail, (_event, itemId: unknown) => {
     try {
       const detail = localStore.getDetail(requireItemId(itemId), getOwner());
       return detail
@@ -335,7 +367,13 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.RecordCandidates, async (_event, input: unknown) => {
+  handle(LibraryIpc.RecordCandidates, async (_event, input: unknown) => {
+    if (!libraryPolicy().autoCollectEnabled) {
+      return failure(
+        LibraryErrorCode.PermissionDenied,
+        'Automatic library collection is disabled by your organization.',
+      );
+    }
     try {
       const access = captureAccess();
       const candidates = normalizeCandidates(input);
@@ -353,7 +391,13 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.AddLocalFiles, async (_event, input: unknown) => {
+  handle(LibraryIpc.AddLocalFiles, async (_event, input: unknown) => {
+    if (!libraryPolicy().manualAddEnabled) {
+      return failure(
+        LibraryErrorCode.PermissionDenied,
+        'Manual library file addition is disabled by your organization.',
+      );
+    }
     try {
       if (!Array.isArray(input) || input.length > LibraryLimits.MaxCandidateBatchSize) {
         throw new Error('Invalid local file selection.');
@@ -381,7 +425,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.SetFavorite, (_event, value: unknown) => {
+  handle(LibraryIpc.SetFavorite, (_event, value: unknown) => {
     try {
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error('Invalid favorite request.');
@@ -418,7 +462,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.OpenLocal, async (_event, value: unknown) => {
+  handle(LibraryIpc.OpenLocal, async (_event, value: unknown) => {
     try {
       const filePath = localStore.resolvePath(requireItemId(value), getOwner());
       if (!filePath) return failure(LibraryErrorCode.NotFound, 'Library item was not found.');
@@ -432,7 +476,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.RevealLocal, (_event, value: unknown) => {
+  handle(LibraryIpc.RevealLocal, (_event, value: unknown) => {
     try {
       const filePath = localStore.resolvePath(requireItemId(value), getOwner());
       if (!filePath) return failure(LibraryErrorCode.NotFound, 'Library item was not found.');
@@ -446,7 +490,7 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.RepairIndex, async () => {
+  handle(LibraryIpc.RepairIndex, async () => {
     try {
       return success(await indexService.repair());
     } catch (error) {
@@ -455,9 +499,22 @@ export const registerLibraryIpcHandlers = ({
     }
   });
 
-  ipcMain.handle(LibraryIpc.GetIndexStatus, () => success(indexService.getStatus()));
-  ipcMain.handle(LibraryIpc.GetBackfillState, () => success(indexService.getBackfillState()));
-  ipcMain.handle(LibraryIpc.SetBackfillState, (_event, value: unknown) => {
+  handle(LibraryIpc.GetIndexStatus, () => success(indexService.getStatus()));
+  handle(LibraryIpc.GetBackfillState, () => (
+    !libraryPolicy().autoCollectEnabled
+      ? failure(
+        LibraryErrorCode.PermissionDenied,
+        'Automatic library collection is disabled by your organization.',
+      )
+      : success(indexService.getBackfillState())
+  ));
+  handle(LibraryIpc.SetBackfillState, (_event, value: unknown) => {
+    if (!libraryPolicy().autoCollectEnabled) {
+      return failure(
+        LibraryErrorCode.PermissionDenied,
+        'Automatic library collection is disabled by your organization.',
+      );
+    }
     try {
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error('Invalid backfill state.');

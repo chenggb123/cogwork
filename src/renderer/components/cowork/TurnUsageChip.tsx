@@ -1,5 +1,4 @@
 import {
-  ArrowTopRightOnSquareIcon,
   CheckIcon,
   ClockIcon,
   DocumentDuplicateIcon,
@@ -17,14 +16,13 @@ import {
   TurnUsageModelType,
   TurnUsagePricingPeriod,
 } from '../../../shared/cowork/llmTurnUsage';
-import { selectEnterpriseAccountContext } from '../../features/enterpriseAccount/selectors';
 import { copyTextToClipboard } from '../../services/clipboard';
 import { coworkService } from '../../services/cowork';
-import { getEnterpriseMemberProfileUrl, getPortalTurnUsageUrl } from '../../services/endpoints';
 import { i18nService } from '../../services/i18n';
 import type { RootState } from '../../store';
 import { formatModelDisplayName } from '../../utils/modelDisplayName';
 import CreditsIcon from '../icons/CreditsIcon';
+import { resolveModelDisplayName } from './messageDisplayUtils';
 import { resolveFixedPopoverPlacement, resolvePopoverBoundaryBounds } from './popoverPlacement';
 import {
   buildTurnModelTokenRows,
@@ -52,11 +50,10 @@ const POPOVER_BOUNDARY_MARGIN_PX = 12;
 
 const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage, durationMs }) => {
   const sessionId = useSelector((state: RootState) => state.cowork.currentSession?.id ?? null);
-  const enterpriseContext = useSelector(selectEnterpriseAccountContext);
+  const availableModels = useSelector((state: RootState) => state.model.availableModels);
   const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [detailsFailed, setDetailsFailed] = useState(false);
   const [position, setPosition] = useState<React.CSSProperties>({});
   const rootRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -76,7 +73,6 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
   const language = i18nService.getLanguage();
   const totalCredits = models.reduce((sum, model) => sum + model.creditsUsed, 0);
   const isEnterprise = turnUsage.billingScope === CoworkTurnUsageBillingScope.Enterprise;
-  const canOpenDetails = !isEnterprise || enterpriseContext !== null;
 
   useEffect(() => {
     if (!sessionId || turnUsage.status !== CoworkTurnUsageStatus.Pending) return;
@@ -166,7 +162,6 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
   const togglePopover = () => {
     if (!open && rootRef.current) {
       updatePopoverPosition();
-      setDetailsFailed(false);
       // Settled details live with the local conversation, independently of login.
       // Retry empty legacy snapshots so they can recover under the original account.
       if (turnUsage.status !== CoworkTurnUsageStatus.Settled
@@ -188,18 +183,6 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
     setCopied(true);
     if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = window.setTimeout(() => setCopied(false), COPIED_RESET_MS);
-  };
-
-  const handleOpenDetails = async () => {
-    if (!canOpenDetails) return;
-    const url = isEnterprise && enterpriseContext
-      ? getEnterpriseMemberProfileUrl(enterpriseContext.enterpriseId) : getPortalTurnUsageUrl(turnUsage.traceId);
-    try {
-      await window.electron.shell.openExternal(url);
-      setOpen(false);
-    } catch {
-      setDetailsFailed(true);
-    }
   };
 
   const modelLabel = (model: TurnModelUsage) => {
@@ -308,8 +291,11 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
                             </span>
                           </div>
                           {model.model && (
-                            <div className="truncate text-secondary" title={formatModelDisplayName(model.model)}>
-                              {formatModelDisplayName(model.model)}
+                            <div
+                              className="truncate text-secondary"
+                              title={resolveModelDisplayName(model.model, availableModels) ?? formatModelDisplayName(model.model)}
+                            >
+                              {resolveModelDisplayName(model.model, availableModels) ?? formatModelDisplayName(model.model)}
                             </div>
                           )}
                           {model.type === TurnUsageModelType.Text && (
@@ -350,9 +336,8 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
                 {refreshButton}
               </div>
             )}
-            {detailsFailed && <div className="mt-2.5 text-warning" role="alert">{i18nService.t('coworkTurnUsageDetailsFailed')}</div>}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-1.5">
+          <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5">
             <button
               type="button"
               onClick={() => void handleCopyDiagnostics()}
@@ -360,15 +345,6 @@ const TurnUsageChip: React.FC<TurnUsageChipProps> = ({ userMessageId, turnUsage,
             >
               {copied ? <CheckIcon className="h-3.5 w-3.5" /> : <DocumentDuplicateIcon className="h-3.5 w-3.5" />}
               {i18nService.t(copied ? 'coworkTurnUsageCopied' : 'coworkTurnUsageCopyDiagnostics')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleOpenDetails()}
-              disabled={!canOpenDetails}
-              className="inline-flex items-center gap-1.5 rounded-md py-1 font-medium text-primary hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-40"
-            >
-              {i18nService.t('coworkTurnUsageDetails')}
-              <ArrowTopRightOnSquareIcon className="h-3 w-3" />
             </button>
           </div>
         </div>, document.body,

@@ -50,6 +50,7 @@ import {
 import Modal from '../common/Modal';
 import FileTypeIcon from '../icons/fileTypes/FileTypeIcon';
 import ShareUploadIcon from '../icons/ShareUploadIcon';
+import { FULLSCREEN_PREVIEW_OVERLAY_CLASS } from '../ui/overlayStyles';
 import Tooltip, { TooltipAlign, TooltipPosition } from '../ui/Tooltip';
 import { LIBRARY_ACTION_MENU_WIDTH_PX } from './libraryActionMenuPresentation';
 import { LibraryAnalyticsSurface } from './libraryAnalytics';
@@ -289,13 +290,11 @@ const LibraryPreviewModalContent: React.FC<LibraryPreviewModalProps> = ({
     <Modal
       onClose={onClose}
       onEscape={handleEscape}
-      overlayClassName="fixed inset-0 z-40 flex h-[100dvh] items-center justify-center bg-black/45 px-4 py-12 backdrop-blur-[2px] lg:px-8"
-      className="non-draggable flex h-full max-h-[820px] min-h-0 w-full max-w-[1320px] min-w-0 overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
+      ariaLabelledby="library-preview-title"
+      overlayClassName={FULLSCREEN_PREVIEW_OVERLAY_CLASS}
+      className="modal-content non-draggable flex h-full max-h-[820px] min-h-0 w-full max-w-[1320px] min-w-0 overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
     >
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="library-preview-title"
         className="flex min-h-0 min-w-0 w-full flex-1 flex-col"
       >
         <header className="relative z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">

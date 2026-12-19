@@ -1,436 +1,88 @@
+import { XCircleIcon as XCircleIconSolid } from '@heroicons/react/20/solid';
 import {
+  ChevronDownIcon,
   ClockIcon,
-  EllipsisVerticalIcon,
-  PlayIcon,
+  DocumentTextIcon,
   PlusIcon,
 } from '@heroicons/react/24/outline';
 import React from 'react';
-import { createPortal } from 'react-dom';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 
 import { ScheduledTaskDataStatus } from '../../../scheduledTask/constants';
 import type { ScheduledTask } from '../../../scheduledTask/types';
 import { i18nService } from '../../services/i18n';
 import { scheduledTaskService } from '../../services/scheduledTask';
 import { RootState } from '../../store';
-import { selectTask, setViewMode } from '../../store/slices/scheduledTaskSlice';
-import { MANAGEMENT_BODY_TEXT, MANAGEMENT_TITLE_TEXT } from '../common/managementTypography';
-import EditIcon from '../icons/EditIcon';
-import TrashIcon from '../icons/TrashIcon';
+import SearchIcon from '../icons/SearchIcon';
 import { getTaskAnalyticsParams, reportScheduledTaskAction } from './analytics';
 import ScheduledTaskDataState from './ScheduledTaskDataState';
-import TaskStatusChip from './TaskStatusChip';
+import ScheduledTaskTemplatePickerModal from './ScheduledTaskTemplatePickerModal';
 import {
   SCHEDULED_TASK_TEMPLATES,
   type ScheduledTaskTemplate,
-  templateIconComponents,
 } from './taskTemplates';
-import TaskToggle from './TaskToggle';
 import {
   formatDateTimeMinute,
   formatNextRunRelative,
   formatScheduleLabel,
-  getTaskDisplayStatus,
   getTaskPromptText,
 } from './utils';
 
-const cardGridClass = 'grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3';
-const menuWidthPx = 144;
-const menuHeightEstimatePx = 156;
-const menuEdgeGapPx = 8;
-const menuTriggerGapPx = 4;
-const menuItemClassName =
-  `flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left ${MANAGEMENT_BODY_TEXT} text-foreground transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05]`;
-const destructiveMenuItemClassName =
-  `flex w-full items-center gap-2 whitespace-nowrap px-3 py-2 text-left ${MANAGEMENT_BODY_TEXT} text-red-500 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05]`;
-const menuIconClassName = 'h-3.5 w-3.5';
+const TaskFilter = {
+  Enabled: 'enabled',
+  Paused: 'paused',
+  All: 'all',
+} as const;
+type TaskFilter = typeof TaskFilter[keyof typeof TaskFilter];
 
-interface MenuPosition {
-  top: number;
-  left: number;
-}
-
-interface TaskCardProps {
-  task: ScheduledTask;
-  onRequestDelete: (taskId: string, taskName: string, source?: string) => void;
-}
-
-const TaskCard: React.FC<TaskCardProps> = ({ task, onRequestDelete }) => {
-  const dispatch = useDispatch();
-  const availableModels = useSelector((state: RootState) => state.model.availableModels);
-  const [showMenu, setShowMenu] = React.useState(false);
-  const [menuPosition, setMenuPosition] = React.useState<MenuPosition | null>(null);
-  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  const updateMenuPosition = React.useCallback(() => {
-    if (!menuButtonRef.current) return;
-
-    const rect = menuButtonRef.current.getBoundingClientRect();
-    const maxLeft = window.innerWidth - menuWidthPx - menuEdgeGapPx;
-    const left = Math.max(
-      menuEdgeGapPx,
-      Math.min(rect.right - menuWidthPx, maxLeft),
-    );
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const hasMoreSpaceAbove = rect.top > spaceBelow;
-    const openAbove = spaceBelow < menuHeightEstimatePx + menuTriggerGapPx && hasMoreSpaceAbove;
-    const preferredTop = openAbove
-      ? rect.top - menuHeightEstimatePx - menuTriggerGapPx
-      : rect.bottom + menuTriggerGapPx;
-    const maxTop = window.innerHeight - menuHeightEstimatePx - menuEdgeGapPx;
-
-    setMenuPosition({
-      top: Math.max(menuEdgeGapPx, Math.min(preferredTop, maxTop)),
-      left,
-    });
-  }, []);
-
-  React.useLayoutEffect(() => {
-    if (showMenu) {
-      updateMenuPosition();
-    } else {
-      setMenuPosition(null);
-    }
-  }, [showMenu, updateMenuPosition]);
-
-  React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (
-        menuButtonRef.current &&
-        !menuButtonRef.current.contains(target) &&
-        menuRef.current &&
-        !menuRef.current.contains(target)
-      ) {
-        setShowMenu(false);
-      }
-    };
-    if (showMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showMenu]);
-
-  React.useEffect(() => {
-    if (!showMenu) return;
-
-    const handleViewportChange = () => setShowMenu(false);
-    window.addEventListener('resize', handleViewportChange);
-    document.addEventListener('scroll', handleViewportChange, true);
-
-    return () => {
-      window.removeEventListener('resize', handleViewportChange);
-      document.removeEventListener('scroll', handleViewportChange, true);
-    };
-  }, [showMenu]);
-
-  const displayStatus = getTaskDisplayStatus(task);
-  const isRunning = displayStatus === 'running';
-  const promptText = getTaskPromptText(task);
-  const nextRunLabel = task.enabled ? formatNextRunRelative(task.state.nextRunAtMs) : null;
-  const analyticsParams = React.useMemo(
-    () => getTaskAnalyticsParams(task, availableModels),
-    [availableModels, task],
-  );
-
-  const handleSelectTask = React.useCallback(() => {
-    reportScheduledTaskAction('select_task', {
-      source: 'scheduled_tasks_list',
-      ...analyticsParams,
-    });
-    dispatch(selectTask(task.id));
-  }, [analyticsParams, dispatch, task.id]);
-
-  const handleToggleTask = React.useCallback(async () => {
-    const targetEnabled = !task.enabled;
-    reportScheduledTaskAction('toggle_enabled', {
-      source: 'scheduled_tasks_list',
-      targetEnabled,
-      ...analyticsParams,
-    });
-    try {
-      await scheduledTaskService.toggleTask(task.id, targetEnabled);
-      reportScheduledTaskAction('toggle_enabled_success', {
-        source: 'scheduled_tasks_list',
-        targetEnabled,
-        result: 'success',
-        ...analyticsParams,
-      });
-    } catch {
-      // The service already rolled back the optimistic flip and toasted.
-      reportScheduledTaskAction('toggle_enabled_failed', {
-        source: 'scheduled_tasks_list',
-        targetEnabled,
-        result: 'failed',
-        errorCode: 'toggle_failed',
-        ...analyticsParams,
-      });
-    }
-  }, [analyticsParams, task.enabled, task.id]);
-
-  const handleRunManually = React.useCallback(async () => {
-    reportScheduledTaskAction('run_manually', {
-      source: 'scheduled_tasks_list',
-      ...analyticsParams,
-    });
-    try {
-      await scheduledTaskService.runManually(task.id);
-      reportScheduledTaskAction('run_manually_success', {
-        source: 'scheduled_tasks_list',
-        result: 'success',
-        ...analyticsParams,
-      });
-    } catch {
-      reportScheduledTaskAction('run_manually_failed', {
-        source: 'scheduled_tasks_list',
-        result: 'failed',
-        errorCode: 'run_manually_failed',
-        ...analyticsParams,
-      });
-    }
-  }, [analyticsParams, task.id]);
-
-  const handleCardKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      // Nested controls (toggle, menu) handle their own keys.
-      if (event.target !== event.currentTarget) return;
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        handleSelectTask();
-      }
-    },
-    [handleSelectTask],
-  );
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      className="group flex cursor-pointer flex-col rounded-xl border border-border bg-surface p-4 shadow-subtle transition hover:border-secondary/40 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-500/40"
-      onClick={handleSelectTask}
-      onKeyDown={handleCardKeyDown}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <h3
-          className={`min-w-0 flex-1 truncate ${MANAGEMENT_TITLE_TEXT} font-semibold ${
-            task.enabled ? 'text-foreground' : 'text-secondary'
-          }`}
-        >
-          {task.name}
-        </h3>
-        <div className="flex shrink-0 items-center gap-1">
-          <TaskToggle
-            enabled={task.enabled}
-            onToggle={() => void handleToggleTask()}
-            title={i18nService.t(task.enabled ? 'scheduledTasksEnabled' : 'scheduledTasksDisabled')}
-          />
-          <div className="relative">
-            <button
-              ref={menuButtonRef}
-              type="button"
-              aria-label={i18nService.t('scheduledTasksMoreActions')}
-              title={i18nService.t('scheduledTasksMoreActions')}
-              onClick={event => {
-                event.stopPropagation();
-                setShowMenu(value => {
-                  const nextShowMenu = !value;
-                  if (nextShowMenu) {
-                    reportScheduledTaskAction('task_menu_open', {
-                      source: 'scheduled_tasks_list',
-                      ...analyticsParams,
-                    });
-                  }
-                  return nextShowMenu;
-                });
-              }}
-              className="rounded-md p-1 text-secondary/70 transition-colors hover:bg-surface-raised hover:text-foreground"
-            >
-              <EllipsisVerticalIcon className="h-4 w-4" />
-            </button>
-            {showMenu && menuPosition && (
-              createPortal(
-                <div
-                  ref={menuRef}
-                  onClick={event => event.stopPropagation()}
-                  className="fixed z-[9999] w-36 rounded-lg border border-border bg-surface py-1 shadow-lg"
-                  style={{ top: menuPosition.top, left: menuPosition.left }}
-                >
-                  <button
-                    type="button"
-                    onClick={event => {
-                      event.stopPropagation();
-                      setShowMenu(false);
-                      void handleRunManually();
-                    }}
-                    disabled={isRunning}
-                    className={`${menuItemClassName} disabled:opacity-50`}
-                  >
-                    <PlayIcon className={menuIconClassName} />
-                    {i18nService.t('scheduledTasksRun')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={event => {
-                      event.stopPropagation();
-                      setShowMenu(false);
-                      reportScheduledTaskAction('edit_task', {
-                        source: 'scheduled_tasks_list',
-                        ...analyticsParams,
-                      });
-                      dispatch(selectTask(task.id));
-                      dispatch(setViewMode('edit'));
-                    }}
-                    className={menuItemClassName}
-                  >
-                    <EditIcon className={menuIconClassName} />
-                    {i18nService.t('scheduledTasksEdit')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={event => {
-                      event.stopPropagation();
-                      setShowMenu(false);
-                      onRequestDelete(task.id, task.name, 'scheduled_tasks_list');
-                    }}
-                    className={destructiveMenuItemClassName}
-                  >
-                    <TrashIcon className={menuIconClassName} />
-                    {i18nService.t('scheduledTasksDelete')}
-                  </button>
-                </div>,
-                document.body,
-              )
-            )}
-          </div>
-        </div>
-      </div>
-
-      <p className={`mt-1.5 min-h-[40px] ${MANAGEMENT_BODY_TEXT} leading-5 text-secondary line-clamp-2`}>
-        {task.description || promptText}
-      </p>
-
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-xs text-secondary">
-          <ClockIcon className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
-            {formatScheduleLabel(task.schedule)}
-            {nextRunLabel && <span className="text-secondary/60"> · {nextRunLabel}</span>}
-          </span>
-        </div>
-        <TaskStatusChip
-          status={displayStatus}
-          title={
-            task.state.lastRunAtMs
-              ? `${i18nService.t('scheduledTasksLastRun')} · ${formatDateTimeMinute(new Date(task.state.lastRunAtMs))}`
-              : undefined
-          }
-        />
-      </div>
-    </div>
-  );
-};
-
-interface TemplateGalleryProps {
-  onCreateFromTemplate: (template: ScheduledTaskTemplate) => void;
-  /** When set, append a dashed "start from scratch" tile to the grid. */
-  onCreateBlank?: () => void;
-  /** Hide the section label when the gallery is the page's main content. */
-  showHeader?: boolean;
-}
-
-const TemplateGallery: React.FC<TemplateGalleryProps> = ({
-  onCreateFromTemplate,
-  onCreateBlank,
-  showHeader = true,
-}) => (
-  <div>
-    {showHeader && (
-      <div className="mb-3 flex items-center gap-3">
-        <span className="text-xs font-medium text-secondary">
-          {i18nService.t('scheduledTasksTemplatesSection')}
-        </span>
-        <div className="h-px flex-1 bg-border-subtle" />
-      </div>
-    )}
-    <div className={cardGridClass}>
-      {SCHEDULED_TASK_TEMPLATES.map(template => {
-        const Icon = templateIconComponents[template.icon];
-        return (
-          <button
-            key={template.id}
-            type="button"
-            onClick={() => onCreateFromTemplate(template)}
-            className="group flex items-start gap-3 rounded-xl border border-border bg-surface p-3 text-left shadow-subtle transition hover:border-secondary/40 hover:shadow-card"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-secondary transition-colors group-hover:text-foreground">
-              <Icon className="h-[18px] w-[18px]" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className={`truncate ${MANAGEMENT_TITLE_TEXT} font-medium text-foreground`}>
-                {i18nService.t(template.titleKey)}
-              </div>
-              <div className="mt-0.5 text-xs leading-5 text-secondary line-clamp-2">
-                {i18nService.t(template.descriptionKey)}
-              </div>
-              <div className="mt-1.5 flex items-center gap-1 text-xs text-secondary/70">
-                <ClockIcon className="h-3 w-3" />
-                {i18nService.t(template.scheduleLabelKey)}
-              </div>
-            </div>
-          </button>
-        );
-      })}
-      {onCreateBlank && (
-        <button
-          type="button"
-          onClick={onCreateBlank}
-          className="group flex items-start gap-3 rounded-xl border border-dashed border-border p-3 text-left transition hover:border-secondary/40 hover:bg-surface"
-        >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-secondary transition-colors group-hover:text-foreground">
-            <PlusIcon className="h-[18px] w-[18px]" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className={`truncate ${MANAGEMENT_TITLE_TEXT} font-medium text-foreground`}>
-              {i18nService.t('scheduledTasksBlankCreate')}
-            </div>
-            <div className="mt-0.5 text-xs leading-5 text-secondary line-clamp-2">
-              {i18nService.t('scheduledTasksBlankCreateHint')}
-            </div>
-          </div>
-        </button>
-      )}
-    </div>
-  </div>
-);
+const TASK_FILTER_ORDER: readonly TaskFilter[] = [
+  TaskFilter.Enabled,
+  TaskFilter.Paused,
+  TaskFilter.All,
+];
 
 interface TaskListProps {
-  /** Search text owned by the page toolbar so it can also drive the history tab. */
-  searchText: string;
-  onClearSearch: () => void;
-  onRequestDelete: (taskId: string, taskName: string, source?: string) => void;
+  selectedTaskId: string | null;
+  onSelectTask: (taskId: string) => void;
   onCreateNew: () => void;
   onCreateFromTemplate: (template: ScheduledTaskTemplate) => void;
 }
 
 const TaskList: React.FC<TaskListProps> = ({
-  searchText,
-  onClearSearch,
-  onRequestDelete,
+  selectedTaskId,
+  onSelectTask,
   onCreateNew,
   onCreateFromTemplate,
 }) => {
   const tasks = useSelector((state: RootState) => state.scheduledTask.tasks);
   const status = useSelector((state: RootState) => state.scheduledTask.taskListStatus);
   const error = useSelector((state: RootState) => state.scheduledTask.taskListError);
-
-  // Re-render every 30s so the relative "next run" labels on the cards stay
-  // honest while the list is left open.
+  const availableModels = useSelector((state: RootState) => state.model.availableModels);
+  const [searchText, setSearchText] = React.useState('');
+  const [statusFilter, setStatusFilter] = React.useState<TaskFilter>(TaskFilter.Enabled);
+  const [createMenuOpen, setCreateMenuOpen] = React.useState(false);
+  const [showTemplatePicker, setShowTemplatePicker] = React.useState(false);
   const [, setRelativeTimeTick] = React.useState(0);
+  const createMenuRef = React.useRef<HTMLDivElement>(null);
+
   React.useEffect(() => {
-    const timer = setInterval(() => setRelativeTimeTick(tick => tick + 1), 30_000);
+    const timer = setInterval(() => {
+      // Relative next-run labels advance without requiring another catalog read.
+      setRelativeTimeTick(tick => tick + 1);
+    }, 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  React.useEffect(() => {
+    if (!createMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(event.target as Node)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [createMenuOpen]);
 
   const sortedTasks = React.useMemo(() => {
     const rank = (task: ScheduledTask): number => {
@@ -439,127 +91,341 @@ const TaskList: React.FC<TaskListProps> = ({
       if (task.enabled) return 2;
       return 3;
     };
-    return [...tasks].sort((a, b) => {
-      const rankDiff = rank(a) - rank(b);
+    return [...tasks].sort((left, right) => {
+      const rankDiff = rank(left) - rank(right);
       if (rankDiff !== 0) return rankDiff;
-      const nextA = a.state.nextRunAtMs ?? Number.MAX_SAFE_INTEGER;
-      const nextB = b.state.nextRunAtMs ?? Number.MAX_SAFE_INTEGER;
-      if (nextA !== nextB) return nextA - nextB;
-      return a.name.localeCompare(b.name);
+      const nextLeft = left.state.nextRunAtMs ?? Number.MAX_SAFE_INTEGER;
+      const nextRight = right.state.nextRunAtMs ?? Number.MAX_SAFE_INTEGER;
+      if (nextLeft !== nextRight) return nextLeft - nextRight;
+      return left.name.localeCompare(right.name);
     });
   }, [tasks]);
 
+  const statusFilteredTasks = React.useMemo(() => {
+    if (statusFilter === TaskFilter.All) return sortedTasks;
+    return sortedTasks.filter(task =>
+      statusFilter === TaskFilter.Enabled ? task.enabled : !task.enabled,
+    );
+  }, [sortedTasks, statusFilter]);
+
   const normalizedSearch = searchText.trim().toLowerCase();
   const visibleTasks = React.useMemo(() => {
-    if (!normalizedSearch) return sortedTasks;
-    return sortedTasks.filter(task =>
+    if (!normalizedSearch) return statusFilteredTasks;
+    return statusFilteredTasks.filter(task =>
       [task.name, task.description, getTaskPromptText(task)]
         .join('\n')
         .toLowerCase()
         .includes(normalizedSearch),
     );
-  }, [normalizedSearch, sortedTasks]);
-  const legacyTasks = visibleTasks.filter(task => task.requiresOriginReview);
-  const currentTasks = visibleTasks.filter(task => !task.requiresOriginReview);
+  }, [normalizedSearch, statusFilteredTasks]);
+
+  const filterCounts: Record<TaskFilter, number> = React.useMemo(
+    () => ({
+      [TaskFilter.Enabled]: tasks.filter(task => task.enabled).length,
+      [TaskFilter.Paused]: tasks.filter(task => !task.enabled).length,
+      [TaskFilter.All]: tasks.length,
+    }),
+    [tasks],
+  );
+
+  const filterLabelKeys: Record<TaskFilter, string> = {
+    [TaskFilter.Enabled]: 'scheduledTasksFilterEnabled',
+    [TaskFilter.Paused]: 'scheduledTasksFilterPaused',
+    [TaskFilter.All]: 'scheduledTasksFilterAll',
+  };
 
   if (status === ScheduledTaskDataStatus.Loading) {
     return (
-      <div className={cardGridClass} aria-hidden="true">
-        {Array.from({ length: 4 }).map((_, idx) => (
-          <div key={idx} className="animate-pulse rounded-xl border border-border bg-surface p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="h-4 w-1/2 rounded bg-surface-raised" />
-              <div className="h-4 w-8 rounded-full bg-surface-raised" />
+      <div className="mx-auto flex min-h-full w-full max-w-[calc(960px+2*clamp(24px,4vw,48px))] flex-col px-[clamp(24px,4vw,48px)] pb-12">
+        <div className="flex items-center justify-between gap-4 pb-6 pt-7">
+          <div className="h-7 w-28 animate-pulse rounded-md bg-surface-raised" />
+          <div className="h-8 w-24 animate-pulse rounded-[10px] bg-surface-raised" />
+        </div>
+        <div className="mb-3 flex gap-2">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="h-7 w-16 animate-pulse rounded-lg bg-surface-raised" />
+          ))}
+        </div>
+        <div className="mb-4 h-9 w-full animate-pulse rounded-[10px] bg-surface-raised" />
+        <div className="space-y-1">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="flex items-start gap-3 px-2 py-2">
+              <div className="mt-1 h-4 w-4 animate-pulse rounded-full bg-surface-raised" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="h-4 w-2/5 animate-pulse rounded bg-surface-raised" />
+                <div className="h-3.5 w-3/4 animate-pulse rounded bg-surface-raised" />
+              </div>
             </div>
-            <div className="mt-3 space-y-2">
-              <div className="h-3 w-full rounded bg-surface-raised" />
-              <div className="h-3 w-2/3 rounded bg-surface-raised" />
-            </div>
-            <div className="mt-4 flex items-center justify-between">
-              <div className="h-3 w-1/3 rounded bg-surface-raised" />
-              <div className="h-4 w-12 rounded-full bg-surface-raised" />
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     );
   }
 
   if (status !== ScheduledTaskDataStatus.Ready) {
     return (
-      <ScheduledTaskDataState
-        status={status}
-        error={error}
-        onRetry={() => {
-          reportScheduledTaskAction('retry_load_tasks', {
-            source: 'scheduled_tasks_list',
-            result: 'retry',
-          });
-          void scheduledTaskService.loadTasks();
-        }}
-      />
-    );
-  }
-
-  if (tasks.length === 0) {
-    return (
-      <div className="space-y-5">
-        {/* First-run funnel: a compact intro, then templates as the primary creation path. */}
-        <div className="flex flex-col items-center pt-4 text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-surface-raised">
-            <ClockIcon className="h-6 w-6 text-foreground" />
-          </div>
-          <p className="text-base font-semibold text-foreground">
-            {i18nService.t('scheduledTasksEmptyState')}
-          </p>
-          <p className="mt-1 text-sm text-secondary">
-            {i18nService.t('scheduledTasksEmptyHint')}
-          </p>
-        </div>
-        <TemplateGallery
-          onCreateFromTemplate={onCreateFromTemplate}
-          onCreateBlank={onCreateNew}
-          showHeader={false}
+      <div className="mx-auto w-full max-w-[960px] px-6 py-10">
+        <ScheduledTaskDataState
+          status={status}
+          error={error}
+          onRetry={() => {
+            reportScheduledTaskAction('retry_load_tasks', {
+              source: 'scheduled_tasks_list',
+              result: 'retry',
+            });
+            void scheduledTaskService.loadTasks();
+          }}
         />
       </div>
     );
   }
 
-  return (
-    <div className="space-y-8">
-      {visibleTasks.length === 0 ? (
-        <div className="flex flex-col items-center rounded-xl border border-border px-6 py-10 text-center">
-          <p className="text-sm text-secondary">
-            {i18nService.t('scheduledTasksSearchNoResults')}
-          </p>
-          <button
-            type="button"
-            onClick={onClearSearch}
-            className="mt-3 text-sm text-foreground transition-colors hover:underline underline-offset-4"
-          >
-            {i18nService.t('scheduledTasksClearSearch')}
-          </button>
-        </div>
-      ) : (
-        <>
-          {currentTasks.length > 0 && (
-            <div className={cardGridClass}>
-              {currentTasks.map(task => <TaskCard key={task.id} task={task} onRequestDelete={onRequestDelete} />)}
-            </div>
-          )}
-          {legacyTasks.length > 0 && (
-            <section>
-              <h2 className={`mb-3 ${MANAGEMENT_TITLE_TEXT}`}>{i18nService.t('scheduledTasksLegacyOrigin')}</h2>
-              <div className={cardGridClass}>
-                {legacyTasks.map(task => <TaskCard key={task.id} task={task} onRequestDelete={onRequestDelete} />)}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+  const openTemplatePicker = () => {
+    setCreateMenuOpen(false);
+    setShowTemplatePicker(true);
+  };
 
-      <TemplateGallery onCreateFromTemplate={onCreateFromTemplate} />
-    </div>
+  const emptyTitle = normalizedSearch
+    ? i18nService.t('scheduledTasksSearchNoResults')
+    : statusFilter === TaskFilter.Paused
+      ? i18nService.t('scheduledTasksNoPausedTasks')
+      : statusFilter === TaskFilter.Enabled
+        ? i18nService.t('scheduledTasksNoActiveTasks')
+        : i18nService.t('scheduledTasksNoTasks');
+
+  const emptyDescription = normalizedSearch
+    ? null
+    : statusFilter === TaskFilter.All
+      ? i18nService.t('scheduledTasksNoTasksHint')
+      : null;
+
+  return (
+    <>
+      <div className="mx-auto flex min-h-full w-full max-w-[calc(960px+2*clamp(24px,4vw,48px))] flex-col px-[clamp(24px,4vw,48px)] pb-12">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 pt-7">
+          <h1 className="m-0 min-w-0 max-w-full flex-1 text-[20px] font-medium leading-7 text-foreground">
+            {i18nService.t('scheduledTasksTitle')}
+          </h1>
+
+          <div ref={createMenuRef} className="relative flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => {
+                setCreateMenuOpen(false);
+                onCreateNew();
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-l-[10px] bg-action px-3 text-[13px] font-medium text-action-foreground transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              {i18nService.t('scheduledTasksNewTask')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateMenuOpen(open => !open)}
+              aria-label={i18nService.t('scheduledTasksCreateMenu')}
+              title={i18nService.t('scheduledTasksCreateMenu')}
+              aria-haspopup="menu"
+              aria-expanded={createMenuOpen}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-r-[10px] border-l border-action-foreground/30 bg-action text-action-foreground transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <ChevronDownIcon className="h-3.5 w-3.5" />
+            </button>
+
+            {createMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-[calc(100%+6px)] z-30 w-48 rounded-[10px] border border-border bg-surface p-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={openTemplatePicker}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                >
+                  <DocumentTextIcon className="h-4 w-4 text-secondary" />
+                  {i18nService.t('scheduledTasksFromTemplate')}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div
+          role="group"
+          aria-label={i18nService.t('scheduledTasksStatusFilterLabel')}
+          className="mb-3.5 flex flex-wrap items-center gap-2"
+        >
+          {TASK_FILTER_ORDER.map(filter => {
+            const isActive = statusFilter === filter;
+            return (
+              <button
+                key={filter}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setStatusFilter(filter)}
+                className={`h-7 rounded-lg px-2.5 text-sm leading-[22px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                  isActive
+                    ? 'bg-surface-raised text-foreground'
+                    : 'text-secondary hover:bg-surface-raised hover:text-foreground'
+                }`}
+              >
+                {i18nService.t(filterLabelKeys[filter])}
+                {tasks.length > 0 && (
+                  <span className="ml-1.5 text-xs tabular-nums opacity-60">
+                    {filterCounts[filter]}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative mb-4">
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-secondary/70" />
+          <input
+            type="text"
+            value={searchText}
+            onChange={event => setSearchText(event.target.value)}
+            placeholder={i18nService.t('scheduledTasksSearchPlaceholder')}
+            aria-label={i18nService.t('scheduledTasksSearchPlaceholder')}
+            className="h-9 w-full rounded-[10px] border border-border bg-surface pl-9 pr-9 text-sm text-foreground placeholder:text-secondary/65 transition-colors hover:border-secondary/50 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => setSearchText('')}
+              aria-label={i18nService.t('scheduledTasksClearSearch')}
+              title={i18nService.t('scheduledTasksClearSearch')}
+              className="absolute right-1 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-secondary/70 transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+              <XCircleIconSolid className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {visibleTasks.length === 0 ? (
+          <div
+            role="status"
+            className="flex flex-1 flex-col items-center justify-center px-5 py-16 text-center text-sm text-secondary"
+          >
+            <ClockIcon className="mb-3 h-6 w-6 text-secondary/45" />
+            <h2 className="m-0 text-sm font-normal leading-6 text-secondary">
+              {emptyTitle}
+            </h2>
+            {emptyDescription && (
+              <p className="mt-2 max-w-sm text-[13px] leading-5 text-secondary/75">
+                {emptyDescription}
+              </p>
+            )}
+            {normalizedSearch ? (
+              <button
+                type="button"
+                onClick={() => setSearchText('')}
+                className="mt-4 text-[13px] font-medium text-foreground underline-offset-4 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                {i18nService.t('scheduledTasksClearSearch')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onCreateNew}
+                className="mt-4 inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                {i18nService.t('scheduledTasksEmptyNewAction')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <ul className="m-0 flex flex-col gap-0.5 p-0 list-none" aria-label={i18nService.t('scheduledTasksTabTasks')}>
+            {visibleTasks.map(task => {
+              const isSelected = selectedTaskId === task.id;
+              const isRunning = Boolean(task.state.runningAtMs);
+              const nextRunRelative = task.enabled
+                ? formatNextRunRelative(task.state.nextRunAtMs)
+                : null;
+              const metadata: string[] = [];
+              if (!task.enabled) {
+                metadata.push(i18nService.t('scheduledTasksFilterPaused'));
+              } else if (isRunning) {
+                metadata.push(i18nService.t('scheduledTasksStatusRunning'));
+              }
+              metadata.push(formatScheduleLabel(task.schedule));
+              if (task.enabled && task.state.nextRunAtMs) {
+                metadata.push(
+                  `${i18nService.t('scheduledTasksNextRun')} ${formatDateTimeMinute(new Date(task.state.nextRunAtMs))}`,
+                );
+                if (nextRunRelative) metadata.push(nextRunRelative);
+              }
+              if (task.requiresOriginReview) {
+                metadata.unshift(i18nService.t('scheduledTasksLegacyOrigin'));
+              }
+
+              return (
+                <li key={task.id}>
+                  <button
+                    type="button"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => {
+                      if (isSelected) return;
+                      reportScheduledTaskAction('select_task', {
+                        source: 'scheduled_tasks_list',
+                        ...getTaskAnalyticsParams(task, availableModels),
+                      });
+                      onSelectTask(task.id);
+                    }}
+                    className={`group flex w-full items-start justify-start gap-3 rounded-xl px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${
+                      isSelected ? 'bg-surface-raised' : 'hover:bg-surface-raised/80'
+                    }`}
+                  >
+                    <ClockIcon
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        task.enabled ? 'text-secondary/65' : 'text-secondary/40'
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block truncate text-sm font-medium leading-[23px] transition-colors ${
+                          task.enabled
+                            ? 'text-foreground'
+                            : isSelected
+                              ? 'text-foreground'
+                              : 'text-secondary group-hover:text-foreground'
+                        }`}
+                      >
+                        {task.name}
+                      </span>
+                      <span className="mt-0.5 block text-[13px] leading-[21px] text-secondary/80">
+                        {metadata.map((item, index) => (
+                          <React.Fragment key={`${task.id}-${item}`}>
+                            {index > 0 && <span className="px-0.5 text-secondary/40">·</span>}
+                            <span>{item}</span>
+                          </React.Fragment>
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {showTemplatePicker && (
+        <ScheduledTaskTemplatePickerModal
+          templates={SCHEDULED_TASK_TEMPLATES}
+          onClose={() => setShowTemplatePicker(false)}
+          onNew={() => {
+            setShowTemplatePicker(false);
+            onCreateNew();
+          }}
+          onSelect={template => {
+            setShowTemplatePicker(false);
+            onCreateFromTemplate(template);
+          }}
+        />
+      )}
+    </>
   );
 };
 

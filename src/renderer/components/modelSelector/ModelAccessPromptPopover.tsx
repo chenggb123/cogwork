@@ -1,4 +1,4 @@
-import { ArrowTopRightOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -11,19 +11,15 @@ import {
   unregisterModalEscapeLayer,
 } from '../common/modalEscape';
 import { choosePopoverPlacement } from '../cowork/popoverPlacement';
-import VipDiamondLineIcon from '../icons/VipDiamondLineIcon';
 
 interface ModelAccessPromptPopoverProps {
   anchorRef: React.RefObject<HTMLElement>;
   title: string;
   description: string;
   primaryLabel: string;
-  purchase: boolean;
-  pending: boolean;
   onPrimary: () => void;
   onClose: () => void;
   onChooseModel?: () => void;
-  children?: React.ReactNode;
 }
 
 const POPOVER_WIDTH = 320;
@@ -32,8 +28,8 @@ const ANCHOR_GAP = 8;
 
 /** A non-modal prompt for transparent companion windows: only the card intercepts clicks. */
 export default function ModelAccessPromptPopover({
-  anchorRef, title, description, primaryLabel, purchase, pending,
-  onPrimary, onClose, onChooseModel, children,
+  anchorRef, title, description, primaryLabel,
+  onPrimary, onClose, onChooseModel,
 }: ModelAccessPromptPopoverProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [layerId] = useState(createModalEscapeLayerId);
@@ -114,11 +110,6 @@ export default function ModelAccessPromptPopover({
       className="non-draggable fixed z-[10050] cursor-default overflow-y-auto rounded-2xl border border-border bg-surface p-4 text-foreground shadow-popover outline-none"
     >
       <div className="flex items-center gap-2.5">
-        {purchase && (
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300" aria-hidden="true">
-            <VipDiamondLineIcon className="h-[18px] w-[18px]" />
-          </span>
-        )}
         <h2 id={titleId} className="min-w-0 flex-1 text-sm font-semibold leading-5">{title}</h2>
         <button
           type="button"
@@ -130,7 +121,6 @@ export default function ModelAccessPromptPopover({
         </button>
       </div>
       <p id={descriptionId} className="mt-3 text-[13px] leading-5 text-secondary">{description}</p>
-      {children}
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
         {onChooseModel && (
           <button type="button" onClick={onChooseModel} className="rounded-lg px-3 py-2 text-[13px] font-medium text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
@@ -140,11 +130,9 @@ export default function ModelAccessPromptPopover({
         <button
           type="button"
           onClick={onPrimary}
-          disabled={pending}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-action px-3 py-2 text-[13px] font-medium text-action-foreground transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-action px-3 py-2 text-[13px] font-medium text-action-foreground transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
         >
           {primaryLabel}
-          {purchase && <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />}
         </button>
       </div>
     </div>,

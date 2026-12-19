@@ -1,3 +1,4 @@
+import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import React, { useCallback, useEffect } from 'react';
 
 import { SIDEBAR_HEADER_BUTTON_FOCUS_CLASS_NAME } from '../agentSidebar/sidebarHeaderTooltip';
@@ -9,30 +10,39 @@ import WindowTitleBar from './WindowTitleBar';
 interface WindowsAppTitleBarProps {
   isOverlayActive?: boolean;
   isSidebarCollapsed?: boolean;
-  sidebarWidth?: number;
-  /** Paint the strip above the sidebar in the sidebar color so the gray
-   * sidebar and the white canvas both run up to the window's top edge. */
-  sidebarColumnVisible?: boolean;
   onToggleSidebar?: () => void;
   onSearch?: () => void;
   onNewChat?: () => void;
+  onBack?: () => void;
+  onForward?: () => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
   sidebarToggleLabel?: string;
   searchLabel: string;
   newChatLabel?: string;
+  backLabel?: string;
+  forwardLabel?: string;
   updateBadge?: React.ReactNode;
 }
+
+const TITLE_BAR_BUTTON_CLASS_NAME =
+  `non-draggable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-secondary transition-colors hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground disabled:pointer-events-none disabled:opacity-35 ${SIDEBAR_HEADER_BUTTON_FOCUS_CLASS_NAME}`;
 
 const WindowsAppTitleBar: React.FC<WindowsAppTitleBarProps> = ({
   isOverlayActive = false,
   isSidebarCollapsed = false,
-  sidebarWidth = 244,
-  sidebarColumnVisible = false,
   onToggleSidebar,
   onSearch,
   onNewChat,
+  onBack,
+  onForward,
+  canGoBack = false,
+  canGoForward = false,
   sidebarToggleLabel,
   searchLabel,
   newChatLabel,
+  backLabel,
+  forwardLabel,
   updateBadge,
 }) => {
   useEffect(() => {
@@ -65,59 +75,62 @@ const WindowsAppTitleBar: React.FC<WindowsAppTitleBarProps> = ({
   return (
     <div
       data-skin-app-titlebar="true"
-      className="draggable flex h-9 shrink-0 items-center justify-between bg-background pl-3"
-      style={sidebarColumnVisible
-        ? { backgroundImage: `linear-gradient(to right, var(--lobster-sidebar-bg) ${sidebarWidth}px, transparent ${sidebarWidth}px)` }
-        : undefined}
+      className="draggable flex h-9 shrink-0 items-center justify-between bg-[var(--lobster-sidebar-bg)] pl-2"
     >
-      <div
-        className={`flex h-full shrink-0 items-center ${isSidebarCollapsed ? 'gap-1' : 'justify-between'}`}
-        style={isSidebarCollapsed ? undefined : { width: Math.max(0, sidebarWidth - 24) }}
-      >
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-          <img
-            src="logo.png"
-            alt=""
-            draggable={false}
-            className="h-4 w-4 max-w-none shrink-0"
-          />
-          <span className={`${isSidebarCollapsed ? 'hidden' : 'min-w-0 truncate'} text-sm font-medium text-foreground`}>
-            LobsterAI
-          </span>
-        </div>
-        {(onToggleSidebar || onSearch || onNewChat || updateBadge) && (
-          <div className="non-draggable flex shrink-0 items-center gap-1">
-            {onToggleSidebar && (
-              <button
-                type="button"
-                onClick={onToggleSidebar}
-                className={`h-8 w-8 inline-flex items-center justify-center rounded-lg text-secondary hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground transition-colors ${SIDEBAR_HEADER_BUTTON_FOCUS_CLASS_NAME}`}
-                aria-label={sidebarToggleLabel}
-                title={sidebarToggleLabel}
-              >
-                <SidebarToggleIcon className="h-4 w-4" isCollapsed={isSidebarCollapsed} />
-              </button>
-            )}
-            {onSearch && (
-              <SidebarTaskSearchButton
-                onClick={onSearch}
-                label={searchLabel}
-              />
-            )}
-            {onNewChat && (
-              <button
-                type="button"
-                onClick={handleNewChatClick}
-                className={`h-8 w-8 inline-flex items-center justify-center rounded-lg text-secondary hover:bg-[var(--lobster-sidebar-item-hover)] hover:text-foreground transition-colors ${SIDEBAR_HEADER_BUTTON_FOCUS_CLASS_NAME}`}
-                aria-label={newChatLabel}
-                title={newChatLabel}
-              >
-                <ComposeIcon className="h-4 w-4" />
-              </button>
-            )}
-            {updateBadge}
-          </div>
+      <div className="flex h-full min-w-0 flex-1 items-center gap-0.5">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className={TITLE_BAR_BUTTON_CLASS_NAME}
+            aria-label={sidebarToggleLabel}
+            title={sidebarToggleLabel}
+          >
+            <SidebarToggleIcon className="h-4 w-4" isCollapsed={isSidebarCollapsed} />
+          </button>
         )}
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            disabled={!canGoBack}
+            className={TITLE_BAR_BUTTON_CLASS_NAME}
+            aria-label={backLabel}
+            title={backLabel}
+          >
+            <ChevronLeftIcon className="h-[18px] w-[18px]" />
+          </button>
+        )}
+        {onForward && (
+          <button
+            type="button"
+            onClick={onForward}
+            disabled={!canGoForward}
+            className={TITLE_BAR_BUTTON_CLASS_NAME}
+            aria-label={forwardLabel}
+            title={forwardLabel}
+          >
+            <ChevronRightIcon className="h-[18px] w-[18px]" />
+          </button>
+        )}
+        {isSidebarCollapsed && onSearch && (
+          <SidebarTaskSearchButton
+            onClick={onSearch}
+            label={searchLabel}
+          />
+        )}
+        {isSidebarCollapsed && onNewChat && (
+          <button
+            type="button"
+            onClick={handleNewChatClick}
+            className={TITLE_BAR_BUTTON_CLASS_NAME}
+            aria-label={newChatLabel}
+            title={newChatLabel}
+          >
+            <ComposeIcon className="h-4 w-4" />
+          </button>
+        )}
+        {updateBadge}
       </div>
       <WindowTitleBar inline isOverlayActive={isOverlayActive} />
     </div>

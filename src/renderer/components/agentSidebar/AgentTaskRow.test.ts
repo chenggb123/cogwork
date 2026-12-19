@@ -66,11 +66,21 @@ test('scheduled task rows show a localized accessible clock marker without marki
   }
 });
 
+test('regular and scheduled rows share one fixed leading slot so titles start on the same rail', () => {
+  const regularHtml = renderTask(false);
+  const scheduledHtml = renderTask(true);
+
+  expect(regularHtml.match(/data-task-leading-slot="true"/g)).toHaveLength(1);
+  expect(scheduledHtml.match(/data-task-leading-slot="true"/g)).toHaveLength(1);
+  expect(scheduledHtml).toContain('role="img"');
+  expect(regularHtml).not.toContain('role="img"');
+});
+
 test('task rows and hidden action controls remain keyboard reachable', () => {
   const html = renderTask(false);
   expect(html).toContain('role="treeitem"');
   expect(html).toContain('tabindex="0"');
-  expect(html).toContain('focus-visible:opacity-100');
+  expect(html).toContain('hidden group-hover/task:flex group-focus-within/task:flex');
 });
 
 test('IM task rows show platform icons and hide matching title prefixes', () => {
@@ -100,10 +110,10 @@ test('selected task rows reuse the sidebar hover fill without an elevated pill r
 
 test('selected task rows hide pin and menu actions until hovered or keyboard focused', () => {
   const html = renderTask(false, { isSelected: true });
-  expect(html).toContain('pointer-events-none w-0 overflow-hidden opacity-0 group-hover:pointer-events-auto group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100');
-  expect(html).toContain('group-has-[:focus-visible]:opacity-100');
-  expect(html).toContain('group-has-[:focus-visible]:opacity-0');
-  expect(html).not.toContain('group-focus-within:');
+  expect(html).toContain('hidden group-hover/task:flex group-focus-within/task:flex');
+  expect(html).toContain('group-hover/task:hidden group-focus-within/task:hidden');
+  expect(html).toContain('aria-label="更多操作"');
+  expect(html).toContain('aria-label="置顶会话"');
 });
 
 test('filtered activity rows render the agent avatar inside the context icon slot', () => {

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import https from 'node:https';
 import path from 'node:path';
 
 import { parseAgentAvatarImageUrl, RemoteExpertAvatar } from '../../shared/agent/avatar';
 import { parseExpertCatalog, parseExpertStoreManifest } from '../../shared/agent/expertCatalogValidation';
 import type { ExpertCatalog, ExpertStoreManifest } from '../../shared/agent/presets';
 import { usageFailureCode, type UsageParams } from '../../shared/analytics/usage';
+import { catalogGet } from './catalogRequest';
 
 const MAX_CATALOG_BYTES = 4 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 32 * 1024;
@@ -18,7 +18,7 @@ export function fetchExpertStoreText(url: string, limit: number): Promise<string
   return new Promise((resolve, reject) => {
     // Deliberately do not follow redirects: both allowed origins and size limits
     // remain enforced at the actual download endpoint.
-    const request = https.get(url, response => {
+    const request = catalogGet(url, {}, response => {
       if (response.statusCode !== 200) {
         response.resume();
         reject(new Error(`Expert store HTTP ${response.statusCode}`));
@@ -93,7 +93,7 @@ function remoteAvatarKeys(catalog: ExpertCatalog): Map<string, string> {
   return keys;
 }
 
-/** Overmind selects a versioned CDN catalog. Caches never cross environments. */
+/** The enterprise server selects a versioned catalog. Caches never cross environments. */
 export class ExpertStore {
   private readonly entries = new Map<string, StoreEntry>();
   private readonly fetchText: typeof fetchExpertStoreText;

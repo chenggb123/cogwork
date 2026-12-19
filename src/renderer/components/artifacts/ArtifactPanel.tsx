@@ -66,13 +66,12 @@ import {
   SiteErrorCode,
 } from '@shared/site/constants';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useDispatch, useSelector } from 'react-redux';
 
+import { ToastTone } from '@/components/Toast';
 import { subscribeArtifactBrowserWindowOpen } from '@/services/artifactWorkspace';
 import { authService } from '@/services/auth';
 import { copyTextToClipboard } from '@/services/clipboard';
-import { getPortalPricingUrl, PortalPricingKeyfrom } from '@/services/endpoints';
 import { i18nService } from '@/services/i18n';
 import {
   readLocalServiceProjectDirectory as readNodeDeploymentProjectDirectory,
@@ -82,7 +81,6 @@ import {
 import { getMarkdownDocument, getMarkdownDocumentContent } from '@/services/markdownDocument';
 import { refreshOpenOfficeEditor } from '@/services/office/officeFormats';
 import {
-  armPublishingSubscriptionRecovery,
   PublishingSubscriptionRecoveryRefreshOutcome,
   registerPublishingSubscriptionRecoveryTarget,
   resolvePublishingSubscriptionRecoveryRefreshOutcome,
@@ -114,8 +112,11 @@ import {
   isConversationPreview,
 } from '@/types/artifact';
 import { revealLocalPathWithToast } from '@/utils/localFileActions';
+import { emitErrorToast, emitToast } from '@/utils/toast';
 
+import Modal from '../common/Modal';
 import ServiceDeploymentIcon from '../icons/ServiceDeploymentIcon';
+import { MODAL_OVERLAY_CRITICAL_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import Tooltip, {
   TOOLTIP_DARK_BUBBLE_CLASS_NAME,
   TooltipAlign,
@@ -222,7 +223,6 @@ import {
   reportPublishingCopyDeployLink,
   reportPublishingEntryAction,
   reportPublishingOperationResult,
-  reportPublishingRecoveryCtaAction,
   reportPublishingRecoveryCtaExposure,
   updatePublishingAnalyticsAttempt,
 } from './publishingAnalytics';
@@ -1897,9 +1897,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           if (!result?.success) {
             logArtifactFileActionFailure('copy artifact image', result?.error);
             reportSelectedArtifactAction('copy_content', { result: 'failed' });
-            window.dispatchEvent(
-              new CustomEvent('app:showToast', { detail: result?.error || t('copyFailed') }),
-            );
+            emitErrorToast(result?.error || t('copyFailed'));
             return;
           }
         } else if (selectedArtifact.content) {
@@ -1921,15 +1919,13 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
               `file exceeds read limit; size=${result.size ?? 'unknown'}, readBytes=${result.readBytes ?? 'unknown'}`,
             );
             reportSelectedArtifactAction('copy_content', { result: 'failed' });
-            window.dispatchEvent(new CustomEvent('app:showToast', {
-              detail: t('fileMenuCopyContentsTooLarge'),
-            }));
+            emitErrorToast(t('fileMenuCopyContentsTooLarge'));
             return;
           }
           if (!result?.success || typeof result.content !== 'string') {
             logArtifactFileActionFailure('copy artifact content', result?.error);
             reportSelectedArtifactAction('copy_content', { result: 'failed' });
-            window.dispatchEvent(new CustomEvent('app:showToast', { detail: result?.error || t('copyFailed') }));
+            emitErrorToast(result?.error || t('copyFailed'));
             return;
           }
           if (!await copyTextToClipboard(result.content)) {
@@ -1942,11 +1938,11 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         }
       }
       reportSelectedArtifactAction('copy_content', { result: 'success' });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: t('messageCopied') }));
+      emitToast(t('messageCopied'), ToastTone.Success);
     } catch (error) {
       logArtifactFileActionFailure('copy artifact content', error);
       reportSelectedArtifactAction('copy_content', { result: 'failed' });
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: t('copyFailed') }));
+      emitErrorToast(t('copyFailed'));
     }
   }, [reportSelectedArtifactAction, selectedArtifact]);
 
@@ -1979,18 +1975,14 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         if (!result?.success) {
           logArtifactFileActionFailure('download artifact file', result?.error);
           reportSelectedArtifactAction('download_file', { result: 'failed' });
-          window.dispatchEvent(new CustomEvent('app:showToast', {
-            detail: t('fileMenuSaveFailed'),
-          }));
+          emitErrorToast(t('fileMenuSaveFailed'));
           return;
         }
         reportSelectedArtifactAction('download_file', { result: 'success' });
       } catch (error) {
         logArtifactFileActionFailure('download artifact file', error);
         reportSelectedArtifactAction('download_file', { result: 'failed' });
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: t('fileMenuSaveFailed'),
-        }));
+        emitErrorToast(t('fileMenuSaveFailed'));
       }
       return;
     }
@@ -2015,9 +2007,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     } catch (error) {
       logArtifactFileActionFailure('download inline artifact', error);
       reportSelectedArtifactAction('download_file', { result: 'failed' });
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: t('fileMenuSaveFailed'),
-      }));
+      emitErrorToast(t('fileMenuSaveFailed'));
     } finally {
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
@@ -2048,21 +2038,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       completeLocalServiceDeploymentRequest();
     }
   }, [completeLocalServiceDeploymentRequest, publishingQuotaDialog]);
-
-  const openSubscriptionPage = useCallback(() => {
-    const analyticsAttempt = publishingAnalyticsAttemptRef.current;
-    const keyfrom = analyticsAttempt?.feature === ArtifactSubscriptionFeature.Deployment
-      ? PortalPricingKeyfrom.SiteDeployment
-      : PortalPricingKeyfrom.HtmlShare;
-    void window.electron?.shell?.openExternal(
-      getPortalPricingUrl(keyfrom, { traceId: analyticsAttempt?.attemptId }),
-    );
-    if (publishingQuotaDialog) {
-      closePublishingQuotaDialog();
-    } else {
-      closeSubscriptionPrompt();
-    }
-  }, [closePublishingQuotaDialog, closeSubscriptionPrompt, publishingQuotaDialog]);
 
   const openLoginPage = useCallback(() => {
     closeSubscriptionPrompt();
@@ -3666,15 +3641,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
     );
   }, [nodeDeploymentTrialNotice, openNodeDeploymentCreateDialog]);
 
-  const openNodeDeploymentTrialSubscriptionPage = useCallback(() => {
-    void window.electron?.shell?.openExternal(
-      getPortalPricingUrl(PortalPricingKeyfrom.SiteDeployment, {
-        traceId: publishingAnalyticsAttemptRef.current?.attemptId,
-      }),
-    );
-    closeNodeDeploymentTrialNotice();
-  }, [closeNodeDeploymentTrialNotice]);
-
   const submitNodeDeployment = useCallback(async () => {
     const currentDialog = nodeDeploymentDialog;
     if (
@@ -4784,9 +4750,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             `file exceeds read limit; size=${result.size ?? 'unknown'}, readBytes=${result.readBytes ?? 'unknown'}`,
           );
           reportSelectedArtifactAction('refresh_preview', { result: 'failed', trigger });
-          window.dispatchEvent(new CustomEvent('app:showToast', {
-            detail: t('artifactSourceTooLarge'),
-          }));
+          emitErrorToast(t('artifactSourceTooLarge'));
           return;
         }
         if (result?.success && typeof result.content === 'string') {
@@ -4798,9 +4762,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         } else {
           logArtifactFileActionFailure('refresh artifact source', result?.error);
           reportSelectedArtifactAction('refresh_preview', { result: 'failed', trigger });
-          window.dispatchEvent(new CustomEvent('app:showToast', {
-            detail: result?.error || t('artifactSourceLoadFailed'),
-          }));
+          emitErrorToast(result?.error || t('artifactSourceLoadFailed'));
         }
         return;
       }
@@ -4825,16 +4787,12 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       } else {
         logArtifactFileActionFailure('refresh artifact preview', result?.error);
         reportSelectedArtifactAction('refresh_preview', { result: 'failed', trigger });
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: result?.error || t('artifactSourceLoadFailed'),
-        }));
+        emitErrorToast(result?.error || t('artifactSourceLoadFailed'));
       }
     } catch (error) {
       logArtifactFileActionFailure('refresh artifact preview', error);
       reportSelectedArtifactAction('refresh_preview', { result: 'failed', trigger });
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: t('artifactSourceLoadFailed'),
-      }));
+      emitErrorToast(t('artifactSourceLoadFailed'));
     }
   }, [selectedArtifact, dispatch, reportSelectedArtifactAction]);
 
@@ -5132,20 +5090,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         ? t('copied')
         : t('htmlShareCopyLink');
   const openNodeDeploymentRecoverySubscriptionPage = (): void => {
-    if (!nodeDeploymentRecoveryAnalyticsContext) return;
-    reportPublishingRecoveryCtaAction(nodeDeploymentRecoveryAnalyticsContext);
-    armPublishingSubscriptionRecovery({
-      ownerAccountKey: nodeDeploymentRecoveryAnalyticsContext.ownerAccountKey,
-      resourceKind: PublishingResourceKind.Site,
-      resourceKey: nodeDeploymentRecoveryAnalyticsContext.resourceKey,
-      recoveryMode: nodeDeploymentRecoveryAnalyticsContext.subscriptionRecoveryMode,
-      traceId: nodeDeploymentRecoveryAnalyticsContext.attemptId,
-    });
-    void window.electron?.shell?.openExternal(
-      getPortalPricingUrl(PortalPricingKeyfrom.SiteDeployment, {
-        traceId: nodeDeploymentRecoveryAnalyticsContext.attemptId,
-      }),
-    );
+    emitToast(i18nService.t('featureUnavailableDesc'), ToastTone.Warning);
   };
   const nodeDeploymentSubmitLabel = (() => {
     switch (nodeDeploymentDialog?.phase) {
@@ -5535,11 +5480,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           </div>
         )}
       </aside>
-      {htmlShareDialog &&
-        createPortal(
-          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/35 px-4">
+      {htmlShareDialog && (
+          <Modal
+            onClose={() => {
+              setHtmlShareDialog(null);
+              setHtmlSharePendingRequest(null);
+            }}
+            ariaLabel={isHtmlShareLinkDialog ? t('htmlShare') : htmlShareDialog.title}
+            overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+            className="w-full max-w-[420px]"
+          >
             {isHtmlShareLinkDialog ? (
-              <div className="relative w-full max-w-[420px] rounded-2xl bg-background px-7 pb-6 pt-6 shadow-2xl">
+              <div className={`relative w-full px-7 pb-6 pt-6 ${MODAL_SURFACE_CLASS}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -5752,7 +5704,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 </div>
               </div>
               ) : (
-              <div className="w-full max-w-[420px] rounded-lg border border-border bg-background p-4 shadow-2xl">
+              <div className={`w-full p-4 ${MODAL_SURFACE_CLASS}`}>
                 <div className="text-sm font-semibold text-foreground">
                   {htmlShareDialog.title}
                 </div>
@@ -5775,8 +5727,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                 </div>
               </div>
             )}
-          </div>,
-          document.body,
+          </Modal>
         )}
       {subscriptionPrompt && (
         <ArtifactSubscriptionPromptDialog
@@ -5784,8 +5735,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           reason={subscriptionPrompt.reason}
           onCancel={closeSubscriptionPrompt}
           onLogin={openLoginPage}
-          onSubscribe={openSubscriptionPage}
-          onLearnBenefits={openSubscriptionPage}
           analyticsAttempt={
             publishingAnalyticsAttemptRef.current?.feature === subscriptionPrompt.feature
               ? publishingAnalyticsAttemptRef.current
@@ -5797,8 +5746,6 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         <PublishingQuotaLimitDialog
           quota={publishingQuotaDialog}
           onClose={closePublishingQuotaDialog}
-          onSubscribe={openSubscriptionPage}
-          onLearnBenefits={openSubscriptionPage}
           analyticsAttempt={
             publishingAnalyticsAttemptRef.current?.resourceKind ===
               publishingQuotaDialog.resourceKind
@@ -5817,19 +5764,18 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           quota={nodeDeploymentTrialNotice.quota}
           onCancel={closeNodeDeploymentTrialNotice}
           onContinue={continueNodeDeploymentTrial}
-          onSubscribe={openNodeDeploymentTrialSubscriptionPage}
           analyticsAttempt={publishingAnalyticsAttemptRef.current}
         />
       )}
-      {nodeDeploymentDialog && isNodeDeploymentDialogOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/35 px-4">
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-busy={isNodeDeploymentPendingOperation}
-              aria-labelledby="node-deployment-dialog-title"
-              className="relative flex max-h-[88vh] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
+      {nodeDeploymentDialog && isNodeDeploymentDialogOpen && (
+            <Modal
+              onClose={closeNodeDeploymentDialog}
+              onEscape={closeNodeDeploymentDialog}
+              escapeDisabled={isNodeDeploymentPendingOperation}
+              ariaBusy={isNodeDeploymentPendingOperation}
+              ariaLabelledby="node-deployment-dialog-title"
+              overlayClassName={MODAL_OVERLAY_CRITICAL_CLASS}
+              className={`modal-content relative flex max-h-[88vh] w-full max-w-[620px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
             >
               <button
                 type="button"
@@ -6348,9 +6294,7 @@ const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
                   )}
                 </div>
               )}
-            </div>
-          </div>,
-          document.body,
+            </Modal>
         )}
     </>
   );
@@ -7847,15 +7791,21 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
       success = Boolean(result?.success);
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: result?.success
-            ? t('artifactBrowserCookiesCleared')
-            : result?.error || t('artifactBrowserClearCookiesFailed'),
+          detail: {
+            message: result?.success
+              ? t('artifactBrowserCookiesCleared')
+              : result?.error || t('artifactBrowserClearCookiesFailed'),
+            tone: result?.success ? ToastTone.Success : ToastTone.Error,
+          },
         }),
       );
     } catch {
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: t('artifactBrowserClearCookiesFailed'),
+          detail: {
+            message: t('artifactBrowserClearCookiesFailed'),
+            tone: ToastTone.Error,
+          },
         }),
       );
     } finally {
@@ -7873,15 +7823,21 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
       success = Boolean(result?.success);
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: result?.success
-            ? t('artifactBrowserCacheCleared')
-            : result?.error || t('artifactBrowserClearCacheFailed'),
+          detail: {
+            message: result?.success
+              ? t('artifactBrowserCacheCleared')
+              : result?.error || t('artifactBrowserClearCacheFailed'),
+            tone: result?.success ? ToastTone.Success : ToastTone.Error,
+          },
         }),
       );
     } catch {
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: t('artifactBrowserClearCacheFailed'),
+          detail: {
+            message: t('artifactBrowserClearCacheFailed'),
+            tone: ToastTone.Error,
+          },
         }),
       );
     } finally {
@@ -7917,7 +7873,10 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
       });
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: t('artifactBrowserScreenshotCopied'),
+          detail: {
+            message: t('artifactBrowserScreenshotCopied'),
+            tone: ToastTone.Success,
+          },
         }),
       );
     } catch {
@@ -7927,7 +7886,10 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
       });
       window.dispatchEvent(
         new CustomEvent('app:showToast', {
-          detail: t('artifactBrowserScreenshotFailed'),
+          detail: {
+            message: t('artifactBrowserScreenshotFailed'),
+            tone: ToastTone.Error,
+          },
         }),
       );
     } finally {
@@ -8315,6 +8277,7 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
               <select
                 value={devicePresetId}
                 onChange={event => handleDevicePresetChange(event.target.value)}
+                aria-label={t('artifactBrowserDevicePreset')}
                 className="h-7 w-[176px] rounded-md border border-border bg-surface px-2 text-xs text-foreground outline-none focus:border-primary"
                 title={t('artifactBrowserDevicePreset')}
               >
@@ -8358,6 +8321,7 @@ const BrowserTabContent: React.FC<BrowserTabContentProps> = ({
               <select
                 value={deviceScale}
                 onChange={event => handleDeviceScaleChange(event.target.value)}
+                aria-label={t('artifactBrowserDeviceScale')}
                 className="h-7 w-[82px] rounded-md border border-border bg-transparent px-2 text-xs text-secondary outline-none hover:bg-surface hover:text-foreground focus:border-primary"
                 title={t('artifactBrowserDeviceScale')}
               >

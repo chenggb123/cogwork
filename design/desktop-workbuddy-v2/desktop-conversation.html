@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · Group Conversation</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/shared.css">
+  <link rel="stylesheet" href="../dsh-enterprise-v1/desktop.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="window-shell">
+    <div class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+        </div>
+      </div>
+      <div class="titlebar-main">
+        <div class="window-buttons" aria-hidden="true">
+          <span class="window-button" data-icon="minimize"></span>
+          <span class="window-button" data-icon="maximize"></span>
+          <span class="window-button close" data-icon="close"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav class="primary-nav">
+          <div class="nav-item new-task-nav">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+            <span>新建任务</span>
+            <span class="nav-note">Ctrl N</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="clock"></span>
+            <span>定时任务</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="layers"></span>
+            <span>技能连接器</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="sparkle"></span>
+            <span>Bot</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="fileText"></span>
+            <span>我的文件</span>
+          </div>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <section class="sidebar-task-area" aria-label="任务列表">
+          <div class="task-section-head">
+            <span>最近</span>
+            <span class="task-section-actions">
+              <span class="mini-icon-button" data-icon="search"></span>
+              <span class="mini-icon-button" data-icon="filter"></span>
+            </span>
+          </div>
+          <div class="recent-list">
+            <div class="recent-row">
+              <span class="title">询问专家设计方式</span>
+              <span class="time">1小时前</span>
+            </div>
+            <div class="recent-row">
+              <span class="title">skill_2097880143023640576</span>
+              <span class="time">3小时前</span>
+            </div>
+            <div class="recent-row">
+              <span class="title">滚动渐入动效术语</span>
+              <span class="time">昨天</span>
+            </div>
+            <div class="recent-row">
+              <span class="title">为项目编写供应商投标书</span>
+              <span class="time">2天前</span>
+            </div>
+            <div class="recent-row">
+              <span class="title">将网址链接生成二维码</span>
+              <span class="time">6天前</span>
+            </div>
+          </div>
+          <div class="show-more-row">查看更多 <span class="count">(98)</span></div>
+
+          <div class="task-section-divider"></div>
+
+          <div class="task-section-head">
+            <span>分组</span>
+            <span class="task-section-actions">
+              <span class="mini-icon-button" data-icon="plus"></span>
+            </span>
+          </div>
+          <div class="group-list">
+            <div class="group-row expanded">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">维修大师</span>
+              <span data-icon="chevronDown" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-children">
+              <div class="group-task-row active">
+                <span class="title">用智能体查询装备全生命周期</span>
+                <span class="date">9月4日</span>
+              </div>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">市场部周报</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">2026-08-14-21-00</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+            <div class="group-row">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span class="group-name">图片生成项目</span>
+              <span data-icon="chevronRight" class="icon-xs group-chevron"></span>
+            </div>
+          </div>
+        </section>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-bottom-row">
+            <div class="profile-card">
+              <span class="avatar">程</span>
+              <span class="profile-copy">
+                <span class="profile-name">程关兵</span>
+                <span class="profile-dept">研发中心</span>
+              </span>
+            </div>
+            <div class="sidebar-bottom-actions">
+              <span class="sidebar-bottom-icon" data-icon="monitor" title="远程与设备"></span>
+              <span class="sidebar-bottom-icon" data-icon="settings" title="设置"></span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <div class="dsh-header">
+          <div class="breadcrumbs">
+            <span data-icon="folder" class="icon-xs" style="color:#68717a;"></span>
+            <span>维修大师</span>
+            <span data-icon="chevronRight" class="icon-xs"></span>
+            <strong>用智能体查询装备全生命周期</strong>
+          </div>
+          <div class="header-actions">
+            <span class="group-badge"><span data-icon="sparkle" class="icon-xs"></span>子智能体 1</span>
+            <span class="icon-button" data-icon="share"></span>
+            <span class="icon-button" data-icon="more"></span>
+            <span class="header-divider"></span>
+            <span class="icon-button" data-icon="panel"></span>
+          </div>
+        </div>
+
+        <div class="conversation-layout no-rightbar">
+          <section class="conversation-column">
+            <div class="conversation-scroll">
+              <div class="conversation-inner">
+                <div class="conversation-date">今天 16:42</div>
+
+                <div class="user-row">
+                  <div class="user-bubble">帮我用智能体查询这套装备的全生命周期记录，并整理关键节点。</div>
+                </div>
+
+                <div class="assistant-row">
+                  <span class="assistant-mark" aria-hidden="true"></span>
+                  <div class="assistant-content">
+                    <p>已调取“维修大师”分组中的装备档案，并完成全生命周期记录梳理。</p>
+
+                    <ul class="result-list">
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>共匹配 <strong>1 套装备</strong>、<strong>12 条维护记录</strong>与 <strong>3 个关键里程碑</strong></span>
+                      </li>
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>已识别采购验收、首次大修与即将到期的检定节点</span>
+                      </li>
+                      <li>
+                        <span class="result-check" data-icon="check"></span>
+                        <span>关联智能体「维修大师」和当前工作区资料，结果可继续追问</span>
+                      </li>
+                    </ul>
+
+                    <p>
+                      关键节点包括：<strong>2024-03 采购验收</strong>、<strong>2025-11 首次大修</strong>、<strong>2026-09 检定到期</strong>。
+                      我已在右侧保留了筛选来源和引用记录。
+                    </p>
+
+                    <div class="change-card">
+                      <div class="change-head">
+                        <span class="change-icon" data-icon="fileText"></span>
+                        <span>已生成全生命周期摘要</span>
+                        <span class="change-count">12 条记录</span>
+                        <span class="change-actions">
+                          <span>复制摘要</span>
+                          <span class="change-button">查看详情</span>
+                        </span>
+                      </div>
+                      <div class="change-body">
+                        <div class="change-line"><span class="diff-add">✓</span><span>equipment.id = "EQ-2024-0178"</span></div>
+                        <div class="change-line"><span class="diff-add">✓</span><span>milestones = ["采购验收", "首次大修", "检定到期"]</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="composer-wrap">
+              <div class="composer">
+                <div class="composer-context">
+                  <span class="context-tool">
+                    <span data-icon="folder" class="icon-sm"></span>
+                    <span>维修大师</span>
+                    <span data-icon="chevronDown" class="icon-xs"></span>
+                  </span>
+                  <span class="context-tool">
+                    <span data-icon="message" class="icon-sm"></span>
+                    <span>维修大师</span>
+                    <span data-icon="chevronDown" class="icon-xs"></span>
+                  </span>
+                </div>
+                <div class="composer-placeholder">继续输入，或描述下一步任务…</div>
+                <div class="composer-toolbar">
+                  <span class="composer-tool"><span data-icon="plus" class="icon-sm"></span></span>
+                  <span class="composer-tool"><span data-icon="shield" class="icon-sm"></span><span>工作区内修改</span><span data-icon="chevronDown" class="icon-xs"></span></span>
+                  <span class="composer-spacer"></span>
+                  <span class="composer-tool"><span data-icon="sparkle" class="icon-sm" style="color:#176cae;"></span><span>DeepSeek V4.1 Flash</span><span class="pill" style="height:18px;padding:0 5px;font-size:8.5px;">高</span><span data-icon="chevronDown" class="icon-xs"></span></span>
+                  <span class="composer-tool"><span data-icon="mic" class="icon-sm"></span></span>
+                  <span class="send-button"><span data-icon="arrowUp"></span></span>
+                </div>
+              </div>
+              <div class="composer-hint">内容由 AI 生成，请核实重要信息</div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

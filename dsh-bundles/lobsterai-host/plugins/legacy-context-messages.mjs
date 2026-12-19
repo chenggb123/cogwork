@@ -23,7 +23,7 @@ export async function convertLegacyMessage(message, attachments) {
       const attachment = await attachments.saveImage({ data: Buffer.from(part.data, 'base64'), mediaType: part.mimeType });
       content.push({ type: 'image', attachment });
     } else {
-      throw new Error('Unsupported OpenClaw context block: ' + part.type);
+      throw new Error('Unsupported legacy context block: ' + part.type);
     }
   }
   const id = randomUUID();
@@ -36,7 +36,7 @@ export async function convertLegacyMessage(message, attachments) {
       model: message.model || legacyProvider } };
   }
   if (message.role === 'user') return { id, role: 'user', content, source: { kind: 'user' } };
-  throw new Error('Unsupported OpenClaw context role: ' + message.role);
+  throw new Error('Unsupported legacy context role: ' + message.role);
 }
 
 export function sameLegacyMessage(left, right) {
@@ -49,7 +49,7 @@ export function sameLegacyMessage(left, right) {
 // Store those original roles and block boundaries in checkpoint provenance.
 // The content stays readable to native compaction and older clients.
 export function packLegacyCheckpoint(summary, messages) {
-  const content = [textBlock(summary || 'Previous OpenClaw context was reset.')];
+  const content = [textBlock(summary || 'Previous conversation context was reset.')];
   const replay = [];
   for (const message of messages) {
     const { content: parts, ...header } = message;

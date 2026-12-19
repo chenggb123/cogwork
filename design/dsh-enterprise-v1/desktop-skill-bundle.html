@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · Skills Plaza and Bundle Install</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+  <div class="window-shell">
+    <div class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="wordmark"><span>Cog</span><span class="wordmark-accent">work</span></span>
+        </div>
+      </div>
+      <div class="titlebar-main">
+        <div class="window-buttons" aria-hidden="true">
+          <span class="window-button" data-icon="minimize"></span>
+          <span class="window-button" data-icon="maximize"></span>
+          <span class="window-button close" data-icon="close"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="desktop-body">
+      <aside class="sidebar">
+        <nav class="primary-nav">
+          <div class="nav-item">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+            <span>新会话</span>
+            <span class="nav-note">Ctrl K</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="clock"></span>
+            <span>自动化</span>
+          </div>
+          <div class="nav-item active">
+            <span data-icon="layers"></span>
+            <span>技能与连接器</span>
+            <span class="nav-note">2</span>
+          </div>
+          <div class="nav-item">
+            <span data-icon="sparkle"></span>
+            <span>智能体</span>
+            <span class="nav-note">2</span>
+          </div>
+        </nav>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="sidebar-footer">
+          <div class="utility-row">
+            <span class="utility-label">
+              <span data-icon="folder" class="icon-sm"></span>
+              <span>工作区 · cogwork/default</span>
+            </span>
+            <span class="utility-actions">
+              <span class="icon-button" data-icon="settings"></span>
+            </span>
+          </div>
+          <div class="profile-card">
+            <span class="avatar">超</span>
+            <span class="profile-copy">
+              <span class="profile-name">超级管理员</span>
+              <span class="profile-dept">研发中心</span>
+            </span>
+            <span data-icon="chevronDown" class="icon-xs" style="color:#8a9199;"></span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-pane">
+        <div class="skills-page">
+          <div class="skills-page-header">
+            <div class="section-tabs">
+              <span class="section-tab active">
+                <span data-icon="layers" class="icon-sm"></span>
+                <span>技能广场</span>
+              </span>
+              <span class="section-tab">
+                <span data-icon="link" class="icon-sm"></span>
+                <span>连接器广场</span>
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span class="pill pill-success"><span class="dot"></span>已安装 3</span>
+              <span class="pill"><span data-icon="link" class="icon-xs"></span>已连接 1</span>
+            </div>
+          </div>
+
+          <div class="skills-page-body">
+            <div class="skills-container">
+              <div class="page-heading-row">
+                <div>
+                  <div class="page-eyebrow">Skills &amp; Bundles</div>
+                  <h1 class="page-title">技能广场</h1>
+                  <p class="page-subtitle">安装企业发布的技能与技能包，扩展当前工作区能力。所有安装均由你本人确认。</p>
+                </div>
+                <div class="visible-note">
+                  <span data-icon="eye" class="icon-sm"></span>
+                  <span>仅显示你有权查看的 6 项资源</span>
+                </div>
+              </div>
+
+              <div class="skills-toolbar">
+                <div class="toolbar-left">
+                  <div class="segmented">
+                    <span class="segmented-item active">全部 <span class="count">6</span></span>
+                    <span class="segmented-item">技能 <span class="count">3</span></span>
+                    <span class="segmented-item">技能包 <span class="count">3</span></span>
+                  </div>
+                </div>
+                <div class="toolbar-right">
+                  <div class="search-box">
+                    <span data-icon="search"></span>
+                    <input type="text" placeholder="搜索技能或技能包" aria-label="搜索技能或技能包">
+                  </div>
+                  <span class="select-field">最近更新 <span data-icon="chevronDown" class="icon-xs"></span></span>
+                </div>
+              </div>
+
+              <div class="resource-grid">
+                <article class="resource-card">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile skill" data-icon="database"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">企业知识库同步</div>
+                      <div class="resource-meta"><span>技能</span><span>·</span><span>v1.4.0</span></div>
+                    </div>
+                    <span class="pill pill-success">已安装</span>
+                  </div>
+                  <p class="resource-description">从企业知识库检索制度、流程与项目资料，并为回答附带可核验引用。</p>
+                  <div class="resource-tags">
+                    <span class="tag">知识库</span>
+                    <span class="tag">检索</span>
+                    <span class="tag">引用</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status installed"><span class="dot"></span>已启用</span>
+                    <span class="btn btn-sm btn-secondary">管理</span>
+                  </div>
+                </article>
+
+                <article class="resource-card">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile skill" data-icon="chart"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">周报生成器</div>
+                      <div class="resource-meta"><span>技能</span><span>·</span><span>v1.0.0</span></div>
+                    </div>
+                  </div>
+                  <p class="resource-description">汇总本周工作记录、任务进展与风险项，生成结构化周报草稿。</p>
+                  <div class="resource-tags">
+                    <span class="tag">办公</span>
+                    <span class="tag">总结</span>
+                    <span class="tag">汇报</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status">未安装</span>
+                    <span class="btn btn-sm btn-soft"><span data-icon="download" class="icon-xs"></span>安装</span>
+                  </div>
+                </article>
+
+                <article class="resource-card">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile skill" data-icon="fileText"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">合同条款审阅</div>
+                      <div class="resource-meta"><span>技能</span><span>·</span><span>v1.3.0 → v1.4.0</span></div>
+                    </div>
+                    <span class="pill pill-warning">可更新</span>
+                  </div>
+                  <p class="resource-description">识别合同中的关键义务、违约责任和风险条款，并输出修改建议。</p>
+                  <div class="resource-tags">
+                    <span class="tag">法务</span>
+                    <span class="tag">合同</span>
+                    <span class="tag">风险</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status">已安装 v1.3.0</span>
+                    <span class="btn btn-sm btn-secondary">更新</span>
+                  </div>
+                </article>
+
+                <article class="resource-card is-selected" data-bundle="office">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile bundle" data-icon="layers"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">企业办公增强包</div>
+                      <div class="resource-meta"><span>技能包</span><span>·</span><span>v2.1.0</span></div>
+                    </div>
+                    <span class="pill pill-bundle">含 4 个技能</span>
+                  </div>
+                  <p class="resource-description">一次安装表格处理、文档摘要、邮件起草和会议纪要四项常用办公技能。</p>
+                  <div class="bundle-skills-preview">
+                    <div class="bundle-stack">
+                      <span class="bundle-mini">表</span>
+                      <span class="bundle-mini">文</span>
+                      <span class="bundle-mini">邮</span>
+                      <span class="bundle-mini">会</span>
+                    </div>
+                    <span class="bundle-preview-text">表格数据清洗 · 文档摘要 · 邮件起草 · 会议纪要</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status">未安装</span>
+                    <span class="btn btn-sm btn-primary"><span data-icon="download" class="icon-xs"></span>整包安装</span>
+                  </div>
+                </article>
+
+                <article class="resource-card">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile bundle" data-icon="layers"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">研发交付包</div>
+                      <div class="resource-meta"><span>技能包</span><span>·</span><span>v1.2.0</span></div>
+                    </div>
+                    <span class="pill pill-bundle">含 4 个技能</span>
+                  </div>
+                  <p class="resource-description">覆盖需求拆解、代码评审、测试用例和发布说明的研发交付技能组合。</p>
+                  <div class="bundle-skills-preview">
+                    <div class="bundle-stack">
+                      <span class="bundle-mini">需</span>
+                      <span class="bundle-mini">评</span>
+                      <span class="bundle-mini">测</span>
+                      <span class="bundle-mini">发</span>
+                    </div>
+                    <span class="bundle-preview-text">4 个技能 · 已安装其中 3 个</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status partial"><span class="dot"></span>不完整 3/4</span>
+                    <span class="btn btn-sm btn-soft">补齐安装</span>
+                  </div>
+                </article>
+
+                <article class="resource-card">
+                  <div class="resource-top">
+                    <span class="resource-icon icon-tile bundle" data-icon="layers"></span>
+                    <div class="resource-heading">
+                      <div class="resource-name">合规审查包</div>
+                      <div class="resource-meta"><span>技能包</span><span>·</span><span>v1.0.0</span></div>
+                    </div>
+                    <span class="pill pill-bundle">含 3 个技能</span>
+                  </div>
+                  <p class="resource-description">面向数据合规、采购合规与对外宣传审查的审核规则和检查清单。</p>
+                  <div class="bundle-skills-preview">
+                    <div class="bundle-stack">
+                      <span class="bundle-mini">数</span>
+                      <span class="bundle-mini">采</span>
+                      <span class="bundle-mini">宣</span>
+                    </div>
+                    <span class="bundle-preview-text">需要连接 1 个企业连接器</span>
+                  </div>
+                  <div class="resource-footer">
+                    <span class="resource-status">未安装</span>
+                    <span class="btn btn-sm btn-secondary">查看详情</span>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer-backdrop"></div>
+        <aside class="drawer bundle-drawer" aria-label="整包安装技能包">
+          <div class="drawer-header">
+            <span class="icon-tile bundle" data-icon="layers"></span>
+            <div class="drawer-header-copy">
+              <h2 class="drawer-title">企业办公增强包</h2>
+              <p class="drawer-subtitle">技能包 · v2.1.0 · 由企业工作台维护</p>
+            </div>
+            <span class="icon-button" data-icon="close"></span>
+          </div>
+
+          <div class="drawer-body">
+            <div class="visibility-line">
+              <span data-icon="eye" class="icon-sm" style="color:var(--accent-strong);"></span>
+              <span>可见范围：研发中心、产品部 · 你可见</span>
+            </div>
+
+            <section>
+              <div class="drawer-section-label">
+                <span>包内技能 · 4 个</span>
+                <span class="hint">按包内版本安装</span>
+              </div>
+              <div class="bundle-skill-list">
+                <div class="bundle-skill-row">
+                  <span class="bundle-skill-icon" data-icon="chart"></span>
+                  <div class="bundle-skill-copy">
+                    <div class="bundle-skill-name">表格数据清洗</div>
+                    <div class="bundle-skill-version">v1.2.0 · 已安装 v1.2.0</div>
+                  </div>
+                  <span class="bundle-skill-state installed"><span class="dot"></span>复用</span>
+                </div>
+                <div class="bundle-skill-row">
+                  <span class="bundle-skill-icon" data-icon="fileText"></span>
+                  <div class="bundle-skill-copy">
+                    <div class="bundle-skill-name">文档摘要助手</div>
+                    <div class="bundle-skill-version">v1.0.0 · 当前未安装</div>
+                  </div>
+                  <span class="bundle-skill-state new">安装</span>
+                </div>
+                <div class="bundle-skill-row">
+                  <span class="bundle-skill-icon" data-icon="message"></span>
+                  <div class="bundle-skill-copy">
+                    <div class="bundle-skill-name">邮件起草</div>
+                    <div class="bundle-skill-version">v1.3.0 → v1.4.0</div>
+                  </div>
+                  <span class="bundle-skill-state update">更新</span>
+                </div>
+                <div class="bundle-skill-row">
+                  <span class="bundle-skill-icon" data-icon="clock"></span>
+                  <div class="bundle-skill-copy">
+                    <div class="bundle-skill-name">会议纪要整理</div>
+                    <div class="bundle-skill-version">v1.1.0 · 当前未安装</div>
+                  </div>
+                  <span class="bundle-skill-state new">安装</span>
+                </div>
+              </div>
+            </section>
+
+            <div class="bundle-summary">
+              <div class="summary-cell"><strong>2</strong><span>将安装</span></div>
+              <div class="summary-cell"><strong>1</strong><span>将更新</span></div>
+              <div class="summary-cell"><strong>1</strong><span>直接复用</span></div>
+              <div class="summary-cell"><strong>1</strong><span>需连接器</span></div>
+            </div>
+
+            <div class="info-callout warning">
+              <span data-icon="link"></span>
+              <span>依赖连接器：<strong>企业邮箱</strong>（未连接）。整包安装不会自动连接，稍后可在连接器广场完成授权。</span>
+            </div>
+
+            <div class="info-callout">
+              <span data-icon="shield"></span>
+              <span>已通过企业安全检测。部分技能可读取当前工作区文件，安装后仍可单独停用或卸载。</span>
+            </div>
+
+            <div class="consent-row">
+              <span class="fake-checkbox" data-icon="check"></span>
+              <span>我已确认安装 <strong>2 个技能</strong>、更新 <strong>1 个技能</strong>，并复用已安装的 1 个技能。</span>
+            </div>
+          </div>
+
+          <div class="drawer-footer">
+            <span class="drawer-footer-note">不会自动连接连接器<br>或添加智能体</span>
+            <span class="btn btn-secondary">取消</span>
+            <span class="btn btn-primary"><span data-icon="download" class="icon-sm"></span>确认整包安装</span>
+          </div>
+        </aside>
+      </main>
+    </div>
+  </div>
+  <script src="../codex-unify/icons.js"></script>
+</body>
+</html>

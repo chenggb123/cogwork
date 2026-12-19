@@ -6,14 +6,17 @@ import {
   LanguageToolEventType,
   SpeechStatus,
 } from '../../shared/desktopCompanion/languageTools';
-import { type SpeechPlayback, SpeechQueue } from '../components/desktopCompanion/speechQueue';
+import {
+  createSpeechPlayer,
+  type SpeechPlayback,
+  type SpeechPlayer,
+} from '../components/desktopCompanion/speechQueue';
 
 export interface MessageSpeechSnapshot {
   messageId: string | null;
   status: SpeechStatus;
 }
 
-type SpeechPlayer = Pick<SpeechQueue, 'begin' | 'append' | 'finish' | 'resume' | 'stop'>;
 interface MessageSpeechDeps {
   getBridge(): MessageSpeechBridge;
   createPlayer(changed: (playback: SpeechPlayback) => void): SpeechPlayer;
@@ -97,7 +100,12 @@ export class MessageSpeechService {
       if (this.requestId === requestId) this.fail(code);
     };
     void this.deps.getBridge().start({ requestId, sessionId: this.sessionId, messageId, text })
-      .then(result => { if (!result.success) reject(result.code ?? LanguageToolCode.Unavailable); })
+      .then(result => {
+        if (!result.success) {
+          const code = result.code ?? LanguageToolCode.Unavailable;
+          if (!this.fallbackToLocal(requestId, code)) reject(code);
+        }
+      })
       .catch(() => reject(LanguageToolCode.Unavailable));
   }
 
@@ -117,16 +125,25 @@ export class MessageSpeechService {
 
   private receive(event: LanguageToolEvent): void {
     if (!this.requestId || event.requestId !== this.requestId) return;
-    if (event.type === LanguageToolEventType.Error) this.fail(event.code);
+    if (event.type === LanguageToolEventType.Error) {
+      if (!this.fallbackToLocal(event.requestId, event.code)) this.fail(event.code);
+    }
     else if (event.type === LanguageToolEventType.Done) this.player?.finish();
     else if (event.type === LanguageToolEventType.Audio) {
       try { this.player?.append(event.index, event.audioBase64, event.mimeType); }
       catch { this.fail(LanguageToolCode.Upstream); }
     }
   }
+
+  private fallbackToLocal(requestId: string, code: number): boolean {
+    if (this.requestId !== requestId || !this.player?.speakLocal) return false;
+    if (code !== LanguageToolCode.Unavailable && code !== LanguageToolCode.Upstream) return false;
+    this.player.speakLocal(this.text);
+    return true;
+  }
 }
 
 export const messageSpeechService = new MessageSpeechService({
   getBridge: () => window.electron.messageSpeech,
-  createPlayer: changed => new SpeechQueue(new Audio(), changed),
+  createPlayer: changed => createSpeechPlayer(changed),
 });

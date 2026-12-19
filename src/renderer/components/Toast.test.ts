@@ -4,9 +4,12 @@ import { describe, expect, test } from 'vitest';
 
 import Toast, {
   DEFAULT_ACTION_TOAST_DURATION_MS,
+  DEFAULT_ERROR_TOAST_DURATION_MS,
   DEFAULT_TOAST_DURATION_MS,
+  DEFAULT_WARNING_TOAST_DURATION_MS,
   resolveToastDurationMs,
   ToastPlacement,
+  ToastTone,
 } from './Toast';
 
 describe('Toast', () => {
@@ -66,5 +69,27 @@ describe('Toast', () => {
       message: 'invalid custom',
       durationMs: 0,
     })).toBe(DEFAULT_TOAST_DURATION_MS);
+    expect(resolveToastDurationMs({
+      message: 'save failed',
+      tone: ToastTone.Error,
+    })).toBe(DEFAULT_ERROR_TOAST_DURATION_MS);
+    expect(resolveToastDurationMs({
+      message: 'check configuration',
+      tone: ToastTone.Warning,
+    })).toBe(DEFAULT_WARNING_TOAST_DURATION_MS);
+  });
+
+  test('announces error toasts assertively and renders a persistent dismiss control', () => {
+    const html = renderToStaticMarkup(React.createElement(Toast, {
+      tone: ToastTone.Error,
+      message: '保存失败',
+      closeLabel: '关闭',
+      onClose: () => {},
+    }));
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('aria-live="assertive"');
+    expect(html).toContain('border-red-500/30');
+    expect(html).toContain('aria-label="关闭"');
   });
 });

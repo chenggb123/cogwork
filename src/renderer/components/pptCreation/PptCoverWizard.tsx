@@ -205,15 +205,10 @@ export default function PptCoverWizard({ catalog, example, initialSession, onBac
   const viewTask = async () => { if (draft.sessionId) { onClose(); await coworkService.loadSession(draft.sessionId); } };
 
   // The dialog can overlap the Electron window's draggable header.
-  return <Modal onClose={dismiss} onEscape={dismiss} className="non-draggable w-[min(1100px,95vw)] overflow-hidden rounded-3xl border border-border bg-surface shadow-modal">
-    <div role="dialog" aria-modal="true" aria-labelledby="ppt-cover-title" data-ppt-cover-wizard className="flex h-[min(820px,92vh)] flex-col overflow-hidden"
-      onKeyDown={event => {
-        if (event.key !== 'Tab') return;
-        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)'));
-        const first = controls[0], last = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
-      }}>
+  return <Modal onClose={dismiss} onEscape={dismiss}
+    ariaLabelledby="ppt-cover-title"
+    className="modal-content non-draggable w-[min(1100px,95vw)] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal">
+    <div data-ppt-cover-wizard className="flex h-[min(820px,92vh)] flex-col overflow-hidden">
       <div className="shrink-0 border-b border-border px-5 py-5 md:px-7">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

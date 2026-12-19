@@ -289,6 +289,7 @@ const DiscordInstanceSettings: React.FC<DiscordInstanceSettingsProps> = ({
               DM Policy
             </label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as DiscordOpenClawConfig['dmPolicy'] };
@@ -381,6 +382,7 @@ const DiscordInstanceSettings: React.FC<DiscordInstanceSettingsProps> = ({
               Group Policy
             </label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as DiscordOpenClawConfig['groupPolicy'] };
@@ -568,6 +570,7 @@ const DiscordInstanceSettings: React.FC<DiscordInstanceSettingsProps> = ({
               Streaming
             </label>
             <select
+              aria-label="Streaming"
               value={instance.streaming}
               onChange={(e) => {
                 const update = { streaming: e.target.value as DiscordOpenClawConfig['streaming'] };

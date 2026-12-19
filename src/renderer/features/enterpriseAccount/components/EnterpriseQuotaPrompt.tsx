@@ -1,8 +1,4 @@
-import {
-  ArrowTopRightOnSquareIcon,
-  CheckCircleIcon,
-  ExclamationCircleIcon,
-} from '@heroicons/react/24/outline';
+import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -12,10 +8,7 @@ import {
   EnterpriseQuotaRequestType,
 } from '../../../../shared/enterpriseAccount/constants';
 import { authService } from '../../../services/auth';
-import {
-  getEnterpriseRechargeUrl,
-  getEnterpriseUsageUrl,
-} from '../../../services/endpoints';
+import { getEnterpriseConsoleRouteUrl } from '../../../services/enterpriseConsole';
 import { i18nService } from '../../../services/i18n';
 import { logEnterpriseAccountDiagnostic } from '../diagnostics';
 import type { EnterpriseQuotaSignal } from '../quotaPromptState';
@@ -27,32 +20,23 @@ interface EnterpriseQuotaPromptProps {
   surface: 'home' | 'task';
 }
 
-type RequestState = 'idle' | 'submitting' | 'submitted';
-
 export const EnterpriseQuotaPrompt = ({
   signal = null,
   reason = null,
   surface,
 }: EnterpriseQuotaPromptProps) => {
   const context = useSelector(selectEnterpriseAccountContext);
-  const [requestState, setRequestState] = useState<RequestState>('idle');
   const [isCheckingQuota, setIsCheckingQuota] = useState(false);
   const quotaCheckInFlightRef = useRef(false);
   const autoCheckedSignalKeyRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const quotaReason = signal?.reason ?? reason;
   const enterpriseId = context?.enterpriseId;
-  const enterpriseIdRef = useRef(enterpriseId);
-  enterpriseIdRef.current = enterpriseId;
   const signalMessageId = signal?.messageId;
 
   useEffect(() => () => {
     mountedRef.current = false;
   }, []);
-
-  useEffect(() => {
-    setRequestState('idle');
-  }, [context?.enterpriseId, quotaReason]);
 
   const checkQuota = useCallback(async (showResultToast: boolean) => {
     if (quotaCheckInFlightRef.current) return;
@@ -130,9 +114,6 @@ export const EnterpriseQuotaPrompt = ({
           isSuperAdmin ? 'enterpriseQuotaPurchaseCredits' : 'enterpriseQuotaNotifyAdmin',
         ),
         requestType: EnterpriseQuotaRequestType.EnterprisePool,
-        portalUrl: isSuperAdmin && context.permissions.rechargeEnterprise
-          ? getEnterpriseRechargeUrl(context.enterpriseId)
-          : null,
       };
     }
     return {
@@ -147,9 +128,6 @@ export const EnterpriseQuotaPrompt = ({
         isSuperAdmin ? 'enterpriseAccountAdjustQuota' : 'enterpriseQuotaRequestIncrease',
       ),
       requestType: EnterpriseQuotaRequestType.MemberQuota,
-      portalUrl: isSuperAdmin && context.permissions.adjustMemberQuota
-        ? `${getEnterpriseUsageUrl(context.enterpriseId)}?memberId=${context.memberId}`
-        : null,
     };
   }, [context, quotaReason]);
 
@@ -160,65 +138,50 @@ export const EnterpriseQuotaPrompt = ({
   const isSuperAdmin = context.role === EnterpriseMemberRole.SuperAdmin;
 
   const handleAction = async () => {
-    const actionEnterpriseId = context.enterpriseId;
-    if (presentation.portalUrl) {
+    if (
+      isSuperAdmin
+      && context.permissions.adjustMemberQuota
+      && presentation.requestType === EnterpriseQuotaRequestType.MemberQuota
+    ) {
+      const localMembersUrl = await getEnterpriseConsoleRouteUrl('members');
+      if (localMembersUrl) {
+        logEnterpriseAccountDiagnostic('debug', 'opening self-hosted member quota management');
+        try {
+          await window.electron.shell.openExternal(
+            `${localMembersUrl}?member=${encodeURIComponent(String(context.memberId))}`,
+          );
+        } catch (error) {
+          logEnterpriseAccountDiagnostic('warn', 'self-hosted quota action failed', error);
+        }
+        return;
+      }
+    }
+    const consoleRoute = isSuperAdmin
+      ? (
+        presentation.requestType === EnterpriseQuotaRequestType.MemberQuota
+          ? 'members'
+          : 'usage'
+      )
+      : null;
+    if (consoleRoute) {
       logEnterpriseAccountDiagnostic('debug', `opening quota action for ${quotaReason}`);
       try {
-        await window.electron.shell.openExternal(presentation.portalUrl);
+        const consoleUrl = await getEnterpriseConsoleRouteUrl(consoleRoute);
+        if (!consoleUrl) return;
+        const targetUrl = consoleRoute === 'members'
+          ? `${consoleUrl}?member=${encodeURIComponent(String(context.memberId))}`
+          : consoleUrl;
+        await window.electron.shell.openExternal(targetUrl);
       } catch (error) {
         logEnterpriseAccountDiagnostic('warn', 'quota portal action failed', error);
       }
       return;
     }
-    if (isSuperAdmin || requestState !== 'idle') return;
-
-    setRequestState('submitting');
-    logEnterpriseAccountDiagnostic(
-      'debug',
-      `submitting ${presentation.requestType} request for enterprise ${context.enterpriseId}`,
-    );
-    try {
-      const result = await window.electron.enterpriseAccount.requestQuotaIncrease(
-        actionEnterpriseId,
-        presentation.requestType,
-      );
-      if (!mountedRef.current || enterpriseIdRef.current !== actionEnterpriseId) {
-        logEnterpriseAccountDiagnostic('debug', 'discarded quota request response after account changed');
-        return;
-      }
-      if (!result.success) {
-        logEnterpriseAccountDiagnostic('warn', 'quota request returned an error', result.error);
-        setRequestState('idle');
-        window.dispatchEvent(new CustomEvent('app:showToast', {
-          detail: i18nService.t('enterpriseQuotaRequestFailed'),
-        }));
-        return;
-      }
-      logEnterpriseAccountDiagnostic(
-        'debug',
-        `quota request accepted (request ${result.requestId ?? 'unknown'}, created ${result.created === true})`,
-      );
-      setRequestState('submitted');
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: result.created
-          ? i18nService.t('enterpriseQuotaRequestSubmitted')
-          : i18nService.t('enterpriseQuotaRequestAlreadyPending'),
-      }));
-    } catch (error) {
-      logEnterpriseAccountDiagnostic('warn', 'quota request IPC failed', error);
-      if (!mountedRef.current || enterpriseIdRef.current !== actionEnterpriseId) return;
-      setRequestState('idle');
-      window.dispatchEvent(new CustomEvent('app:showToast', {
-        detail: i18nService.t('enterpriseQuotaRequestFailed'),
-      }));
-    }
+    if (isSuperAdmin) return;
+    window.dispatchEvent(new CustomEvent('app:open-enterprise-quota-settings'));
   };
 
-  const actionLabel = requestState === 'submitted'
-    ? i18nService.t('enterpriseQuotaRequestSubmittedButton')
-    : requestState === 'submitting'
-      ? i18nService.t('enterpriseQuotaRequestSubmitting')
-      : presentation.button;
+  const actionLabel = presentation.button;
 
   return (
     <div className={surface === 'task' ? 'mb-3' : 'mt-4'} role="alert" aria-live="assertive">
@@ -254,16 +217,9 @@ export const EnterpriseQuotaPrompt = ({
           <button
             type="button"
             onClick={() => void handleAction()}
-            disabled={requestState !== 'idle'}
             className="inline-flex max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-normal rounded-full bg-action px-3.5 py-2 text-center text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-default disabled:opacity-60"
           >
-            {requestState === 'submitted' ? (
-              <CheckCircleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : null}
             {actionLabel}
-            {presentation.portalUrl && requestState === 'idle' ? (
-              <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : null}
           </button>
         </div>
       </div>

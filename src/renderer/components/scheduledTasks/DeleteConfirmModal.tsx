@@ -1,8 +1,12 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import React from 'react';
-import { createPortal } from 'react-dom';
 
 import { i18nService } from '../../services/i18n';
+import Modal from '../common/Modal';
+import {
+  MODAL_OVERLAY_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 
 interface DeleteConfirmModalProps {
   taskName: string;
@@ -15,22 +19,19 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
-  const modal = (
-    <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center"
-      onClick={onCancel}
+  return (
+    <Modal
+      onClose={onCancel}
+      onEscape={onCancel}
+      role="alertdialog"
+      ariaLabel={i18nService.t('scheduledTasksDelete')}
+      overlayClassName={MODAL_OVERLAY_CLASS}
+      className={`w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
     >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40 dark:bg-black/60" />
-
-      {/* Modal */}
-      <div
-        className="relative w-80 rounded-xl shadow-2xl bg-surface border border-border p-5"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative">
         <div className="flex flex-col items-center text-center">
           <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-3">
-            <ExclamationTriangleIcon className="w-5 h-5 text-red-500" />
+            <ExclamationTriangleIcon className="w-5 h-5 text-red-600 dark:text-red-400" />
           </div>
           <h3 className="text-sm font-semibold text-foreground mb-2">
             {i18nService.t('scheduledTasksDelete')}
@@ -56,14 +57,8 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
-
-  if (typeof document === 'undefined') {
-    return modal;
-  }
-
-  return createPortal(modal, document.body);
 };
 
 export default DeleteConfirmModal;

@@ -31,28 +31,43 @@ const renderTitleBar = (
 };
 
 describe('WindowsAppTitleBar', () => {
-  test('keeps the logo at a fixed size and lets collapsed actions use their content width', () => {
+  test('keeps the top bar focused on window and history controls without a brand lockup', () => {
     const html = renderTitleBar('win32', {
-      isSidebarCollapsed: true,
-      onNewChat: () => undefined,
-      updateBadge: React.createElement('button', null, 'Restart to update'),
+      onBack: () => undefined,
+      onForward: () => undefined,
+      canGoBack: true,
+      canGoForward: false,
+      backLabel: 'Back',
+      forwardLabel: 'Forward',
     });
 
-    expect(html).toContain('class="h-4 w-4 max-w-none shrink-0"');
-    expect(html).toContain('class="hidden text-sm font-medium text-foreground"');
-    expect(html).not.toContain('style="width:220px"');
+    expect(html).not.toContain('cogwork-brand-mark');
+    expect(html).not.toContain('cogwork-wordmark');
+    expect(html).toContain('aria-label="Back"');
+    expect(html).toContain('aria-label="Forward"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Forward"/);
+    expect(html).toContain('bg-[var(--lobster-sidebar-bg)]');
+    expect(html).not.toContain('linear-gradient');
   });
 
-  test.each([
-    { sidebarWidth: 220, titleBarWidth: 196 },
-    { sidebarWidth: 244, titleBarWidth: 220 },
-    { sidebarWidth: 420, titleBarWidth: 396 },
-  ])('keeps the expanded title bar aligned at sidebar width $sidebarWidth', ({ sidebarWidth, titleBarWidth }) => {
-    const html = renderTitleBar('win32', { sidebarWidth });
+  test('moves search into the top bar only when the sidebar is collapsed', () => {
+    const expanded = renderTitleBar('win32', {
+      isSidebarCollapsed: false,
+      onSearch: () => undefined,
+      searchLabel: 'Search tasks',
+    });
+    expect(expanded).not.toContain('aria-label="Search tasks"');
 
-    expect(html).toContain(`style="width:${titleBarWidth}px"`);
-    expect(html).toContain('class="min-w-0 truncate text-sm font-medium text-foreground"');
-    expect(html).toContain('class="flex min-w-0 items-center gap-2 overflow-hidden"');
+    const collapsed = renderTitleBar('win32', {
+      isSidebarCollapsed: true,
+      onSearch: () => undefined,
+      onNewChat: () => undefined,
+      newChatLabel: 'New chat',
+      updateBadge: React.createElement('button', null, 'Restart to update'),
+    });
+    expect(collapsed).toContain('aria-label="Search tasks"');
+    expect(collapsed).toContain('aria-label="New chat"');
+    expect(collapsed).toContain('Restart to update');
   });
 
   test.each(['darwin', 'linux'])('does not render on %s', (platform) => {
@@ -61,6 +76,7 @@ describe('WindowsAppTitleBar', () => {
 
   test('renders icon-only task search beside the sidebar toggle without duplicating the task filter', () => {
     const html = renderTitleBar('win32', {
+      isSidebarCollapsed: true,
       sidebarToggleLabel: 'Toggle sidebar',
       onSearch: () => undefined,
       searchLabel: 'Search tasks',
@@ -77,7 +93,7 @@ describe('WindowsAppTitleBar', () => {
   });
 
   test('does not render task search when no search callback is provided', () => {
-    const html = renderTitleBar('win32');
+    const html = renderTitleBar('win32', { isSidebarCollapsed: true });
 
     expect(html).not.toContain('aria-label="Search tasks"');
   });
@@ -91,14 +107,6 @@ describe('WindowsAppTitleBar', () => {
     expect(html).toContain('aria-label="Minimize"');
     expect(html).toContain('aria-label="Maximize"');
     expect(html).toContain('aria-label="Close"');
-    expect(html).toContain('bg-background pl-3');
-  });
-
-  test('paints the strip above the sidebar only while the sidebar column is shown', () => {
-    const withSidebar = renderTitleBar('win32', { sidebarColumnVisible: true, sidebarWidth: 260 });
-    expect(withSidebar).toContain('var(--lobster-sidebar-bg) 260px, transparent 260px');
-
-    const withoutSidebar = renderTitleBar('win32', { sidebarColumnVisible: false, sidebarWidth: 260 });
-    expect(withoutSidebar).not.toContain('--lobster-sidebar-bg');
+    expect(html).toContain('bg-[var(--lobster-sidebar-bg)] pl-2');
   });
 });

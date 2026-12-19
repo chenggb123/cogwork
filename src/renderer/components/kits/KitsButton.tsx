@@ -9,6 +9,10 @@ import KitsPopover from './KitsPopover';
 interface KitsButtonProps {
   onSelectKit: (kitId: string) => void;
   onManageKits: () => void;
+  label?: string;
+  alias?: string;
+  description?: string;
+  active?: boolean;
   /** The button is a row of the prompt's add menu, with the kits as its submenu. */
   menuItem: PromptMenuItemControl;
 }
@@ -16,6 +20,10 @@ interface KitsButtonProps {
 const KitsButton: React.FC<KitsButtonProps> = ({
   onSelectKit,
   onManageKits,
+  label,
+  alias,
+  description,
+  active = false,
   menuItem,
 }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -30,14 +38,24 @@ const KitsButton: React.FC<KitsButtonProps> = ({
         onClick={openSubmenu}
         onMouseEnter={openSubmenu}
         onFocus={openSubmenu}
-        className={`${PROMPT_MENU_ROW_CLASS} ${menuItem.open ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+        className={`${PROMPT_MENU_ROW_CLASS} ${menuItem.open || active ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+        data-prompt-command-option="true"
+        data-active={active ? 'true' : undefined}
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={menuItem.open}
       >
-        <SidebarKitsIcon className="h-5 w-5 shrink-0 text-secondary" />
-        <span className="min-w-0 flex-1 truncate">{i18nService.t('useKits')}</span>
-        <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
+        <SidebarKitsIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+        <span className="min-w-0 shrink-0 truncate">{label ?? i18nService.t('useKits')}</span>
+        {alias && (
+          <span className="shrink-0 text-xs leading-[18px] text-secondary">{alias}</span>
+        )}
+        {description && (
+          <span className="ml-auto min-w-0 max-w-[58%] flex-1 truncate text-right text-xs leading-[18px] text-secondary">
+            {description}
+          </span>
+        )}
+        <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
       </button>
       <KitsPopover
         isOpen={menuItem.open}

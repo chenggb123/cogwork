@@ -29,16 +29,16 @@ describe('FontSizeSettingRow', () => {
   test('renders range hint and hides reset button at the default value', () => {
     i18nService.setLanguage('zh', { persist: false });
     const zhHtml = renderRow();
-    expect(zhHtml).toContain('范围 12–20 px，默认 15 px');
+    expect(zhHtml).toContain('范围 12–20 px，默认 14 px');
     expect(zhHtml).toContain('role="spinbutton"');
     expect(zhHtml).toContain('aria-valuemin="12"');
     expect(zhHtml).toContain('aria-valuemax="20"');
-    expect(zhHtml).toContain('aria-valuenow="15"');
+    expect(zhHtml).toContain('aria-valuenow="14"');
     expect(zhHtml).not.toContain('恢复默认');
 
     i18nService.setLanguage('en', { persist: false });
     const enHtml = renderRow();
-    expect(enHtml).toContain('Range 12–20 px, default 15 px');
+    expect(enHtml).toContain('Range 12–20 px, default 14 px');
     expect(enHtml).not.toContain('>Reset<');
   });
 

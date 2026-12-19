@@ -109,6 +109,7 @@ export class ThemeManager {
 
       // Set data-theme attribute — CSS selectors do the rest
       root.dataset.theme = id;
+      root.dataset.themeFamily = theme.meta.family;
 
       // Tailwind dark class compat
       if (theme.meta.appearance === 'dark') {

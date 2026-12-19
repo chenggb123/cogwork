@@ -70,6 +70,9 @@ const render = (loginAllowed = true) => {
 beforeEach(() => {
   harness.snapshot = { state: connected, busy: false, error: null };
   harness.switches = []; harness.buttons = [];
+  endpoints.configureRendererEndpoints({
+    server: { baseUrl: 'http://10.0.0.8:7801' },
+  });
   harness.submit.mockClear();
   harness.prepareEnableRemoteWithCloudSync.mockReset().mockResolvedValue({
     outcome: 'needs_inline_confirm',
@@ -87,6 +90,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('mobile connection popover', () => {
   test('encodes exactly the public entry with a four-module QR quiet zone', () => {
     const entry = endpoints.getMobileAppEntry();
+    expect(entry).not.toBeNull();
+    if (!entry) throw new Error('Missing configured mobile app entry');
     const { html } = render();
     const qr = renderToStaticMarkup(React.createElement(QRCodeSVG, {
       value: entry.url, size: 160, marginSize: 4, bgColor: '#FFFFFF', fgColor: '#000000',
@@ -103,8 +108,8 @@ describe('mobile connection popover', () => {
   });
 
   test('one entry configuration switches both formal download copy and QR target', () => {
-    vi.spyOn(endpoints, 'getMobileAppEntry').mockReturnValue({
-      kind: endpoints.MobileAppEntryKind.AppDownload, url: 'https://download.example.com/',
+    endpoints.configureRendererEndpoints({
+      mobileAppUrl: 'https://download.example.com/',
     });
     const { html } = render();
     expect(html).toContain('https://download.example.com/');

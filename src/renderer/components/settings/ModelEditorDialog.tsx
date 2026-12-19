@@ -6,7 +6,7 @@ import {
   SparklesIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   findKimiK3ReservedCustomParamKeys,
@@ -17,6 +17,12 @@ import {
 } from '../../../shared/providers';
 import { isCustomProvider } from '../../config';
 import { i18nService } from '../../services/i18n';
+import Modal from '../common/Modal';
+import {
+  INLINE_ERROR_CLASS,
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import {
   CONTEXT_WINDOW_PRESETS,
   getEffectiveApiFormat,
@@ -100,6 +106,11 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
   const isOpen = isAddingModel || isEditingModel;
   const hasCustomParams = newModelCustomParams.trim().length > 0;
   const [advancedOpen, setAdvancedOpen] = useState(hasCustomParams);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (modelFormError) errorRef.current?.focus();
+  }, [modelFormError]);
 
   if (!isOpen) {
     return null;
@@ -128,20 +139,16 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
   };
 
   return (
-    <div
-      className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-background/90 px-4 py-4 backdrop-blur-[2px]"
-      onClick={handleCancelModelEdit}
+    <Modal
+      onClose={handleCancelModelEdit}
+      onEscape={handleCancelModelEdit}
+      onKeyDown={handleModelDialogKeyDown}
+      ariaLabelledby={`${activeProvider}-model-editor-title`}
+      overlayClassName={`${MODAL_OVERLAY_NESTED_CLASS} backdrop-blur-sm`}
+      className={`modal-content flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={isEditingModel ? i18nService.t('editModel') : i18nService.t('addNewModel')}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleModelDialogKeyDown}
-        className="flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-modal"
-      >
         <div className="flex shrink-0 items-center justify-between px-4 pt-4 pb-3">
-          <h4 className="text-sm font-semibold text-foreground">
+          <h4 id={`${activeProvider}-model-editor-title`} className="text-sm font-semibold text-foreground">
             {isEditingModel ? i18nService.t('editModel') : i18nService.t('addNewModel')}
           </h4>
           <button
@@ -156,7 +163,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 [scrollbar-gutter:stable]">
           {modelFormError && (
-            <p role="alert" className="mb-3 rounded-xl border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-xs text-red-600 dark:text-red-400">
+            <p ref={errorRef} id={`${activeProvider}-model-form-error`} role="alert" tabIndex={-1} className={`mb-3 ${INLINE_ERROR_CLASS} outline-none`}>
               {modelFormError}
             </p>
           )}
@@ -176,6 +183,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
                   setNewModelId(e.target.value);
                   clearError();
                 }}
+                aria-describedby={modelFormError ? `${activeProvider}-model-form-error` : undefined}
                 className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
                 placeholder={getModelIdPlaceholder(activeProvider)}
               />
@@ -261,6 +269,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
                     setNewModelContextWindow(e.target.value);
                     clearError();
                   }}
+                  aria-describedby={modelFormError ? `${activeProvider}-model-form-error` : undefined}
                   placeholder={i18nService.t('contextWindowPlaceholder')}
                   className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 text-xs tabular-nums text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
                 />
@@ -301,6 +310,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
                     setNewModelMaxTokens(e.target.value);
                     clearError();
                   }}
+                  aria-describedby={modelFormError ? `${activeProvider}-model-form-error` : undefined}
                   placeholder={i18nService.t('maxOutputTokensPlaceholder')}
                   className="block w-full rounded-xl border border-border bg-surface-inset px-3 py-2 text-xs tabular-nums text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
                 />
@@ -342,6 +352,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
                       setNewModelCustomParams(e.target.value);
                       clearError();
                     }}
+                    aria-describedby={modelFormError ? `${activeProvider}-model-form-error` : undefined}
                     placeholder={usesKimiK3RuntimeProfile ? '{\n}' : '{\n  "temperature": 0.7\n}'}
                     rows={3}
                     className="w-full resize-y rounded-lg border border-border bg-surface-inset px-2.5 py-1.5 font-mono text-xs text-foreground placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30"
@@ -363,7 +374,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 justify-end space-x-2 border-t border-border bg-background px-4 py-3">
+        <div className="flex shrink-0 justify-end space-x-2 border-t border-border bg-surface-raised/30 px-4 py-3">
           <button
             type="button"
             onClick={handleCancelModelEdit}
@@ -379,8 +390,7 @@ const ModelEditorDialog: React.FC<ModelEditorDialogProps> = ({
             {i18nService.t('save')}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

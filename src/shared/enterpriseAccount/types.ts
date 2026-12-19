@@ -1,3 +1,4 @@
+import type { EnterpriseClientPolicy } from './clientPolicy';
 import type {
   EnterpriseMemberRole,
   EnterpriseQuotaReason,
@@ -40,6 +41,7 @@ export interface EnterpriseAccountContext {
     reason: EnterpriseQuotaReason | null;
     errorCode: number | null;
   };
+  clientPolicy?: EnterpriseClientPolicy;
 }
 
 export interface EnterpriseQuotaErrorDetails {
@@ -71,5 +73,13 @@ export interface EnterpriseQuotaRequestResult {
   requestType?: EnterpriseQuotaRequestType;
   status?: 'pending';
   created?: boolean;
+  error?: string;
+}
+
+export interface EnterpriseCustomMenuLoginUrlResult {
+  success: boolean;
+  url?: string;
+  expiresAt?: string;
+  expiresIn?: number;
   error?: string;
 }

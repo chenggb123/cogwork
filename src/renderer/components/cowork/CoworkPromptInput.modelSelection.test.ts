@@ -225,7 +225,9 @@ describe('old chat model recovery', () => {
     render();
     await selectorProps.onChange!(fast, { group: ModelSelectorGroup.Server });
     expect(store.getState().cowork.currentSession).toEqual(oldSession);
-    expect(window.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Model lookup failed' }));
+    expect(window.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({
+      detail: { message: 'Model lookup failed', tone: 'error' },
+    }));
     render();
     expect(selectorProps.disabled).toBe(false);
     await selectorProps.onChange!(fast, { group: ModelSelectorGroup.Server });

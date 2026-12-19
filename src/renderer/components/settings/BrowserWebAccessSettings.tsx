@@ -15,6 +15,10 @@ import {
 } from '../../../shared/browserWebAccess/constants';
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import ThemedSelect from '../ui/ThemedSelect';
 import BrowserCredentialSettings from './BrowserCredentialSettings';
 import {
@@ -459,17 +463,19 @@ const BrowserWebAccessSettings: React.FC<BrowserWebAccessSettingsProps> = ({
         <Modal
           onClose={closeHostnameDialog}
           onEscape={closeHostnameDialog}
-          overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/25"
-          className="w-full max-w-[420px] rounded-2xl border border-border bg-background p-5 shadow-modal"
+          ariaLabelledby="browser-hostname-dialog-title"
+          overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+          className={`modal-content w-full max-w-[420px] p-5 ${MODAL_SURFACE_CLASS}`}
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="text-base font-semibold text-foreground">{hostnameDialogTitle}</h3>
+              <h3 id="browser-hostname-dialog-title" className="text-base font-semibold text-foreground">{hostnameDialogTitle}</h3>
               <p className="mt-2 text-sm text-secondary">{hostnameDialogDescription}</p>
             </div>
             <button
               type="button"
               onClick={closeHostnameDialog}
+              aria-label={i18nService.t('close')}
               className="rounded-md p-1 text-secondary transition-colors hover:bg-surface-raised hover:text-foreground"
             >
               <XMarkIcon className="h-4 w-4" />
@@ -487,6 +493,7 @@ const BrowserWebAccessSettings: React.FC<BrowserWebAccessSettingsProps> = ({
                 submitHostnameDialog();
               }
             }}
+            aria-label={hostnameDialogTitle}
             placeholder={i18nService.t('browserHostnameInputPlaceholder')}
             className="mt-4 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none placeholder:text-secondary focus:border-primary focus:ring-1 focus:ring-primary/40"
           />

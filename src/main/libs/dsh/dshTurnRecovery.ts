@@ -137,9 +137,11 @@ export async function* followDshTurn(
   initial: AsyncGenerator<Frame, void, void>, sessionId: string, requestId: string | undefined,
   ready: ReadyClient, signal: AbortSignal, onInterrupted: () => void,
   owner?: DshTypertClient, onOwnerStopped?: () => void,
+  // Commands have no prompt request id in the journal; their pre-command cursor anchors gap replay.
+  options: { initialCursor?: number } = {},
 ): AsyncGenerator<Frame, void, void> {
   let stream = initial;
-  let cursor: number | undefined;
+  let cursor: number | undefined = options.initialCursor;
   let client: DshTypertClient | undefined;
   let attemptId: unknown;
   let nextChunk = 0;

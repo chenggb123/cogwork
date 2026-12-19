@@ -6,6 +6,7 @@ import { ipcMain, session } from 'electron';
 import {
   DECISION_MODEL_CONFIG_STORE_KEY,
   DecisionModelIpcChannel,
+  type DecisionModelConfigView,
 } from '../../../shared/decisionModel/constants';
 import { canSaveDecisionModelEndpoint } from '../../../shared/decisionModel/endpoint';
 import { t } from '../../i18n';
@@ -30,6 +31,11 @@ export interface DecisionModelHandlerDeps {
   getStore: () => DecisionModelStoreLike;
   setDecisionToolHandler: (handler: DecisionToolHandler) => void;
   syncOpenClawConfig: (options: { reason: string; restartGatewayIfRunning?: boolean }) => Promise<unknown>;
+  enterpriseDecision?: {
+    isManaged: () => boolean;
+    getView: () => Promise<DecisionModelConfigView>;
+    fetch: DecisionFetch;
+  };
 }
 
 export function readDecisionModelConfig(store: DecisionModelStoreLike): DecisionModelConfig {
@@ -44,17 +50,41 @@ export function isDecisionModelFeatureActive(store: DecisionModelStoreLike): boo
 // users need to reach TypeSafe or OpenRouter.
 const sessionFetch: DecisionFetch = (url, init) => session.defaultSession.fetch(url, init);
 
+const ENTERPRISE_MANAGED_CONFIG: DecisionModelConfig = {
+  enabled: true,
+  provider: 'compatible' as DecisionModelConfig['provider'],
+  endpoint: 'https://enterprise-decision-proxy.invalid/evaluate',
+  model: 'enterprise-managed',
+  modelIds: {},
+  apiKey: 'enterprise-managed',
+  apiKeys: {},
+};
+
 export function registerDecisionModelHandlers(deps: DecisionModelHandlerDeps): void {
+  const enterpriseManaged = () => deps.enterpriseDecision?.isManaged() === true;
   deps.setDecisionToolHandler((request, signal) => handleDecisionToolRequest(request, {
-    getConfig: () => readDecisionModelConfig(deps.getStore()),
-    fetch: sessionFetch,
+    getConfig: () => (
+      enterpriseManaged()
+        ? ENTERPRISE_MANAGED_CONFIG
+        : readDecisionModelConfig(deps.getStore())
+    ),
+    fetch: (url, init) => (
+      enterpriseManaged() && deps.enterpriseDecision
+        ? deps.enterpriseDecision.fetch(url, init)
+        : sessionFetch(url, init)
+    ),
   }, signal));
 
-  ipcMain.handle(DecisionModelIpcChannel.GetConfig, () => (
-    toDecisionModelConfigView(readDecisionModelConfig(deps.getStore()))
+  ipcMain.handle(DecisionModelIpcChannel.GetConfig, async () => (
+    enterpriseManaged() && deps.enterpriseDecision
+      ? deps.enterpriseDecision.getView()
+      : toDecisionModelConfigView(readDecisionModelConfig(deps.getStore()))
   ));
 
   ipcMain.handle(DecisionModelIpcChannel.SaveConfig, async (_event, update: unknown) => {
+    if (enterpriseManaged()) {
+      throw new Error(t('decisionModelEnterpriseManaged'));
+    }
     const store = deps.getStore();
     const previous = readDecisionModelConfig(store);
     const next = applyDecisionModelConfigUpdate(previous, update);
@@ -81,11 +111,17 @@ export function registerDecisionModelHandlers(deps: DecisionModelHandlerDeps): v
   });
 
   ipcMain.handle(DecisionModelIpcChannel.TestConnection, async (_event, draft: unknown) => {
+    if (enterpriseManaged()) {
+      throw new Error(t('decisionModelEnterpriseManaged'));
+    }
     const candidate = applyDecisionModelConfigUpdate(readDecisionModelConfig(deps.getStore()), draft);
     return testDecisionModelConnection(candidate, { fetch: sessionFetch });
   });
 
   ipcMain.handle(DecisionModelIpcChannel.DiscoverModels, async (_event, draft: unknown) => {
+    if (enterpriseManaged()) {
+      throw new Error(t('decisionModelEnterpriseManaged'));
+    }
     const candidate = applyDecisionModelConfigUpdate(readDecisionModelConfig(deps.getStore()), draft);
     const result = await discoverDecisionModels(candidate, {
       fetch: (url, init) => session.defaultSession.fetch(url, init),

@@ -78,6 +78,72 @@ describe('curated connector marketplace', () => {
       ['connector-feishu', 'connector-icons/connector-feishu.png'],
     ]);
   });
+
+  test('adds validated custom connectors published by the enterprise catalog', () => {
+    const customHttp = {
+      id: 'tencent-docs',
+      name: 'Tencent Docs',
+      name_zh: '腾讯文档',
+      category: 'productivity',
+      transportType: 'http',
+      icon: 'http://127.0.0.1:7801/catalog/assets/connector-icons/octop-tencent-docs.svg',
+      url: 'https://docs.qq.com/openapi/mcp',
+      tokenSchema: {
+        fields: [{ key: 'token', label: '访问令牌', type: 'password', required: true }],
+      },
+      tokenAuth: { headers: { Authorization: { field: 'token' } } },
+    };
+    const customSse = {
+      id: 'youdao-note',
+      name: 'Youdao Note',
+      category: 'productivity',
+      transportType: 'sse',
+      url: 'https://open.mail.163.com/api/ynote/mcp/sse',
+    };
+    const customStdio = {
+      id: 'yuque-mcp',
+      name: 'Yuque',
+      category: 'productivity',
+      transportType: 'stdio',
+      command: 'npx',
+      defaultArgs: ['-y', 'yuque-mcp'],
+    };
+    const malformedRemote = {
+      id: 'missing-url',
+      name: 'Missing URL',
+      category: 'productivity',
+      transportType: 'http',
+    };
+    const unsupportedGateway = {
+      id: 'ragflow',
+      name: 'RAGFlow',
+      category: 'productivity',
+      transportType: 'skill',
+    };
+
+    const result = selectMarketplaceRegistry([
+      customHttp,
+      customSse,
+      customStdio,
+      malformedRemote,
+      unsupportedGateway,
+    ]);
+
+    expect(result.map(entry => entry.id)).toEqual(['tencent-docs', 'youdao-note', 'yuque-mcp']);
+    expect(result[0]).toMatchObject({
+      name_zh: '腾讯文档',
+      transportType: 'http',
+      connector: {
+        url: 'https://docs.qq.com/openapi/mcp',
+        tokenAuth: { headers: { Authorization: { field: 'token' } } },
+      },
+    });
+    expect(result[2]).toMatchObject({
+      transportType: 'stdio',
+      command: 'npx',
+      defaultArgs: ['-y', 'yuque-mcp'],
+    });
+  });
 });
 
 describe('buildInstalledMcpItems', () => {

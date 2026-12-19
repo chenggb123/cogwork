@@ -2,6 +2,7 @@ import { createSlice, current, type PayloadAction } from '@reduxjs/toolkit';
 import { ProviderName } from '@shared/providers/constants';
 import type { LobsterAIRequestCapability } from '@shared/providers/lobsterAIRequestOptions';
 import type { ModelRuntimeProfile } from '@shared/providers/modelRuntimeProfiles';
+import type { ModelSelectionExplanation } from '@shared/providers/modelSelectionExplanation';
 import type { ModelThinkingConfig, ModelThinkingLevel } from '@shared/providers/modelThinking';
 
 import type { ModelPresetId } from '../../../shared/modelPresets/constants';
@@ -51,10 +52,14 @@ export interface Model {
   limitedFreeEndAt?: string | null;
   subscriptionPriority?: boolean;
   customTag?: ModelCustomTag; // 服务端下发的自定义标签（Admin 配置）
+  recommended?: boolean; // 企业管理员标记的推荐模型
   busy?: boolean;
   moreModel?: boolean; // 是否收起到“更多模型”分组
   accessible?: boolean; // false = 模型可见但用户无权使用（置灰）
-  restrictionHint?: string; // 限制提示（如 "订阅套餐/购买加油包可用"）
+  restrictionHint?: string; // 限制提示（如“当前账号未启用该模型”）
+  defaultSource?: 'rule' | 'global';
+  defaultRuleName?: string;
+  selectionExplanation?: ModelSelectionExplanation;
 }
 
 function isServerModelIdentity(model: Pick<Model, 'providerKey' | 'isServerModel'>): boolean {

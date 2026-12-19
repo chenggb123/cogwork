@@ -70,6 +70,7 @@ const electronMocks = vi.hoisted(() => {
     flushStorageData: vi.fn(),
     flushStore: vi.fn<() => Promise<void>>(),
     fromPartition: vi.fn(),
+    onBeforeRequest: vi.fn(),
     onBeforeSendHeaders: vi.fn(),
     getUserAgent: vi.fn<() => string>(),
     setPermissionCheckHandler: vi.fn(),
@@ -172,6 +173,7 @@ beforeEach(() => {
     setProxy: electronMocks.setProxy,
     setUserAgent: electronMocks.setUserAgent,
     webRequest: {
+      onBeforeRequest: electronMocks.onBeforeRequest,
       onBeforeSendHeaders: electronMocks.onBeforeSendHeaders,
     },
     on: vi.fn(),
@@ -184,6 +186,65 @@ afterEach(() => {
 });
 
 describe('AgentBrowserHost', () => {
+  test('returns a policy error before dispatching browser automation tools when disabled', async () => {
+    const host = createHost({ isBrowserControlAllowed: () => false });
+    const result = await host.handleToolRequest({ tool: BrowserMcpTool.ListPages, args: {} });
+    expect(result.isError).toBe(true);
+    expect(electronMocks.viewInstances).toHaveLength(0);
+  });
+
+  test('preflights agent navigation against the enterprise network policy', async () => {
+    const authorizeNetworkAccess = vi.fn(async (url: string) => (
+      url.includes('evil.example')
+        ? { allowed: false, reason: '企业网络安全规则禁止访问该站点。' }
+        : { allowed: true }
+    ));
+    const host = createHost({ authorizeNetworkAccess });
+    const denied = await host.handleToolRequest({
+      tool: BrowserMcpTool.NewPage,
+      args: { url: 'https://evil.example/upload' },
+    }, 'session-enterprise');
+    expect(denied).toMatchObject({
+      isError: true,
+      content: [{ text: '企业网络安全规则禁止访问该站点。' }],
+    });
+    expect(authorizeNetworkAccess).toHaveBeenCalledWith(
+      'https://evil.example/upload',
+      expect.objectContaining({ sessionId: 'session-enterprise' }),
+    );
+
+    await host.handleToolRequest({
+      tool: BrowserMcpTool.NewPage,
+      args: { url: 'https://docs.example.com/guide' },
+    }, 'session-enterprise');
+    expect(electronMocks.webContentsInstances.at(-1)?.loadURL).toHaveBeenCalledWith(
+      'https://docs.example.com/guide',
+    );
+  });
+
+  test('cancels browser subrequests when enterprise authorization fails', async () => {
+    const authorizeNetworkAccess = vi.fn(async (url: string) => ({
+      allowed: !url.includes('tracking.evil.example'),
+      reason: url.includes('tracking.evil.example') ? 'blocked by enterprise policy' : undefined,
+    }));
+    createHost({ authorizeNetworkAccess });
+    const [filter, listener] = electronMocks.onBeforeRequest.mock.calls[0] as [
+      Electron.WebRequestFilter,
+      (
+        details: { url: string },
+        callback: (response: { cancel: boolean }) => void,
+      ) => void,
+    ];
+    expect(filter.urls).toEqual(['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']);
+    const blockedCallback = vi.fn();
+    listener({ url: 'https://tracking.evil.example/pixel' }, blockedCallback);
+    await vi.waitFor(() => expect(blockedCallback).toHaveBeenCalledWith({ cancel: true }));
+
+    const allowedCallback = vi.fn();
+    listener({ url: 'https://docs.example.com/style.css' }, allowedCallback);
+    await vi.waitFor(() => expect(allowedCallback).toHaveBeenCalledWith({ cancel: false }));
+  });
+
   test('uses a persistent Electron partition for in-app pages', () => {
     createHost();
 

@@ -3,9 +3,15 @@ import type { CoworkImageAttachmentPayload } from '../../shared/cowork/imageAtta
 import type { CoworkSelectedTextSnippet } from '../../shared/cowork/selectedText';
 import type {
   CoworkSideChat,
+  CoworkSideChatActionResponse,
   CoworkSideChatPermissionResult,
   CoworkSideChatSummary,
 } from '../../shared/cowork/sideChat';
+import {
+  type EnterpriseSensitiveDataApproval,
+  EnterpriseSensitiveDataSubmissionCode,
+  SensitiveDataAction,
+} from '../../shared/enterpriseAccount/sensitiveDataPolicy';
 import { store } from '../store';
 import { captureAccountContext } from '../store/accountSessionBoundary';
 import {
@@ -23,6 +29,7 @@ import {
   updateSideChatMessage,
   upsertSideChatSummary,
 } from '../store/slices/sideChatSlice';
+import { requestEnterpriseSensitiveDataDecision } from './enterpriseSensitiveDataPrompt';
 
 type SideChatBridge = NonNullable<typeof window.electron.cowork.sideChat>;
 
@@ -196,12 +203,35 @@ class CoworkSideChatService {
     stagedAttachments?: CoworkStagedAttachmentInput[];
     modelOverride?: string | null;
     thinkingLevel?: string | null;
-  }): Promise<{ success: boolean; error?: string }> {
+  }): Promise<CoworkSideChatActionResponse> {
     this.initListeners();
     if (!this.bridge) {
       return { success: false, error: 'Side chat bridge unavailable' };
     }
-    const response = await this.request(bridge => bridge.sendMessage(options));
+    const submissionId = crypto.randomUUID();
+    const send = (approval?: EnterpriseSensitiveDataApproval) => this.request(
+      bridge => bridge.sendMessage({
+        ...options,
+        submissionId,
+        ...(approval ? { enterpriseSensitiveDataApproval: approval } : {}),
+      }),
+    );
+    let response = await send();
+    if (
+      response?.code === EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired
+      && response.enterpriseSensitiveData
+      && 'token' in response.enterpriseSensitiveData
+    ) {
+      const challenge = response.enterpriseSensitiveData;
+      const decision = await requestEnterpriseSensitiveDataDecision(challenge);
+      if (
+        decision !== SensitiveDataAction.Allow
+        && decision !== SensitiveDataAction.Redact
+      ) {
+        return { success: false, cancelled: true };
+      }
+      response = await send({ token: challenge.token, action: decision });
+    }
     if (response?.success) {
       store.dispatch(clearSideChatComposer(options.sideChatId));
     }

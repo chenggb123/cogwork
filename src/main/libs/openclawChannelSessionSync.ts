@@ -8,6 +8,12 @@
 import { DeliveryMode as ScheduledTaskDeliveryMode } from '../../scheduledTask/constants';
 import type { ScheduledTaskJobDelivery } from '../../scheduledTask/cronJobService';
 import {
+  buildManagedSessionKey,
+  isManagedSessionKey,
+  type ManagedSessionKey,
+  parseManagedSessionKey,
+} from '../../shared/cowork/managedSessionKey';
+import {
   isOpenClawCronSessionKey,
   parseOpenClawCronSessionKey,
 } from '../../shared/cowork/openclawCronSessionKey';
@@ -17,49 +23,11 @@ import { t } from '../i18n';
 import type { IMStore } from '../im/imStore';
 import type { Platform } from '../im/types';
 
-export { buildManagedSessionKey } from '../../shared/cowork/managedSessionKey';
+export { buildManagedSessionKey, isManagedSessionKey, parseManagedSessionKey };
+export type { ManagedSessionKey };
 
-const LOBSTERAI_SESSION_PREFIX = 'lobsterai:';
 const FEISHU_GROUP_CHAT_ID_RE = /^oc_/i;
 export const DEFAULT_MANAGED_AGENT_ID = 'main';
-
-export interface ManagedSessionKey {
-  agentId: string | null;
-  sessionId: string;
-}
-
-export function parseManagedSessionKey(
-  sessionKey: string | undefined | null,
-): ManagedSessionKey | null {
-  const raw = (sessionKey ?? '').trim();
-  if (!raw) return null;
-
-  if (raw.startsWith(LOBSTERAI_SESSION_PREFIX)) {
-    const sessionId = raw.slice(LOBSTERAI_SESSION_PREFIX.length).trim();
-    return sessionId ? { agentId: null, sessionId } : null;
-  }
-
-  if (!raw.startsWith('agent:')) {
-    return null;
-  }
-
-  const parts = raw.split(':');
-  if (parts.length < 4 || parts[0] !== 'agent' || parts[2] !== 'lobsterai') {
-    return null;
-  }
-
-  const agentId = parts[1]?.trim();
-  const sessionId = parts.slice(3).join(':').trim();
-  if (!agentId || !sessionId) {
-    return null;
-  }
-
-  return { agentId, sessionId };
-}
-
-export function isManagedSessionKey(sessionKey: string | undefined | null): boolean {
-  return parseManagedSessionKey(sessionKey) !== null;
-}
 
 /**
  * Agent ids OpenClaw reserves for its built-in system agents. Mirrors

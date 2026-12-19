@@ -115,3 +115,29 @@ test('leaving the session releases audio, aborts synthesis and discards old even
   expect(f.revokeUrl).toHaveBeenCalledWith('blob:audio');
   expect(f.service.getSnapshot()).toEqual({ messageId: null, status: SpeechStatus.Idle });
 });
+
+test('falls back to local speech when the server TTS endpoint is unavailable', async () => {
+  const bridge: MessageSpeechBridge = {
+    start: vi.fn(async () => ({ success: false, code: LanguageToolCode.Unavailable })),
+    stop: vi.fn(async () => {}),
+    onEvent: vi.fn(() => vi.fn()),
+    onReset: vi.fn(() => vi.fn()),
+  };
+  const player = {
+    begin: vi.fn(), append: vi.fn(), finish: vi.fn(), pause: vi.fn(),
+    resume: vi.fn(), stop: vi.fn(), setRate: vi.fn(), speakLocal: vi.fn(),
+  };
+  const service = new MessageSpeechService({
+    getBridge: () => bridge,
+    createPlayer: () => player,
+  });
+  const onError = vi.fn();
+  const disconnect = service.connect('session', onError);
+
+  service.toggle('reply', 'read this locally');
+  await Promise.resolve();
+
+  expect(player.speakLocal).toHaveBeenCalledWith('read this locally');
+  expect(onError).not.toHaveBeenCalled();
+  disconnect();
+});

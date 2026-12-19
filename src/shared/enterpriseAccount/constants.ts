@@ -54,6 +54,12 @@ export const EnterpriseAccountIpcChannel = {
   GetContext: 'enterpriseAccount:getContext',
   GetIdentities: 'enterpriseAccount:getIdentities',
   RequestQuotaIncrease: 'enterpriseAccount:requestQuotaIncrease',
+  GetCustomMenuLoginUrl: 'enterpriseAccount:getCustomMenuLoginUrl',
+  GetPlatformModelCatalog: 'enterpriseAccount:getPlatformModelCatalog',
+  GetQuotaGovernanceSummary: 'enterpriseAccount:getQuotaGovernanceSummary',
+  GetQuotaGovernanceRequests: 'enterpriseAccount:getQuotaGovernanceRequests',
+  SubmitQuotaGovernanceRequest: 'enterpriseAccount:submitQuotaGovernanceRequest',
+  GetUsageOverview: 'enterpriseAccount:getUsageOverview',
   ContextInvalidated: 'enterpriseAccount:contextInvalidated',
 } as const;
 

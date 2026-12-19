@@ -63,6 +63,17 @@ test('keeps primary and more-model order stable while moving the folded group la
   });
 });
 
+test('promotes enterprise-recommended models out of the folded group without changing order', () => {
+  const primary = { id: 'primary', name: 'Primary' };
+  const recommended = { id: 'recommended', name: 'Recommended', moreModel: true, recommended: true };
+  const folded = { id: 'folded', name: 'Folded', moreModel: true };
+
+  expect(partitionModelSelectorModels([recommended, folded, primary])).toEqual({
+    primaryModels: [recommended, primary],
+    moreModels: [folded],
+  });
+});
+
 test('counts a collapsed more-model section as one row until expanded', () => {
   const models = [
     { id: 'primary', name: 'Primary' },
@@ -81,6 +92,12 @@ test('opens the hover card only for models that have details to show', () => {
   expect(hasModelHoverDetails({ costMultiplier: 0.05 })).toBe(true);
   expect(hasModelHoverDetails({ supportsImage: true })).toBe(true);
   expect(hasModelHoverDetails({ description: 'Fast model' })).toBe(true);
+  expect(hasModelHoverDetails({
+    selectionExplanation: {
+      access: { strategy: 'default-allow', visibilityRestricted: false },
+      routing: { routeCount: 1, fallbackEnabled: false, weighted: false },
+    },
+  })).toBe(true);
   expect(hasModelHoverDetails({
     isServerModel: true,
     runtimeProfile: 'moonshot-kimi-k3',

@@ -5,6 +5,7 @@ import {
   DeliveryMode,
   PayloadKind,
   RunDeliveryStatus,
+  SessionReuseMode,
   SessionTarget,
   TaskStatus,
   WakeMode,
@@ -208,6 +209,30 @@ describe('LobsterScheduler', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].summary).toBe('Ran Morning Digest');
     expect(scheduler.listAllRuns()).toHaveLength(1);
+  });
+
+  test('persists session reuse mode across create and update', () => {
+    const scheduler = new LobsterScheduler({ db: createMemoryDb() });
+    const created = scheduler.createTask({
+      name: 'Fresh Session Task',
+      description: '',
+      enabled: true,
+      schedule: { kind: 'at', at: '2026-11-19T01:05:00.000Z' },
+      sessionTarget: SessionTarget.Isolated,
+      sessionMode: SessionReuseMode.NewEachRun,
+      wakeMode: WakeMode.Now,
+      payload: { kind: 'agentTurn', message: 'Run in a fresh conversation' },
+      delivery: { mode: DeliveryMode.None },
+    });
+
+    expect(created.sessionMode).toBe(SessionReuseMode.NewEachRun);
+    expect(scheduler.getTask(created.id)?.sessionMode).toBe(SessionReuseMode.NewEachRun);
+
+    const updated = scheduler.updateTask(created.id, {
+      sessionMode: SessionReuseMode.Reuse,
+    });
+    expect(updated?.sessionMode).toBe(SessionReuseMode.Reuse);
+    expect(scheduler.getTask(created.id)?.sessionMode).toBe(SessionReuseMode.Reuse);
   });
 
   test('skips overdue runs on startup when skipMissedJobs is enabled', () => {

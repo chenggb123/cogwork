@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  buildAskModeSystemPrompt,
   buildCoworkContinuationSystemPrompt,
   buildCoworkSystemPrompt,
   buildPlanModeSystemPrompt,
@@ -15,6 +16,23 @@ describe('buildCoworkSystemPrompt', () => {
     expect(buildCoworkSystemPrompt('  ', 'base prompt')).toBe('base prompt');
     expect(buildCoworkSystemPrompt('selected skill routing', '')).toBe('selected skill routing');
     expect(buildCoworkSystemPrompt()).toBeUndefined();
+  });
+});
+
+describe('buildAskModeSystemPrompt', () => {
+  test('answers with read-only inspection and forbids mutations', () => {
+    const prompt = buildAskModeSystemPrompt();
+    expect(prompt).toContain('# Ask Mode');
+    expect(prompt).toContain('只回答');
+    expect(prompt).toContain('严禁编辑或写入文件');
+    expect(prompt).toContain('只读检索');
+    expect(prompt).toContain('切换到默认模式或想一想模式');
+  });
+
+  test('does not ask the model to produce a proposed plan', () => {
+    const prompt = buildAskModeSystemPrompt();
+    expect(prompt).toContain('不输出 `<proposed_plan>`');
+    expect(prompt).not.toContain('<proposed_plan> 与 </proposed_plan> 中作为最终回复');
   });
 });
 

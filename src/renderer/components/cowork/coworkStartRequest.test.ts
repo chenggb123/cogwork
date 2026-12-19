@@ -69,6 +69,16 @@ describe('cowork start plan', () => {
     expect(plan.suppressedCapabilities).toBe(true);
   });
 
+  test('Ask mode also keeps selected skills visible on the message but loads none of them', () => {
+    const plan = buildCoworkStartPlan({ ...base, collaborationMode: CoworkCollaborationMode.Ask });
+    expect(plan.isAskMode).toBe(true);
+    expect(plan.isReadOnlyMode).toBe(true);
+    expect(plan.displaySkillIds).toEqual(['docx']);
+    expect(plan.runtimeSkillIds).toEqual([]);
+    expect(plan.options.runtimeSkillIds).toEqual([]);
+    expect(plan.suppressedCapabilities).toBe(true);
+  });
+
   test('leaves out what was not chosen', () => {
     const { options } = buildCoworkStartPlan({
       ...base,
@@ -86,6 +96,14 @@ describe('cowork start plan', () => {
     expect(options.kitReferences).toBeUndefined();
     expect(options.cwd).toBeUndefined();
     expect(options.mediaSelection).toEqual({ mode: 'none' });
+  });
+
+  test('forwards the project association to the main process', () => {
+    const { options } = buildCoworkStartPlan({
+      ...base,
+      projectId: 'project-42',
+    });
+    expect(options.projectId).toBe('project-42');
   });
 });
 

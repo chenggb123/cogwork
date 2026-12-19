@@ -1,7 +1,4 @@
-import {
-  PublishingIdentityType,
-  type PublishingIdentityType as PublishingIdentityTypeValue,
-} from '@shared/publishing/constants';
+import type { PublishingIdentityType as PublishingIdentityTypeValue } from '@shared/publishing/constants';
 
 interface PublishingTrialNoticeEligibility {
   allowed: boolean;
@@ -9,12 +6,6 @@ interface PublishingTrialNoticeEligibility {
   hasExistingResource: boolean;
 }
 
-export const shouldShowPublishingTrialNotice = ({
-  allowed,
-  identityType,
-  hasExistingResource,
-}: PublishingTrialNoticeEligibility): boolean => (
-  allowed &&
-  !hasExistingResource &&
-  identityType === PublishingIdentityType.Free
-);
+export const shouldShowPublishingTrialNotice = (
+  _input: PublishingTrialNoticeEligibility,
+): boolean => false;

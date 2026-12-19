@@ -19,6 +19,7 @@ import {
   getHtmlShareAnalytics,
   getHtmlShareBySource,
   getHtmlShareQuota,
+  getHtmlShareSourceTypeById,
   getPublishingTrialPolicy,
   resolveLegacyGeneratedVideoSource,
   updateHtmlShare,
@@ -799,5 +800,35 @@ describe('htmlShareClient', () => {
     expect(result.share?.shareId).toBe('shr_disabled');
     expect(result.share?.url).toBe('https://lobsterai-server.inner.youdao.com/s/shr_disabled/');
     expect(result.share?.status).toBe(HtmlShareStatus.Disabled);
+  });
+
+  test('resolves an existing share source type for category policy enforcement', async () => {
+    let requestedUrl = '';
+    const sourceType = await getHtmlShareSourceTypeById(
+      'https://lobsterai-server.inner.youdao.com',
+      async url => {
+        requestedUrl = url;
+        return new Response(JSON.stringify({
+          code: 0,
+          data: {
+            items: [
+              {
+                shareId: 'shr_document',
+                sourceType: HtmlShareSourceType.DocumentFile,
+              },
+            ],
+          },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+      'shr_document',
+    );
+
+    expect(requestedUrl).toBe(
+      'https://lobsterai-server.inner.youdao.com/api/html-shares/my',
+    );
+    expect(sourceType).toBe(HtmlShareSourceType.DocumentFile);
   });
 });

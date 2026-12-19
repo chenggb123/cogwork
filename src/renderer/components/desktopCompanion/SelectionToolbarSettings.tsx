@@ -22,6 +22,7 @@ import {
 } from '../../../shared/desktopCompanion/selectionToolbar';
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { COMPANION_TOOLBAR_PRESENTATION } from './selectionToolbarPresentation';
 
 const t = (key: string) => i18nService.t(key);
@@ -67,7 +68,6 @@ export default function SelectionToolbarSettings({ preferences, saving, error, o
 }) {
   const [apps, setApps] = useState<CompanionSelectionApp[]>([]);
   const [dragging, setDragging] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const order = normalizeCompanionToolbarOrder(preferences.selectionToolbarOrder);
   const excluded = preferences.selectionExcludedApps;
@@ -104,19 +104,11 @@ export default function SelectionToolbarSettings({ preferences, saving, error, o
     .replace('{position}', String(order.indexOf((overId ?? id) as CompanionToolbarItem) + 1));
 
   return (
-    <Modal onClose={onClose} onEscape={dragging ? undefined : onClose}
-      className="mx-4 flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
-      overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 backdrop-blur-sm">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="selection-toolbar-settings-title" className="flex min-h-0 flex-col"
-        onKeyDown={event => {
-          if (event.key !== 'Tab') return;
-          const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
-          if (!buttons?.length) return;
-          const first = buttons[0];
-          const last = buttons[buttons.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        }}>
+    <Modal onClose={onClose} onEscape={onClose} escapeDisabled={dragging}
+      ariaLabelledby="selection-toolbar-settings-title"
+      className={`modal-content flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}>
+      <div className="flex min-h-0 flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
           <h3 id="selection-toolbar-settings-title" className="text-base font-semibold text-foreground">{t('desktopCompanionSelection')}</h3>
           <button ref={closeRef} type="button" onClick={onClose} aria-label={t('close')} className="rounded-lg p-1.5 text-secondary hover:bg-secondary/10 hover:text-foreground">

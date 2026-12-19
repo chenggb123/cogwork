@@ -22,7 +22,6 @@ export const FEEDBACK_LIMITS = {
   logBytes: 50 * 1024 * 1024,
 } as const;
 export const FEEDBACK_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
-export const FEEDBACK_PRIVACY_URL = 'https://c.youdao.com/dict/hardware/lobsterai/privacy.html';
 
 export interface FeedbackInput {
   requestId: string;

@@ -6,6 +6,7 @@ export const CoworkWorkingDirectoryIssue = {
   DriveRoot: 'drive_root',
   Missing: 'missing',
   NotDirectory: 'not_directory',
+  Unreadable: 'unreadable',
 } as const;
 export type CoworkWorkingDirectoryIssue =
   typeof CoworkWorkingDirectoryIssue[keyof typeof CoworkWorkingDirectoryIssue];
@@ -34,7 +35,22 @@ const MISSING_PATH_ERROR_CODES = new Set(['ENOENT', 'ENOTDIR']);
 const WINDOWS_DRIVE_ROOT_PATTERN = /^[a-zA-Z]:\\?$/;
 
 export const getDefaultCoworkProjectDirectory = (): string =>
+  path.join(os.homedir(), 'cogwork', 'default');
+
+export const getLegacyDefaultCoworkProjectDirectory = (): string =>
   path.join(os.homedir(), 'lobsterai', 'project');
+
+export const normalizeDefaultCoworkProjectDirectory = (
+  directory: string,
+  platform: NodeJS.Platform = process.platform,
+): string => {
+  const resolved = path.resolve(directory);
+  const legacy = path.resolve(getLegacyDefaultCoworkProjectDirectory());
+  const isLegacyDefault = platform === 'win32'
+    ? resolved.toLowerCase() === legacy.toLowerCase()
+    : resolved === legacy;
+  return isLegacyDefault ? getDefaultCoworkProjectDirectory() : directory;
+};
 
 const isMissingPathError = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException | null)?.code;

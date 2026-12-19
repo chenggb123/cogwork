@@ -573,11 +573,21 @@ const resolveMediaModelIcon = (model: MediaModel): React.ReactNode => {
 interface MediaModelPickerProps {
   draftKey: string;
   disabled?: boolean;
+  menuAlias?: string;
+  menuDescription?: string;
+  menuActive?: boolean;
   /** Shows the picker as a row of the prompt's add menu, with the model list as its submenu. */
   menuItem?: PromptMenuItemControl;
 }
 
-const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled, menuItem }) => {
+const MediaModelPicker: React.FC<MediaModelPickerProps> = ({
+  draftKey,
+  disabled,
+  menuAlias,
+  menuDescription,
+  menuActive = false,
+  menuItem,
+}) => {
   const dispatch = useDispatch<AppDispatch>();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isOpen = menuItem ? menuItem.open : uncontrolledOpen;
@@ -826,12 +836,7 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
     await authService.login();
   };
 
-  const handleSubscribe = async () => {
-    reportMedia(UsageStage.Subscribe);
-    setIsOpen(false);
-    const { getPortalPricingUrl } = await import('../../services/endpoints');
-    await window.electron.shell.openExternal(getPortalPricingUrl());
-  };
+  const handleRestrictionDismiss = () => setIsOpen(false);
 
   const handleEnterpriseRefresh = async () => {
     await authService.refreshQuota();
@@ -1139,8 +1144,6 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
         i18nService.t('mediaLoginDesc'),
         i18nService.t('mediaLoginBtn'),
         handleLogin,
-        i18nService.t('mediaLearnMore'),
-        handleSubscribe,
       );
     }
 
@@ -1172,7 +1175,7 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
         i18nService.t('mediaSubscribeTitle'),
         i18nService.t('mediaSubscribeDesc'),
         i18nService.t('mediaSubscribeBtn'),
-        handleSubscribe,
+        handleRestrictionDismiss,
       );
     }
 
@@ -1314,20 +1317,30 @@ const MediaModelPicker: React.FC<MediaModelPickerProps> = ({ draftKey, disabled,
           onClick={openSubmenu}
           onMouseEnter={openSubmenu}
           onFocus={openSubmenu}
-          className={`${PROMPT_MENU_ROW_CLASS} ${isOpen ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+          className={`${PROMPT_MENU_ROW_CLASS} ${isOpen || menuActive ? 'bg-surface-raised' : 'hover:bg-surface-raised'}`}
+          data-prompt-command-option="true"
+          data-active={menuActive ? 'true' : undefined}
           role="menuitem"
           aria-haspopup="menu"
           aria-expanded={isOpen}
         >
-          <MagicIcon className="h-5 w-5 shrink-0 text-secondary" />
-          <span className="min-w-0 flex-1 truncate">{i18nService.t('mediaGenerationMenuItem')}</span>
+          <MagicIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+          <span className="min-w-0 shrink-0 truncate">{i18nService.t('mediaGenerationMenuItem')}</span>
+          {menuAlias && (
+            <span className="shrink-0 text-xs leading-[18px] text-secondary">{menuAlias}</span>
+          )}
           {isCustomized && (
             <span
               className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary"
               aria-hidden="true"
             />
           )}
-          <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
+          {menuDescription && (
+            <span className="ml-auto min-w-0 max-w-[58%] flex-1 truncate text-right text-xs leading-[18px] text-secondary">
+              {menuDescription}
+            </span>
+          )}
+          <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
         </button>
         {isOpen && (
           <div

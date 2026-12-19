@@ -218,6 +218,45 @@ describe('McpStore', () => {
     expect(stdio?.auth).toBeUndefined();
   });
 
+  test('persists a public PKCE client, survives unrelated updates, and clears it explicitly', () => {
+    const oauthConfig = {
+      clientId: 'enterprise-public-client',
+      authorizationEndpoint: 'https://id.example.com/authorize',
+      tokenEndpoint: 'https://id.example.com/token',
+      scopes: ['openid', 'mcp:read'],
+    };
+    const server = store.createServer({
+      name: 'enterprise-oauth',
+      description: '',
+      transportType: 'http',
+      url: 'https://mcp.example.com/mcp',
+      auth: 'oauth',
+      oauthConfig,
+    });
+    expect(server.oauthConfig).toEqual(oauthConfig);
+
+    expect(store.updateServer(server.id, { description: 'renamed' })?.oauthConfig).toEqual(oauthConfig);
+    expect(store.updateServer(server.id, { oauthConfig: undefined })?.oauthConfig).toBeUndefined();
+  });
+
+  test('drops an OAuth public client when it is not attached to OAuth over a remote transport', () => {
+    const server = store.createServer({
+      name: 'oauth-clear-on-mode',
+      description: '',
+      transportType: 'http',
+      url: 'https://mcp.example.com/mcp',
+      auth: 'oauth',
+      oauthConfig: {
+        clientId: 'enterprise-public-client',
+        authorizationEndpoint: 'https://id.example.com/authorize',
+        tokenEndpoint: 'https://id.example.com/token',
+        scopes: [],
+      },
+    });
+
+    expect(store.updateServer(server.id, { auth: 'none' })?.oauthConfig).toBeUndefined();
+  });
+
   test('drops stale remote fields when switching to stdio', () => {
     const server = store.createServer({
       name: 'switchable',

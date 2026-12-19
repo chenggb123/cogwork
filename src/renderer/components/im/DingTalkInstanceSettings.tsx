@@ -426,6 +426,7 @@ const DingTalkInstanceSettings: React.FC<DingTalkInstanceSettingsProps> = ({
               DM Policy
             </label>
             <select
+              aria-label="DM Policy"
               value={instance.dmPolicy}
               onChange={(e) => {
                 const update = { dmPolicy: e.target.value as DingTalkOpenClawConfig['dmPolicy'] };
@@ -517,6 +518,7 @@ const DingTalkInstanceSettings: React.FC<DingTalkInstanceSettingsProps> = ({
               Group Policy
             </label>
             <select
+              aria-label="Group Policy"
               value={instance.groupPolicy}
               onChange={(e) => {
                 const update = { groupPolicy: e.target.value as DingTalkOpenClawConfig['groupPolicy'] };
@@ -576,6 +578,7 @@ const DingTalkInstanceSettings: React.FC<DingTalkInstanceSettingsProps> = ({
                 {i18nService.t('imGroupSessionScope')}
               </label>
               <select
+                aria-label={i18nService.t('imGroupSessionScope')}
                 value={instance.groupSessionScope}
                 onChange={(e) => {
                   const update = { groupSessionScope: e.target.value as 'group' | 'group_sender' };

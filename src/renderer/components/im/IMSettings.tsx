@@ -40,6 +40,10 @@ import {
 import { SettingsFormFooter, SettingsFormStatusBadge } from '../settings/SettingsFormFooter';
 import { SETTINGS_ACTION_BUTTON_CLASS, SettingsCard, SettingsItem } from '../settings/SettingsLayout';
 import { SETTINGS_DESCRIPTION_TEXT, SETTINGS_ITEM_TITLE_TEXT, SETTINGS_SECTION_TITLE_TEXT } from '../settings/settingsTypography';
+import {
+  MODAL_OVERLAY_NESTED_CLASS,
+  MODAL_SURFACE_CLASS,
+} from '../ui/overlayStyles';
 import DingTalkInstanceSettings from './DingTalkInstanceSettings';
 import DiscordInstanceSettings from './DiscordInstanceSettings';
 import FeishuInstanceSettings from './FeishuInstanceSettings';
@@ -378,11 +382,15 @@ function translateIMError(error: string | null): string {
 interface IMSettingsProps {
   onRegisterDirtyGuard?: RegisterSettingsDirtyGuard;
   requestNavigation?: (action: () => void) => void;
+  channelsDisabled?: boolean;
+  blockedPlatforms?: string[];
 }
 
 const IMSettings: React.FC<IMSettingsProps> = ({
   onRegisterDirtyGuard,
   requestNavigation,
+  channelsDisabled = false,
+  blockedPlatforms = [],
 }) => {
   const dispatch = useDispatch();
   const { config, status, isLoading } = useSelector((state: RootState) => state.im);
@@ -769,7 +777,7 @@ const IMSettings: React.FC<IMSettingsProps> = ({
 
   const handleEmailGetApiKey = async () => {
     if (!activeEmailInstanceId) return;
-    const apiKeyUrl = 'https://claw.163.com/projects/dashboard/?channel=LobsterAI#/api-keys';
+    const apiKeyUrl = 'https://claw.163.com/projects/dashboard/?channel=Cogwork#/api-keys';
     try {
       await window.electron.shell.openExternal(apiKeyUrl);
     } catch {
@@ -1218,8 +1226,10 @@ const IMSettings: React.FC<IMSettingsProps> = ({
 
   // Compute visible platforms based on language
   const platforms = useMemo<Platform[]>(() => {
-    return getVisibleIMPlatforms(language) as Platform[];
-  }, [language]);
+    const blocked = new Set(blockedPlatforms.map(platform => platform.toLowerCase()));
+    return (getVisibleIMPlatforms(language) as Platform[])
+      .filter(platform => !blocked.has(platform));
+  }, [blockedPlatforms, language]);
 
   // Ensure activePlatform is always in visible platforms when language changes
   useEffect(() => {
@@ -2013,10 +2023,28 @@ const IMSettings: React.FC<IMSettingsProps> = ({
     ? getInstancesForPlatform(deleteConfirmTarget.platform).find((instance) => instance.instanceId === deleteConfirmTarget.instanceId)
     : null;
 
+  if (channelsDisabled || platforms.length === 0) {
+    return (
+      <div className="rounded-xl border border-border bg-surface p-5">
+        <h3 className="text-base font-semibold text-foreground">
+          {i18nService.t('enterpriseImChannelsTitle')}
+        </h3>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-secondary">
+          {i18nService.t('enterpriseImChannelsDisabled')}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full gap-3">
       {/* Platform List - Left Side */}
       <nav className="flex w-44 flex-shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border pr-3">
+        {blockedPlatforms.length > 0 && platforms.length > 0 && (
+          <p className="mb-1 rounded-lg bg-surface-raised px-2 py-1.5 text-[10px] leading-4 text-secondary">
+            {i18nService.t('enterpriseImPlatformsRestricted')}
+          </p>
+        )}
         {platforms.map((platform) => {
           const logo = PlatformRegistry.logo(platform);
           const isActive = activePlatform === platform;
@@ -2415,6 +2443,7 @@ const IMSettings: React.FC<IMSettingsProps> = ({
                   <div>
                     <label className={labelClass}>{i18nService.t('emailReplyMode')}</label>
                     <select
+                      aria-label={i18nService.t('emailReplyMode')}
                       value={inst.replyMode ?? 'complete'}
                       onChange={e => {
                         const replyMode = e.target.value as EmailInstanceConfig['replyMode'];
@@ -3051,10 +3080,13 @@ const IMSettings: React.FC<IMSettingsProps> = ({
             onEscape={() => {
               if (!isDeletingInstance) setDeleteConfirmTarget(null);
             }}
-            overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-            className="w-full max-w-sm mx-4 rounded-2xl bg-surface border border-border shadow-2xl p-5"
+            escapeDisabled={isDeletingInstance}
+            role="alertdialog"
+            ariaLabelledby="im-delete-confirm-title"
+            overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+            className={`modal-content w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
           >
-            <div className="text-lg font-semibold text-foreground">
+            <div id="im-delete-confirm-title" className="text-lg font-semibold text-foreground">
               {i18nService.t('imDeleteBotConfirmTitle')}
             </div>
             <p className="mt-2 text-sm text-secondary">
@@ -3087,11 +3119,12 @@ const IMSettings: React.FC<IMSettingsProps> = ({
           <Modal
             onClose={() => setConnectivityModalPlatform(null)}
             onEscape={() => setConnectivityModalPlatform(null)}
-            overlayClassName="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-            className="w-full max-w-2xl bg-surface rounded-2xl shadow-modal border border-border overflow-hidden"
+            ariaLabelledby="im-connectivity-dialog-title"
+            overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+            className={`modal-content w-full max-w-2xl overflow-hidden ${MODAL_SURFACE_CLASS}`}
           >
               <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                <div className="text-sm font-semibold text-foreground">
+                <div id="im-connectivity-dialog-title" className="text-sm font-semibold text-foreground">
                   {`${i18nService.t(connectivityModalPlatform)} ${i18nService.t('imConnectivitySectionTitle')}`}
                 </div>
                 <button

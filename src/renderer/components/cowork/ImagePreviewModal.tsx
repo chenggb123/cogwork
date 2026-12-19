@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 
 import { i18nService } from '../../services/i18n';
+import { emitErrorToast } from '../../utils/toast';
 import {
   createZoomAnchor,
   getAnchoredScrollDelta,
@@ -472,7 +473,7 @@ const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
       copiedTimerRef.current = window.setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS);
     } catch {
-      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('copyFailed') }));
+      emitErrorToast(i18nService.t('copyFailed'));
     }
   };
 

@@ -21,6 +21,7 @@ export function synchronizeCompanionTheme(): void {
     ?? allThemes[0];
   const root = document.documentElement;
   root.dataset.theme = theme.meta.id;
+  root.dataset.themeFamily = theme.meta.family;
   root.classList.toggle('dark', theme.meta.appearance === 'dark');
   root.classList.toggle('light', theme.meta.appearance === 'light');
 }

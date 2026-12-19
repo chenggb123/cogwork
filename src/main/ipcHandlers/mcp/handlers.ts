@@ -2,7 +2,6 @@ import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { app, type BrowserWindow, ipcMain, session, shell } from 'electron';
 import fs from 'fs';
 import http from 'http';
-import https from 'https';
 
 import {
   McpAuthMode,
@@ -14,13 +13,19 @@ import {
 import { isCliConnectorId, WECOM_CONNECTOR_ID } from '../../../shared/mcp/cliConnector';
 import { McpIpcChannel, McpManagedProvider, McpMarketplaceSource, McpToolStatus } from '../../../shared/mcp/constants';
 import {
+  type McpOAuthPublicClientConfig,
+  parseOAuthPublicClientConfig,
+} from '../../../shared/mcp/marketplace';
+import {
   McpToolDiscoveryErrorCode,
   type McpToolDiscoveryResult,
 } from '../../../shared/mcp/toolDiscovery';
 import { normalizeMcpServerUrlInput } from '../../../shared/mcp/url';
 import { NeteaseMail } from '../../../shared/neteaseMail/constants';
+import { LocalResourceKind } from '../../../shared/resources/localInstances';
 import { t } from '../../i18n';
 import { createAuthRequiredIpcError } from '../../libs/authAccessPolicy';
+import { catalogGet } from '../../libs/catalogRequest';
 import { untilAborted } from '../../libs/dsh/dshTurnRecovery';
 import { cliAccountConnected, connectCliAccount } from '../../mcp/cliMarketplaceLogin';
 import { gitHubInstallationUrl, marketplaceOAuthProvider, PKULAW_RESOURCE, runMarketplaceLogin } from '../../mcp/marketplaceOAuth';
@@ -30,6 +35,10 @@ import {
   type McpOAuthManager,
   type McpOAuthMetadata,
 } from '../../mcp/mcpOAuthManager';
+import {
+  buildMcpOAuthPublicClientMetadata,
+  sameMcpOAuthPublicClientConfig,
+} from '../../mcp/mcpOAuthPublicClient';
 import type { McpRuntime } from '../../mcp/mcpRuntime';
 import type { McpServerFormData, McpServerRecord } from '../../mcp/mcpStore';
 import {
@@ -43,6 +52,14 @@ import { NeteaseMailIntegration } from '../../mcp/neteaseMailIntegration';
 import { renderNotionOAuthCallbackPage } from '../../mcp/notionOAuthCallbackPage';
 import { authorizeQichachaBundle } from '../../mcp/qichachaAuthWindow';
 import type { WecomRecoveryStore } from '../../mcp/wecomRecovery';
+import {
+  applyCatalogPolicies,
+  evaluateCatalogInstallPolicy,
+  recordConnectorDeleted,
+  recordConnectorServer,
+  type RemoteCatalogPolicyItem,
+} from '../../resources/localResourceLifecycle';
+import type { LocalResourceStore } from '../../resources/localResourceStore';
 import { registerNeteaseMailHandlers } from './neteaseMail';
 
 export interface McpHandlerDeps {
@@ -59,6 +76,9 @@ export interface McpHandlerDeps {
   syncDshConfig: (options: { reason: string; waitForMcpServerId?: string }) => Promise<{ success: boolean; changed: boolean }>;
   getMcpOAuthManager: () => McpOAuthManager | null;
   isAuthGateBlocked?: () => boolean;
+  isCustomMcpManagementAllowed?: () => boolean;
+  getLocalResourceStore?: () => LocalResourceStore;
+  getClientVersion?: () => string;
 }
 
 function isOAuthRemoteServer(server: McpServerRecord | null): server is McpServerRecord {
@@ -72,6 +92,10 @@ function isMcpOAuthIdentityRemoved(
   if (patch.auth !== undefined && patch.auth !== McpAuthMode.OAuth) return true;
   if (patch.transportType !== undefined && patch.transportType === 'stdio') return true;
   if (patch.url !== undefined && patch.url !== existing.url) return true;
+  if (
+    Object.prototype.hasOwnProperty.call(patch, 'oauthConfig')
+    && !sameMcpOAuthPublicClientConfig(existing.oauthConfig, patch.oauthConfig)
+  ) return true;
   return false;
 }
 
@@ -111,7 +135,7 @@ async function openAuthorizationUrl(url: string): Promise<void> {
 
 function fetchText(url: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { timeout: 10000 }, res => {
+    const req = catalogGet(url, { timeout: 10000 }, res => {
       if (res.statusCode !== 200) {
         reject(new Error(`HTTP ${res.statusCode}`));
         res.resume();
@@ -180,17 +204,29 @@ const sessionFetch: FetchLike = (url, init) =>
   session.defaultSession.fetch(url instanceof URL ? url.href : url, init);
 
 function normalizeMcpServerInput(data: Partial<McpServerFormData>): Partial<McpServerFormData> {
+  const next = { ...data };
   if (
     (data.transportType === 'sse' || data.transportType === 'http')
     && data.url !== undefined
   ) {
-    const normalized = normalizeMcpServerUrlInput(data.url);
-    if (!normalized.ok) {
+    const urlResult = normalizeMcpServerUrlInput(data.url);
+    if (!urlResult.ok) {
       throw new Error(INVALID_URL_ERROR);
     }
-    return { ...data, url: data.registryId === McpManagedProvider.Pkulaw ? PKULAW_RESOURCE : normalized.url };
+    next.url = data.registryId === McpManagedProvider.Pkulaw ? PKULAW_RESOURCE : urlResult.url;
   }
-  return data;
+  if (data.oauthConfig !== undefined) {
+    const parsed = parseOAuthPublicClientConfig(data.oauthConfig);
+    if (typeof parsed === 'string') throw new Error(parsed);
+    if (data.transportType === 'stdio') {
+      throw new Error('OAuth client configuration requires a remote transport.');
+    }
+    if (data.auth !== undefined && data.auth !== McpAuthMode.OAuth) {
+      throw new Error('OAuth client configuration requires OAuth authentication.');
+    }
+    next.oauthConfig = parsed;
+  }
+  return next;
 }
 
 /**
@@ -205,6 +241,7 @@ interface NativeLoginOptions {
   openExternal?: (url: string) => Promise<void>;
   timeoutMs?: number;
   metadata?: McpOAuthMetadata;
+  oauthConfig?: McpOAuthPublicClientConfig;
 }
 
 export async function runNativeMcpOAuthLogin(options: NativeLoginOptions): Promise<void> {
@@ -222,7 +259,7 @@ async function requestNativeMcpOAuthToken(options: NativeLoginOptions) {
   signal.throwIfAborted();
   const receivedPage = new URL(serverUrl).origin === 'https://mcp.notion.com'
     ? await renderNotionOAuthCallbackPage()
-    : '<html><body><h3>Authorization complete. You may close this tab and return to LobsterAI.</h3></body></html>';
+    : '<html><body><h3>Authorization complete. You may close this tab and return to Cogwork.</h3></body></html>';
   let expectedState: string | undefined;
   let resolveCallback!: (params: { code: string; state: string }) => void;
   let rejectCallback!: (error: Error) => void;
@@ -286,11 +323,15 @@ async function requestNativeMcpOAuthToken(options: NativeLoginOptions) {
   signal.addEventListener('abort', onAbort, { once: true });
 
   try {
-    const metadata = options.metadata ?? await oauthManager.discoverMetadata(serverUrl);
+    const metadata = options.oauthConfig
+      ? buildMcpOAuthPublicClientMetadata(serverUrl, options.oauthConfig)
+      : options.metadata ?? await oauthManager.discoverMetadata(serverUrl);
     if (signal.aborted) throw new Error('CANCELLED');
 
     let clientCredentials: McpOAuthClientCredentials = { clientId: DEFAULT_MCP_OAUTH_CLIENT_ID };
-    if (metadata.registrationEndpoint) {
+    if (options.oauthConfig) {
+      clientCredentials = { clientId: options.oauthConfig.clientId };
+    } else if (metadata.registrationEndpoint) {
       clientCredentials = await oauthManager.registerDynamicClient({
         registrationEndpoint: metadata.registrationEndpoint,
         signal,
@@ -330,6 +371,42 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     getMcpOAuthManager,
   } = deps;
   const syncMcpConfig = createSerializedMcpConfigSync(syncDshConfig);
+  const connectorPoliciesByRegistryId = new Map<string, RemoteCatalogPolicyItem>();
+  const applyConnectorCatalogPolicies = (value: unknown): void => {
+    try {
+      const record = value && typeof value === 'object'
+        ? value as { servers?: unknown }
+        : null;
+      const servers = Array.isArray(record?.servers) ? record.servers : [];
+      const items = servers as RemoteCatalogPolicyItem[];
+      connectorPoliciesByRegistryId.clear();
+      for (const item of items) {
+        if (typeof item?.id === 'string' && item.id.trim()) {
+          connectorPoliciesByRegistryId.set(item.id.trim(), item);
+        }
+      }
+      const localStore = deps.getLocalResourceStore?.();
+      if (localStore && items.length > 0) {
+        applyCatalogPolicies(localStore, LocalResourceKind.Connector, items);
+      }
+    } catch (error) {
+      console.warn('[MCP] Failed to apply connector catalog policies:', error);
+    }
+  };
+  const connectorPolicyError = (
+    decision: 'blocked' | 'min_client_version',
+  ): string => t(
+    decision === 'blocked'
+      ? 'enterpriseResourceVersionBlocked'
+      : 'enterpriseClientVersionTooOld',
+  );
+  const customMcpManagementBlocked = (): boolean => (
+    deps.isCustomMcpManagementAllowed?.() === false
+  );
+  const customMcpManagementError = (): { success: false; error: string } => ({
+    success: false,
+    error: t('enterpriseMcpManagementDisabled'),
+  });
 
   if (deps.mail && deps.getMainWindow) registerNeteaseMailHandlers(deps.getMainWindow, new NeteaseMailIntegration(deps.mail));
   const clearOAuthCredentials = async (server: McpServerRecord): Promise<void> => {
@@ -349,8 +426,11 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
   ipcMain.handle(McpIpcChannel.CancelCli, (_, id: string) => cliLogins.get(id)?.abort());
   ipcMain.handle(McpIpcChannel.CliAccountConnected, (_, id: string) =>
     isCliConnectorId(id) && !(id === WECOM_CONNECTOR_ID && recovery?.snapshot().expired) && cliAccountConnected(id));
-  ipcMain.handle(McpIpcChannel.ConnectCli, async (event, id: string, restartInstall?: boolean) => {
+  ipcMain.handle(
+    McpIpcChannel.ConnectCli,
+    async (event, id: string, restartInstall?: boolean, requestedVersion?: string) => {
     if (!isCliConnectorId(id) || id === 'baidu-drive') throw new Error('Unknown CLI connector');
+    if (customMcpManagementBlocked()) throw new Error(t('enterpriseMcpManagementDisabled'));
     const scope = recovery?.scope();
     const authSession = deps.getAuthSessionKey?.();
     const needsScan = id === WECOM_CONNECTOR_ID && (restartInstall === true || recovery?.snapshot().expired === true);
@@ -361,9 +441,15 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     event.sender.once('destroyed', cancel);
     cliLogins.set(id, controller);
     try {
-      await connectCliAccount(id, AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]), stage => {
-        if (!event.sender.isDestroyed()) event.sender.send(McpIpcChannel.CliConnectProgress, { id, stage });
-      }, needsScan);
+      await connectCliAccount(
+        id,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)]),
+        stage => {
+          if (!event.sender.isDestroyed()) event.sender.send(McpIpcChannel.CliConnectProgress, { id, stage });
+        },
+        needsScan,
+        requestedVersion,
+      );
       controller.signal.throwIfAborted();
       if (needsScan) {
         if (recovery?.scope() !== scope || deps.getAuthSessionKey?.() !== authSession) throw new Error(t('authAccountChanged'));
@@ -373,7 +459,8 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
       event.sender.removeListener('destroyed', cancel);
       if (cliLogins.get(id) === controller) cliLogins.delete(id);
     }
-  });
+    },
+  );
 
   const getToolStatus = (id: string) => deps.getToolStatus?.(id) ?? McpToolStatus.Unavailable;
   ipcMain.handle(McpIpcChannel.ToolStatus, (_, id: string) => getToolStatus(id));
@@ -414,8 +501,21 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     ) => {
       try {
         if (deps.isAuthGateBlocked?.()) return createAuthRequiredIpcError();
+        if (customMcpManagementBlocked()) return customMcpManagementError();
         const mcpRuntime = getMcpRuntime();
         const normalizedData = normalizeMcpServerInput(data as McpServerFormData) as McpServerFormData;
+        const registryId = normalizedData.registryId?.trim() || '';
+        const catalogPolicy = registryId
+          ? connectorPoliciesByRegistryId.get(registryId)
+          : undefined;
+        const policyDecision = evaluateCatalogInstallPolicy(
+          catalogPolicy,
+          catalogPolicy?.version || catalogPolicy?.cliVersion,
+          deps.getClientVersion?.(),
+        );
+        if (policyDecision.allowed === false) {
+          return { success: false, error: connectorPolicyError(policyDecision.reason) };
+        }
         // Multiple renderer windows may request the same marketplace installation.
         const store = mcpRuntime.getStore();
         if (marketplaceOAuthProvider(normalizedData.registryId)
@@ -423,6 +523,17 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
           return { success: true, servers: mcpRuntime.getDisplayServers() };
         }
         const server = store.createServer(normalizedData);
+        try {
+          const localStore = deps.getLocalResourceStore?.();
+          if (localStore) {
+            recordConnectorServer(localStore, server);
+            if (catalogPolicy) {
+              applyCatalogPolicies(localStore, LocalResourceKind.Connector, [catalogPolicy]);
+            }
+          }
+        } catch (error) {
+          console.warn('[MCP] Failed to record local connector instance:', error);
+        }
         if (server.enabled) {
           mcpRuntime.ensureLaunchResolution(server.id, 'mcp-server-created');
         }
@@ -461,13 +572,29 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     ) => {
       try {
         if (deps.isAuthGateBlocked?.()) return createAuthRequiredIpcError();
+        if (customMcpManagementBlocked()) return customMcpManagementError();
         const mcpRuntime = getMcpRuntime();
         const normalizedData = normalizeMcpServerInput(data as Partial<McpServerFormData>);
         const existing = mcpRuntime.getStore().getServer(id);
+        const localInstance = deps.getLocalResourceStore?.()?.get(
+          LocalResourceKind.Connector,
+          id,
+        );
+        if (localInstance && !localInstance.allowLocalModify) {
+          return { success: false, error: t('enterpriseResourceModificationDisabled') };
+        }
         if (isOAuthRemoteServer(existing) && isMcpOAuthIdentityRemoved(existing, normalizedData)) {
           await clearOAuthCredentials(existing);
         }
         const server = mcpRuntime.getStore().updateServer(id, normalizedData);
+        if (server) {
+          try {
+            const localStore = deps.getLocalResourceStore?.();
+            if (localStore) recordConnectorServer(localStore, server);
+          } catch (error) {
+            console.warn('[MCP] Failed to update local connector instance:', error);
+          }
+        }
         if (server?.enabled) {
           mcpRuntime.ensureLaunchResolution(server.id, 'mcp-server-updated');
         }
@@ -489,6 +616,12 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
       const existing = mcpRuntime.getStore().getServer(id);
       if (isOAuthRemoteServer(existing)) await clearOAuthCredentials(existing);
       mcpRuntime.getStore().deleteServer(id);
+      try {
+        const localStore = deps.getLocalResourceStore?.();
+        if (localStore) recordConnectorDeleted(localStore, id);
+      } catch (error) {
+        console.warn('[MCP] Failed to remove local connector instance:', error);
+      }
       await syncMcpConfig('mcp-server-deleted');
       return { success: true, servers: mcpRuntime.getDisplayServers() };
     } catch (error) {
@@ -528,9 +661,18 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
 
   ipcMain.handle(McpIpcChannel.SetEnabled, async (_event, options: { id: string; enabled: boolean }) => {
     if (deps.isAuthGateBlocked?.()) return createAuthRequiredIpcError();
+    if (options.enabled && customMcpManagementBlocked()) return customMcpManagementError();
     try {
       const mcpRuntime = getMcpRuntime();
       mcpRuntime.getStore().setEnabled(options.id, options.enabled);
+      try {
+        const localStore = deps.getLocalResourceStore?.();
+        if (localStore?.get(LocalResourceKind.Connector, options.id)) {
+          localStore.setEnabled(LocalResourceKind.Connector, options.id, options.enabled);
+        }
+      } catch (error) {
+        console.warn('[MCP] Failed to update local connector enabled state:', error);
+      }
       if (options.enabled) {
         mcpRuntime.ensureLaunchResolution(options.id, 'mcp-server-enabled');
       } else {
@@ -551,6 +693,7 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     McpIpcChannel.SetEnabledByRegistryId,
     async (_event, options: { registryId: string; enabled: boolean }) => {
       if (deps.isAuthGateBlocked?.()) return createAuthRequiredIpcError();
+      if (options.enabled && customMcpManagementBlocked()) return customMcpManagementError();
       try {
         const normalizedRegistryId = options.registryId.trim();
         if (!options.enabled && normalizedRegistryId === McpManagedProvider.Qichacha) cancelMcpOAuthLogin(normalizedRegistryId);
@@ -564,6 +707,14 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
           .filter(server => server.registryId === normalizedRegistryId);
         for (const server of matchingServers) {
           store.setEnabled(server.id, options.enabled);
+          try {
+            const localStore = deps.getLocalResourceStore?.();
+            if (localStore?.get(LocalResourceKind.Connector, server.id)) {
+              localStore.setEnabled(LocalResourceKind.Connector, server.id, options.enabled);
+            }
+          } catch (error) {
+            console.warn('[MCP] Failed to update local connector enabled state:', error);
+          }
           if (options.enabled) {
             mcpRuntime.ensureLaunchResolution(server.id, 'mcp-registry-enabled');
           } else {
@@ -584,8 +735,16 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
 
   ipcMain.handle(McpIpcChannel.RetryLaunchResolution, async (_event, id: string) => {
     try {
+      if (customMcpManagementBlocked()) return customMcpManagementError();
       const mcpRuntime = getMcpRuntime();
       await mcpRuntime.getLaunchResolverManager().retry(id);
+      try {
+        const server = mcpRuntime.getStore().getServer(id);
+        const localStore = deps.getLocalResourceStore?.();
+        if (server && localStore) recordConnectorServer(localStore, server);
+      } catch (error) {
+        console.warn('[MCP] Failed to refresh local connector resolution:', error);
+      }
       await syncMcpConfig('mcp-launch-manual-retry');
       return { success: true, servers: mcpRuntime.getDisplayServers() };
     } catch (error) {
@@ -656,6 +815,7 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
 
   ipcMain.handle(McpIpcChannel.ConnectQichacha, async (event) => {
     if (deps.isAuthGateBlocked?.()) return createAuthRequiredIpcError();
+    if (customMcpManagementBlocked()) return customMcpManagementError();
     const oauthManager = getMcpOAuthManager();
     if (!oauthManager) return { success: false, error: 'MCP OAuth is unavailable' };
     const id = McpManagedProvider.Qichacha;
@@ -690,6 +850,13 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
   });
 
   ipcMain.handle(McpIpcChannel.OAuthLogin, async (_event, id: string): Promise<McpOAuthActionResult> => {
+    if (customMcpManagementBlocked()) {
+      return {
+        success: false,
+        code: McpOAuthErrorCode.Failed,
+        error: t('enterpriseMcpManagementDisabled'),
+      };
+    }
     const server = getMcpRuntime().getStore().getServer(id);
     if (!isOAuthRemoteServer(server) || server.registryId === NeteaseMail.RegistryId) {
       return { success: false, code: McpOAuthErrorCode.NotOAuthServer, error: 'This MCP server does not use OAuth.' };
@@ -720,7 +887,7 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
         const sessionKey = deps.getAuthSessionKey?.();
         const getAccessToken = () => sessionKey && deps.getAuthSessionKey?.() === sessionKey
           ? deps.getAuthTokens?.()?.accessToken : undefined;
-        if (!getAccessToken()) throw new Error(`请先登录 LobsterAI，再连接${provider.name}`);
+        if (!getAccessToken()) throw new Error(`请先登录 Cogwork，再连接${provider.name}`);
         await runMarketplaceLogin({
           provider,
           oauthManager, serverId: id, getAccessToken, signal: controller.signal, openExternal: openAuthorizationUrl,
@@ -737,7 +904,11 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
         }
       } else {
         await runNativeMcpOAuthLogin({
-          oauthManager, serverId: id, serverUrl: server.url, signal: controller.signal,
+          oauthManager,
+          serverId: id,
+          serverUrl: server.url,
+          signal: controller.signal,
+          oauthConfig: server.oauthConfig,
         });
         await syncMcpConfig('mcp-oauth-authorized');
       }
@@ -814,6 +985,7 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
     if (localCatalogPath) {
       try {
         const marketplace = JSON.parse(await fs.promises.readFile(localCatalogPath, 'utf8'));
+        applyConnectorCatalogPolicies(marketplace);
         console.log('[MCP] using local marketplace catalog from LOBSTERAI_MCP_MARKETPLACE_FILE');
         return { success: true, data: marketplace, source: McpMarketplaceSource.LocalFile };
       } catch (error) {
@@ -831,6 +1003,7 @@ export function registerMcpHandlers(deps: McpHandlerDeps): void {
         return { success: false, error: 'Invalid response: missing data.value' };
       }
       const marketplace = typeof value === 'string' ? JSON.parse(value) : value;
+      applyConnectorCatalogPolicies(marketplace);
       return { success: true, data: marketplace, source: McpMarketplaceSource.Remote };
     } catch (error) {
       return {

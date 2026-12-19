@@ -16,6 +16,7 @@ import {
   updateAsrQuotaFromSession,
 } from '../../../store/slices/asrQuotaSlice';
 import { setDraftPrompt } from '../../../store/slices/coworkSlice';
+import { emitErrorToast } from '../../../utils/toast';
 
 const VoiceInputState = {
   Idle: 'idle',
@@ -41,7 +42,7 @@ interface UseCoworkVoiceInputOptions {
 }
 
 const showToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+  emitErrorToast(message);
 };
 
 const describeVoiceInputError = (error: unknown): string => {

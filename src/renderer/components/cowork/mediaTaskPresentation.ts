@@ -1,4 +1,5 @@
 import { MediaDeliveryStatus, MediaProtocol, TERMINAL_MEDIA_TASK_STATUSES } from '../../../shared/media/constants';
+import { normalizeMediaToolName } from '../../../shared/media/toolNames';
 import type { ConversationTurn, ToolGroupItem } from './messageDisplayUtils';
 
 type MediaDetails = Record<string, unknown>;
@@ -11,9 +12,8 @@ export type MediaTaskPresentation = {
 
 export type MediaTaskPresentations = ReadonlyMap<string, MediaTaskPresentation>;
 
-const MEDIA_TOOL_NAMES = new Set(['lobsteraiimagegenerate', 'lobsteraivideogenerate']);
 export const isMediaGenerationToolName = (name: string): boolean =>
-  MEDIA_TOOL_NAMES.has(name.replace(/[^a-z0-9]/gi, '').toLowerCase());
+  normalizeMediaToolName(name) !== null;
 
 const taskIdOf = (value: unknown): string | undefined => {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined;
@@ -88,10 +88,10 @@ export const buildMediaTaskPresentations = (turns: readonly ConversationTurn[]):
   for (const group of groups) {
     const details = detailsOf(group);
     const input = group.toolUse.metadata?.toolInput as MediaDetails | undefined;
-    const toolName = group.toolUse.metadata?.toolName?.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const toolName = group.toolUse.metadata?.toolName;
     const taskId = details.protocolVersion === MediaProtocol.Durable
       ? taskIdOf(details.taskId)
-      : MEDIA_TOOL_NAMES.has(toolName ?? '') ? taskIdOf(input?.taskId) : undefined;
+      : normalizeMediaToolName(toolName) !== null ? taskIdOf(input?.taskId) : undefined;
     const task = taskId ? tasks.get(taskId) : undefined;
     if (!task) continue;
     presentations.set(group.toolUse.id, {

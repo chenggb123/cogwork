@@ -1,102 +1,99 @@
-import { ArrowUpRightIcon, CheckIcon, ChevronRightIcon } from '@heroicons/react/20/solid';
+import { BookOpenIcon, ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 import React from 'react';
 
 import { i18nService } from '../../services/i18n';
-import { SETTINGS_DESCRIPTION_TEXT, SETTINGS_ITEM_TITLE_TEXT } from './settingsTypography';
 
 interface HelpFeedbackSettingsProps {
-  contactEmail: string;
-  userManualUrl: string;
-  userCommunityUrl: string;
-  emailCopied: boolean;
+  helpCenterUrl: string | null;
+  onOpenHelpCenter: () => void;
   onOpenFeedback: () => void;
-  onCopyContactEmail: () => void | Promise<void>;
-  onOpenUserManual: () => void;
-  onOpenUserCommunity: () => void;
 }
 
-const rowClassName = 'flex w-full items-center gap-4 px-4 py-3.5 text-left';
-const actionRowClassName = `${rowClassName} group transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-surface-raised focus:outline-none focus-visible:bg-surface-raised`;
-const trailingIconClassName = 'h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-foreground';
-
-const RowText: React.FC<{ title: string; description: string }> = ({ title, description }) => (
-  <div className="min-w-0 flex-1">
-    <div className={`${SETTINGS_ITEM_TITLE_TEXT} font-medium text-foreground`}>{title}</div>
-    <div className={`mt-0.5 truncate ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>{description}</div>
-  </div>
-);
-
-const Group: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="space-y-2.5">
-    <h4 className="px-1 text-xs font-semibold uppercase tracking-wider text-secondary">{title}</h4>
-    <div className="divide-y divide-border rounded-xl border border-border bg-surface">{children}</div>
-  </section>
-);
-
-const ActionRow: React.FC<{
-  title: string;
-  description: string;
-  external?: string;
-  onClick: () => void;
-}> = ({ title, description, external, onClick }) => (
-  <button type="button" title={external} onClick={onClick} className={actionRowClassName}>
-    <RowText title={title} description={description} />
-    {external
-      ? <ArrowUpRightIcon className={trailingIconClassName} aria-hidden="true" />
-      : <ChevronRightIcon className={trailingIconClassName} aria-hidden="true" />}
-  </button>
-);
+const guideSections = [
+  ['helpGuideStartTitle', 'helpGuideStartBody'],
+  ['helpGuideConversationTitle', 'helpGuideConversationBody'],
+  ['helpGuideArtifactsTitle', 'helpGuideArtifactsBody'],
+  ['helpGuideResourcesTitle', 'helpGuideResourcesBody'],
+  ['helpGuidePermissionsTitle', 'helpGuidePermissionsBody'],
+] as const;
 
 const HelpFeedbackSettings: React.FC<HelpFeedbackSettingsProps> = ({
-  contactEmail,
-  userManualUrl,
-  userCommunityUrl,
-  emailCopied,
+  helpCenterUrl,
+  onOpenHelpCenter,
   onOpenFeedback,
-  onCopyContactEmail,
-  onOpenUserManual,
-  onOpenUserCommunity,
 }) => (
-  <div className="space-y-8">
-    <Group title={i18nService.t('helpGroupResources')}>
-      <ActionRow
-        title={i18nService.t('aboutUserManual')}
-        description={i18nService.t('helpUserManualDescription')}
-        external={userManualUrl}
-        onClick={onOpenUserManual}
-      />
-      <ActionRow
-        title={i18nService.t('aboutUserCommunity')}
-        description={i18nService.t('helpUserCommunityDescription')}
-        external={userCommunityUrl}
-        onClick={onOpenUserCommunity}
-      />
-    </Group>
-
-    <Group title={i18nService.t('helpGroupContact')}>
-      <ActionRow
-        title={i18nService.t('feedbackTitle')}
-        description={i18nService.t('feedbackSubtitle')}
-        onClick={onOpenFeedback}
-      />
-      <div className={rowClassName}>
-        <RowText title={i18nService.t('aboutContactEmail')} description={i18nService.t('helpContactEmailDescription')} />
-        <span className={`min-w-0 shrink truncate select-text ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>{contactEmail}</span>
-        <button
-          type="button"
-          onClick={() => void onCopyContactEmail()}
-          aria-live="polite"
-          className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
-            emailCopied
-              ? 'border-transparent text-emerald-600 dark:text-emerald-400'
-              : 'border-border text-foreground hover:bg-surface-raised'
-          }`}
-        >
-          {emailCopied && <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />}
-          {i18nService.t(emailCopied ? 'copied' : 'copy')}
-        </button>
+  <div className="mx-auto w-full max-w-[860px] space-y-5">
+    <section className="rounded-2xl border border-border bg-surface p-5 shadow-subtle">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-tertiary">
+            <BookOpenIcon className="h-4 w-4" aria-hidden="true" />
+            <span>{i18nService.t('helpGuideEyebrow')}</span>
+          </div>
+          <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em] text-foreground">
+            {i18nService.t('helpGuideTitle')}
+          </h2>
+          <p className="mt-2 max-w-[620px] text-sm leading-6 text-secondary">
+            {i18nService.t('helpGuideIntro')}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!helpCenterUrl}
+            onClick={onOpenHelpCenter}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-action px-3.5 text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <BookOpenIcon className="h-4 w-4" aria-hidden="true" />
+            {i18nService.t('helpGuideOpenHelpCenter')}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised"
+          >
+            <ChatBubbleLeftRightIcon className="h-4 w-4" aria-hidden="true" />
+            {i18nService.t('helpGuideFeedbackAction')}
+          </button>
+        </div>
       </div>
-    </Group>
+    </section>
+
+    <div className="grid gap-3 md:grid-cols-2">
+      {guideSections.map(([titleKey, bodyKey], index) => (
+        <article key={titleKey} className="rounded-2xl border border-border bg-surface p-4">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-[11px] font-semibold tabular-nums text-secondary">
+              {index + 1}
+            </span>
+            <h3 className="min-w-0 text-sm font-semibold text-foreground">
+              {i18nService.t(titleKey)}
+            </h3>
+          </div>
+          <p className="mt-2.5 text-xs leading-5 text-secondary">
+            {i18nService.t(bodyKey)}
+          </p>
+        </article>
+      ))}
+    </div>
+
+    <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-raised/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold text-foreground">
+          {i18nService.t('helpGuideFeedbackTitle')}
+        </h3>
+        <p className="mt-1 text-xs leading-5 text-secondary">
+          {i18nService.t('helpGuideFeedbackBody')}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onOpenFeedback}
+        className="inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface"
+      >
+        {i18nService.t('helpGuideFeedbackAction')}
+      </button>
+    </section>
   </div>
 );
 

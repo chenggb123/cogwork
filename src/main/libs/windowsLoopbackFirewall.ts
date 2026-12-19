@@ -13,7 +13,8 @@ import { detectLoopbackBlock, type LoopbackBlockCheck } from './loopbackSelfTest
  * by name and program, so copies never pile up and other accounts' per-user
  * installs keep their own rule.
  */
-export const WINDOWS_LOOPBACK_FIREWALL_RULE_NAME = 'LobsterAI loopback';
+export const WINDOWS_LOOPBACK_FIREWALL_RULE_NAME = 'Cogwork loopback';
+const LEGACY_WINDOWS_LOOPBACK_FIREWALL_RULE_NAME = 'LobsterAI loopback';
 // IPv4 only: netsh rejects ::1 as a rule address ("The specified IP address
 // or address keyword is not valid"), which fails the whole add. The gateway
 // listens on, and is probed at, 127.0.0.1.
@@ -62,9 +63,16 @@ export function buildLoopbackFirewallElevatedScript(programPath: string): string
     'dir=in',
     `program=${programPath}`,
   ];
+  const legacyDeleteArgs = [
+    'advfirewall', 'firewall', 'delete', 'rule',
+    `name=${LEGACY_WINDOWS_LOOPBACK_FIREWALL_RULE_NAME}`,
+    'dir=in',
+    `program=${programPath}`,
+  ];
   return [
     "$netsh = Join-Path $env:SystemRoot 'System32\\netsh.exe'",
     // A missing rule makes delete exit 1; only the add decides the result.
+    `& $netsh ${quoteArgs(legacyDeleteArgs)} | Out-Null`,
     `& $netsh ${quoteArgs(deleteArgs)} | Out-Null`,
     `& $netsh ${quoteArgs(buildLoopbackFirewallRuleArgs(programPath))} | Out-Null`,
     'exit $LASTEXITCODE',

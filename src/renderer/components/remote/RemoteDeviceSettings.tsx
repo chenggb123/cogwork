@@ -7,7 +7,8 @@ import { useSelector } from 'react-redux';
 import { RemoteDeviceAdmissionState, RemoteDeviceConnectionState } from '../../../shared/remote/connections';
 import { REMOTE_DEVICE_RETIRED_CODE, RemoteAdmissionStatus, type RemoteConfigureRequest, RemoteConnectionReason, RemoteInitializationFailure, RemoteSyncStatus } from '../../../shared/remote/constants';
 import { RemoteTelemetryUiAction, RemoteTelemetryUiStage, RemoteTelemetryUiSurface } from '../../../shared/remote/telemetryUi';
-import { getMobileAppEntry, MobileAppEntryKind } from '../../services/endpoints';
+import { getMobileAppEntry, type MobileAppEntry } from '../../services/endpoints';
+import { getEnterpriseMobileAppEntry } from '../../services/enterpriseConsole';
 import { i18nService } from '../../services/i18n';
 import { EnableRemoteCloudSyncOutcome, ownershipBatchService } from '../../services/ownershipBatch';
 import { remoteDeviceConnectionsService } from '../../services/remoteDeviceConnections';
@@ -18,6 +19,7 @@ import ComposeIcon from '../icons/ComposeIcon';
 import { isCloudSyncEnabled, isMobileRemoteOnline, isRemoteControlEnabled, needsRemoteSignIn, normalizeRemoteDeviceName, remoteConnectionDescription, remoteConnectionFailure, remoteSettingsSwitchChecked } from '../settings/remoteControlState';
 import { SETTINGS_ACTION_BUTTON_CLASS, SETTINGS_PRIMARY_BUTTON_CLASS, SettingsItem, SettingsSwitch } from '../settings/SettingsLayout';
 import { SETTINGS_DESCRIPTION_TEXT, SETTINGS_SECTION_TITLE_TEXT } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   RemoteCloudSyncConfirmCard,
   RemoteConfirmVariant,
@@ -53,12 +55,10 @@ export function RemoteDeviceSettings({ onLogin, loginAllowed }: RemoteDeviceSett
   }, [state?.accountEpoch]);
   const management = useSyncExternalStore(remoteDeviceConnectionsService.subscribe, remoteDeviceConnectionsService.getSnapshot, remoteDeviceConnectionsService.getSnapshot);
   const connectionsSection = useRef<HTMLElement>(null);
-  const entry = getMobileAppEntry();
-  const isDownload = entry.kind === MobileAppEntryKind.AppDownload;
+  const [entry, setEntry] = useState<Readonly<MobileAppEntry> | null>(() => getMobileAppEntry());
   const accountGeneration = useSelector((root: RootState) => root.auth.accountGeneration);
   const id = useId();
   const renameButton = useRef<HTMLButtonElement>(null);
-  const renameDialog = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const unmounted = useRef(false);
   const requestGeneration = useRef(0);
@@ -137,6 +137,14 @@ export function RemoteDeviceSettings({ onLogin, loginAllowed }: RemoteDeviceSett
     unmounted.current = false;
     requestGeneration.current++;
     return () => { unmounted.current = true; clearTimeout(retryTimer.current); };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getEnterpriseMobileAppEntry().then((nextEntry) => {
+      if (active) setEntry(nextEntry);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -307,13 +315,13 @@ export function RemoteDeviceSettings({ onLogin, loginAllowed }: RemoteDeviceSett
   };
 
   return <div className="space-y-6">
-    <div className="remote-devices-banner flex items-center justify-between gap-5 rounded-xl border border-border px-5 py-4">
+    {entry && <div className="remote-devices-banner flex items-center justify-between gap-5 rounded-xl border border-border px-5 py-4">
       <div className="min-w-0 max-w-[440px] flex-1">
         <p className={`${SETTINGS_SECTION_TITLE_TEXT} font-semibold tracking-[-0.01em] text-foreground`}>
           {t('remoteDevicesBannerTitle')}
         </p>
         <p className={`mt-1.5 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
-          {t(isDownload ? 'remoteDevicesBannerDownloadDescription' : 'remoteDevicesBannerWebsiteDescription')}
+          {t('remoteDevicesBannerDownloadDescription')}
         </p>
       </div>
       <div className="shrink-0 rounded-xl bg-white p-1.5 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.09),0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-black/[0.06] dark:shadow-[0_4px_16px_-4px_rgba(0,0,0,0.55),0_1px_2px_rgba(0,0,0,0.35)] dark:ring-white/10 motion-safe:transition-transform motion-safe:duration-150 motion-safe:hover:scale-[1.03]">
@@ -323,10 +331,10 @@ export function RemoteDeviceSettings({ onLogin, loginAllowed }: RemoteDeviceSett
           marginSize={1}
           bgColor="#FFFFFF"
           fgColor="#000000"
-          title={`${t(isDownload ? 'remoteQrAppDownload' : 'remoteQrOfficialSite')}: ${entry.url}`}
+          title={`${t('remoteQrAppDownload')}: ${entry.url}`}
         />
       </div>
-    </div>
+    </div>}
     <section aria-labelledby={`${id}-computer`}>
       <div className="mb-2.5 flex min-h-6 items-center justify-between gap-3">
         <h3 id={`${id}-computer`} className="text-xs font-medium">{t('remoteThisComputer')}</h3>
@@ -467,20 +475,15 @@ export function RemoteDeviceSettings({ onLogin, loginAllowed }: RemoteDeviceSett
     </section>
     {showConnections && <RemoteDeviceConnectionList snapshot={management} sectionRef={connectionsSection} />}
     <Modal isOpen={renameOpen} onClose={closeRename} onEscape={closeRename}
-      overlayClassName="fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4"
-      className="w-full max-w-sm rounded-xl border border-border bg-background p-5 shadow-modal">
-      <div ref={renameDialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-rename-title`}
-        onKeyDown={event => {
-          if (event.key === 'Enter' && event.target === nameInput.current && !event.nativeEvent.isComposing) {
-            event.preventDefault(); void saveName();
-          }
-          if (event.key !== 'Tab') return;
-          const focusable = renameDialog.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)');
-          if (!focusable?.length) { event.preventDefault(); return; }
-          const first = focusable[0]; const last = focusable[focusable.length - 1];
-          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-        }}>
+      ariaLabelledby={`${id}-rename-title`}
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
+      onKeyDown={event => {
+        if (event.key === 'Enter' && event.target === nameInput.current && !event.nativeEvent.isComposing) {
+          event.preventDefault(); void saveName();
+        }
+      }}>
+      <div>
         <h3 id={`${id}-rename-title`} className="text-base font-semibold">{t('remoteRenameDevice')}</h3>
         <label htmlFor={`${id}-device-name`} className="mb-2 mt-5 block text-sm">{t('remoteDeviceName')}</label>
         <input id={`${id}-device-name`} ref={nameInput} value={nameDraft} disabled={busy || !canRename}

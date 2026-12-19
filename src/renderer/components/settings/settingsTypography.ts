@@ -3,8 +3,8 @@
  *
  * Every step derives from `--lobster-ui-font-size`, so the Appearance font
  * slider moves the sidebar and the content pane together. At the default
- * 15px setting: page title 18, nav / section title 15, item title 14,
- * description 13, meta 12.
+ * 14px setting: page title 17, nav / section title 14, item title 13,
+ * description 12, meta 11.
  *
  * Navigation sits one step above item titles so the sidebar never reads
  * smaller than the rows it opens, and descriptions sit one step below item

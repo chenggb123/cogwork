@@ -55,10 +55,8 @@ import {
   SiteStatus,
 } from '../../../shared/site/constants';
 import { copyTextToClipboard } from '../../services/clipboard';
-import { getPortalPricingUrl, PortalPricingKeyfrom } from '../../services/endpoints';
 import { i18nService } from '../../services/i18n';
 import {
-  armPublishingSubscriptionRecovery,
   PublishingSubscriptionRecoveryRefreshOutcome,
   registerPublishingSubscriptionRecoveryTarget,
   resolvePublishingSubscriptionRecoveryRefreshOutcome,
@@ -103,7 +101,6 @@ import {
   reportPublishingDialogExposure,
   reportPublishingEntryAction,
   reportPublishingOperationResult,
-  reportPublishingRecoveryCtaAction,
   reportPublishingRecoveryCtaExposure,
   reportPublishingShareResult,
   updatePublishingAnalyticsAttempt,
@@ -581,22 +578,9 @@ const LibraryCloudRecoveryActionCell: React.FC<{
   }, [armedExposureId, recoveryAnalyticsContext]);
 
   const openPricing = (): void => {
-    if (!recoveryAnalyticsContext) return;
-    setArmedExposureId(recoveryAnalyticsContext.exposureId);
-    reportPublishingRecoveryCtaAction(recoveryAnalyticsContext);
-    armPublishingSubscriptionRecovery({
-      ownerAccountKey: recoveryAnalyticsContext.ownerAccountKey,
-      resourceKind: recoveryAnalyticsContext.resourceKind,
-      resourceKey: recoveryAnalyticsContext.resourceKey,
-      recoveryMode: recoveryAnalyticsContext.subscriptionRecoveryMode,
-      traceId: recoveryAnalyticsContext.attemptId,
-    });
-    void window.electron.shell.openExternal(getPortalPricingUrl(
-      item.itemKind === LibraryItemKind.SharedFile
-        ? PortalPricingKeyfrom.HtmlShare
-        : PortalPricingKeyfrom.SiteDeployment,
-      { traceId: recoveryAnalyticsContext.attemptId },
-    ));
+    window.dispatchEvent(new CustomEvent('app:showToast', {
+      detail: i18nService.t('featureUnavailableDesc'),
+    }));
   };
 
   return (
@@ -911,19 +895,9 @@ const LibraryShareSettingsView: React.FC<{
   }, [recoveryAnalyticsContext]);
 
   const openRecoveryPricing = (): void => {
-    if (!recoveryAnalyticsContext) return;
-    reportPublishingRecoveryCtaAction(recoveryAnalyticsContext);
-    armPublishingSubscriptionRecovery({
-      ownerAccountKey: recoveryAnalyticsContext.ownerAccountKey,
-      resourceKind: PublishingResourceKind.File,
-      resourceKey: recoveryAnalyticsContext.resourceKey,
-      recoveryMode: recoveryAnalyticsContext.subscriptionRecoveryMode,
-      traceId: recoveryAnalyticsContext.attemptId,
-    });
-    void window.electron.shell.openExternal(getPortalPricingUrl(
-      PortalPricingKeyfrom.HtmlShare,
-      { traceId: recoveryAnalyticsContext.attemptId },
-    ));
+    window.dispatchEvent(new CustomEvent('app:showToast', {
+      detail: i18nService.t('featureUnavailableDesc'),
+    }));
   };
 
   const openLink = (): void => {
@@ -1590,14 +1564,6 @@ const LibraryShareSettingsView: React.FC<{
             quota={publishingQuota}
             analyticsAttempt={publishingAnalyticsAttemptRef.current}
             onClose={() => setPublishingQuota(null)}
-            onSubscribe={() => {
-              setPublishingQuota(null);
-              void window.electron?.shell?.openExternal(
-                getPortalPricingUrl(PortalPricingKeyfrom.HtmlShare, {
-                  traceId: publishingAnalyticsAttemptRef.current?.attemptId,
-                }),
-              );
-            }}
             onManage={() => {
               setPublishingQuota(null);
               onBack();

@@ -180,7 +180,8 @@ const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   return (
     <Modal
       onClose={canDismiss ? onCancel : () => {}}
-      onEscape={canDismiss ? onCancel : undefined}
+      onEscape={onCancel}
+      escapeDisabled={!canDismiss}
       overlayClassName="app-update-frosted-overlay fixed inset-0 z-50 flex items-center justify-center px-5 pb-8 pt-11 animate-fade-in motion-reduce:animate-none"
       className="flex w-full justify-center"
     >

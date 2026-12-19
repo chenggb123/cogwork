@@ -3,6 +3,7 @@ import React from 'react';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_CONFIRM_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 
 interface AppUpdateInstallConfirmDialogProps {
   onCancel: () => void;
@@ -20,16 +21,13 @@ const AppUpdateInstallConfirmDialog: React.FC<AppUpdateInstallConfirmDialogProps
   <Modal
     onClose={onCancel}
     onEscape={onCancel}
-    overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center modal-backdrop px-4"
-    className="modal-content w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal"
+    role="alertdialog"
+    ariaLabelledby="app-update-install-confirm-title"
+    ariaDescribedby="app-update-install-confirm-message"
+    overlayClassName={MODAL_OVERLAY_CONFIRM_CLASS}
+    className={`modal-content w-full max-w-[420px] overflow-hidden p-6 ${MODAL_SURFACE_CLASS}`}
   >
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="app-update-install-confirm-title"
-      aria-describedby="app-update-install-confirm-message"
-      className="p-6"
-    >
+    <div>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <ExclamationTriangleIcon

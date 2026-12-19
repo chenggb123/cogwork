@@ -31,6 +31,10 @@ vi.mock('../../libs/skillSecurity/skillSecurityScanner', () => ({
   mergeReports: vi.fn(() => null),
 }));
 
+import {
+  configureTrustedMarketplaceDomains,
+  resetTrustedMarketplaceDomains,
+} from '../../skills/marketplaceTrust';
 import { SkillManager } from '../../skills/skillManager';
 import type { SqliteStore } from '../../sqliteStore';
 import { registerSkillHandlers } from './handlers';
@@ -75,6 +79,7 @@ const invokeHandler = async (channel: string, ...args: unknown[]): Promise<unkno
 
 let manager: SkillManager;
 let onSkillsPolicyChanged: ReturnType<typeof vi.fn>;
+let onSkillsInstalled: ReturnType<typeof vi.fn>;
 let marketplaceCatalogJson: string;
 
 beforeEach(() => {
@@ -88,12 +93,14 @@ beforeEach(() => {
   sessionFetchMock.mockReset();
   scanMultipleSkillDirsMock.mockClear();
   onSkillsPolicyChanged = vi.fn(async () => {});
+  onSkillsInstalled = vi.fn();
   marketplaceCatalogJson = JSON.stringify({ data: { value: { marketplace: [] } } });
 
   registerSkillHandlers({
     getSkillManager: () => manager,
     getSkillStoreUrl: () => 'https://overmind.example.com/skills.json',
     onSkillsPolicyChanged,
+    onSkillsInstalled,
     fetchMarketplaceText: async () => marketplaceCatalogJson,
   });
 });
@@ -104,6 +111,24 @@ afterEach(() => {
     throw new Error('Refusing to remove a non-fixture directory');
   }
   fs.rmSync(fixture.root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+});
+
+describe('skills enterprise resource reporting', () => {
+  test('reports confirmed installations without treating cancellation as an install', async () => {
+    const confirm = vi.spyOn(manager, 'confirmPendingInstall')
+      .mockReturnValue({ success: true, installedIds: ['pretty-weather'] });
+    expect(await invokeHandler('skills:confirmInstall', 'pending-1', 'install')).toMatchObject({
+      success: true,
+      installedIds: ['pretty-weather'],
+    });
+    expect(onSkillsInstalled).toHaveBeenCalledExactlyOnceWith(['pretty-weather']);
+    onSkillsInstalled.mockClear();
+    confirm.mockReturnValueOnce({ success: true });
+    expect(await invokeHandler('skills:confirmInstall', 'pending-2', 'cancel')).toEqual({
+      success: true,
+    });
+    expect(onSkillsInstalled).not.toHaveBeenCalled();
+  });
 });
 
 describe('skills:delete', () => {
@@ -153,9 +178,106 @@ describe('skills:delete', () => {
   });
 });
 
-describe('official marketplace security scan bypass & email policy sync', () => {
-  test('bypasses client security scan for verified Overmind official CDN zip downloads', async () => {
-    const officialUrl = 'https://ydlunacommon-cdn.nosdn.127.net/skills/weather-1.0.0.zip';
+describe('enterprise skill installation policy', () => {
+  test('enforces organization-required skills at IPC boundaries without blocking enablement', async () => {
+    registerSkillHandlers({
+      getSkillManager: () => manager,
+      getSkillStoreUrl: () => 'https://overmind.example.com/skills.json',
+      onSkillsPolicyChanged,
+      fetchMarketplaceText: async () => marketplaceCatalogJson,
+      getRequiredSkillIds: () => ['required-skill'],
+    });
+    const setEnabled = vi.spyOn(manager, 'setSkillEnabled');
+    const remove = vi.spyOn(manager, 'deleteSkill');
+
+    await expect(invokeHandler('skills:setEnabled', {
+      id: 'required-skill',
+      enabled: false,
+    })).resolves.toMatchObject({ success: false });
+    await expect(invokeHandler('skills:delete', 'required-skill'))
+      .resolves.toMatchObject({ success: false });
+    expect(setEnabled).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+
+    setEnabled.mockReturnValueOnce([]);
+    await expect(invokeHandler('skills:setEnabled', {
+      id: 'required-skill',
+      enabled: true,
+    })).resolves.toMatchObject({ success: true });
+    expect(setEnabled).toHaveBeenCalledWith('required-skill', true, undefined);
+  });
+
+  test('blocks download, upgrade and non-cancel confirmation at the IPC boundary', async () => {
+    registerSkillHandlers({
+      getSkillManager: () => manager,
+      getSkillStoreUrl: () => 'https://overmind.example.com/skills.json',
+      onSkillsPolicyChanged,
+      fetchMarketplaceText: async () => marketplaceCatalogJson,
+      isSkillInstallAllowed: () => false,
+    });
+    const download = vi.spyOn(manager, 'downloadSkill');
+    const upgrade = vi.spyOn(manager, 'upgradeSkill');
+    const confirm = vi.spyOn(manager, 'confirmPendingInstall');
+
+    await expect(invokeHandler('skills:download', 'https://example.com/skill.zip'))
+      .resolves.toMatchObject({ success: false });
+    await expect(invokeHandler(
+      'skills:upgrade',
+      'example-skill',
+      'https://example.com/skill.zip',
+    )).resolves.toMatchObject({ success: false });
+    await expect(invokeHandler('skills:confirmInstall', 'pending', 'install'))
+      .resolves.toMatchObject({ success: false });
+    expect(download).not.toHaveBeenCalled();
+    expect(upgrade).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  test('blocks personal skill imports independently from enterprise skill installation', async () => {
+    registerSkillHandlers({
+      getSkillManager: () => manager,
+      getSkillStoreUrl: () => 'https://overmind.example.com/skills.json',
+      onSkillsPolicyChanged,
+      fetchMarketplaceText: async () => marketplaceCatalogJson,
+      isSkillInstallAllowed: () => true,
+      isCustomSkillManagementAllowed: () => false,
+    });
+    const download = vi.spyOn(manager, 'downloadSkill');
+
+    await expect(invokeHandler(
+      'skills:download',
+      'https://example.com/personal-skill.zip',
+      'personal',
+    )).resolves.toMatchObject({
+      success: false,
+      error: expect.stringContaining('个人技能'),
+    });
+    expect(download).not.toHaveBeenCalled();
+
+    download.mockResolvedValueOnce({
+      success: true,
+      pendingInstallId: 'pending-enterprise',
+    });
+    await expect(invokeHandler(
+      'skills:download',
+      'https://overmind.example.com/enterprise-skill.zip',
+      'enterprise',
+    )).resolves.toMatchObject({ success: true });
+    const confirm = vi.spyOn(manager, 'confirmPendingInstall')
+      .mockReturnValue({ success: true, installedIds: ['enterprise-skill'] });
+    await expect(invokeHandler(
+      'skills:confirmInstall',
+      'pending-enterprise',
+      'install',
+    )).resolves.toMatchObject({ success: true });
+    expect(confirm).toHaveBeenCalledWith('pending-enterprise', 'install');
+  });
+});
+
+describe('enterprise marketplace security scan bypass & email policy sync', () => {
+  test('bypasses client security scan for catalog-verified enterprise CDN zip downloads', async () => {
+    const officialUrl = 'https://cdn.corp.example.com/skills/weather-1.0.0.zip';
+    configureTrustedMarketplaceDomains(['cdn.corp.example.com']);
     const zipBuffer = await buildSkillZipBuffer({ slug: 'weather', version: '1.0.0' }, 'weather');
     marketplaceCatalogJson = JSON.stringify({
       data: { value: { marketplace: [{ id: 'weather', url: officialUrl, version: '1.0.0' }] } },
@@ -166,11 +288,15 @@ describe('official marketplace security scan bypass & email policy sync', () => 
       arrayBuffer: async () => zipBuffer.buffer.slice(zipBuffer.byteOffset, zipBuffer.byteOffset + zipBuffer.byteLength),
     });
 
-    const result = await invokeHandler('skills:download', officialUrl);
+    try {
+      const result = await invokeHandler('skills:download', officialUrl);
 
-    expect(result).toMatchObject({ success: true });
-    expect(scanMultipleSkillDirsMock).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(manager.getSkillsRoot(), 'weather', 'SKILL.md'))).toBe(true);
+      expect(result).toMatchObject({ success: true });
+      expect(scanMultipleSkillDirsMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.join(manager.getSkillsRoot(), 'weather', 'SKILL.md'))).toBe(true);
+    } finally {
+      resetTrustedMarketplaceDomains();
+    }
   });
 
   test('keeps client security scan enabled for third-party mutable URLs and local zip imports', async () => {

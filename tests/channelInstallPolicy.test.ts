@@ -105,7 +105,7 @@ describe('web installer build flags', () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('mode=full-build-with-codown-url');
-    expect(result.stdout).toMatch(/https:\/\/downloads\.example\.test\/lobsterai\/dictbind\/lobsterai-[^/\s]+-silent\.nsis\.7z/);
+    expect(result.stdout).toMatch(/https:\/\/downloads\.example\.test\/lobsterai\/dictbind\/cogwork-[^/\s]+-silent\.nsis\.7z/);
     expect(result.stdout).toContain('would execute `npm run dist:win`');
     expect(result.stdout).not.toContain('next: upload');
     expect(result.stdout).not.toContain('stub-only');
@@ -140,7 +140,7 @@ describe('web installer build flags', () => {
       'npm run dist:win:web -- --keyfrom dictbind --silent --pkg-url <uploaded-url>',
     );
     expect(silent.stdout).toMatch(
-      /next: upload release[\\/]nsis-web[\\/]lobsterai-[^\s]+-x64\.nsis\.7z/,
+      /next: upload release[\\/]nsis-web[\\/]cogwork-[^\s]+-x64\.nsis\.7z/,
     );
   });
 
@@ -188,11 +188,11 @@ describe('web installer build flags', () => {
 
     expect(plain.status).toBe(0);
     expect(plain.stdout).toContain(
-      'artifact=LobsterAI-WebSetup-${arch}-${version}-dictbind.${ext}',
+      'artifact=Cogwork-WebSetup-${arch}-${version}-dictbind.${ext}',
     );
     expect(silent.status).toBe(0);
     expect(silent.stdout).toContain(
-      'artifact=LobsterAI-WebSetup-${arch}-${version}-dictbind-silent.${ext}',
+      'artifact=Cogwork-WebSetup-${arch}-${version}-dictbind-silent.${ext}',
     );
   });
 
@@ -201,7 +201,7 @@ describe('web installer build flags', () => {
 
     expect(probe.status).toBe(0);
     expect(probe.stdout).toMatch(
-      /packageUrl=https:\/\/cdn\.example\.test\/releases\/dictbind\/lobsterai-[^/\s]+-x64\.nsis\.7z/,
+      /packageUrl=https:\/\/cdn\.example\.test\/releases\/dictbind\/cogwork-[^/\s]+-x64\.nsis\.7z/,
     );
   });
 });

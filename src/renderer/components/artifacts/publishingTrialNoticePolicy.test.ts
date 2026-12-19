@@ -6,12 +6,12 @@ import { describe, expect, test } from 'vitest';
 import { shouldShowPublishingTrialNotice } from './publishingTrialNoticePolicy';
 
 describe('publishingTrialNoticePolicy', () => {
-  test('shows the notice for an eligible free user creating a new resource', () => {
+  test('does not show consumer trial notices in the enterprise desktop app', () => {
     expect(shouldShowPublishingTrialNotice({
       allowed: true,
       identityType: PublishingIdentityType.Free,
       hasExistingResource: false,
-    })).toBe(true);
+    })).toBe(false);
   });
 
   test('does not show the notice while managing an existing resource', () => {

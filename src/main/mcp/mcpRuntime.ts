@@ -73,7 +73,7 @@ function remoteMcpHeaders(url: string | undefined, headers?: Record<string, stri
       delete result[name];
     }
   }
-  result['User-Agent'] = 'LobsterAI';
+  result['User-Agent'] = 'Cogwork';
   return result;
 }
 
@@ -319,6 +319,7 @@ export interface McpRuntimeDeps {
   /** Callback-server port from the previous launch. */
   getBridgePreferredPort?: () => number | undefined;
   onBridgePortBound?: (port: number) => void;
+  isComputerUseAllowed?: () => boolean;
 }
 
 export class McpRuntime {
@@ -1107,7 +1108,8 @@ export class McpRuntime {
     const askUserCallbackUrl = this.getAskUserCallbackUrl();
     const shouldEnableComputerUse = askUserCallbackUrl !== null
       && isComputerUseKitInstalled(this.deps.getStore())
-      && isComputerUseSkillEnabled(this.deps.getStore());
+      && isComputerUseSkillEnabled(this.deps.getStore())
+      && this.deps.isComputerUseAllowed?.() !== false;
     if (shouldEnableComputerUse) {
       const installResult = await installComputerUseRuntime();
       if (!installResult.success) {

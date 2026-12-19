@@ -239,7 +239,10 @@ class ThemeService {
     }
 
     if (preferredAppearance) {
-      const compatibleTheme = this.resolveThemeForAppearance(preferredAppearance);
+      const compatibleTheme = this.resolveThemeForAppearance(
+        preferredAppearance,
+        this.defaultThemeId,
+      );
       if (compatibleTheme) return compatibleTheme.meta.id;
     }
 
@@ -303,6 +306,13 @@ class ThemeService {
       : undefined;
     if (preferredTheme?.meta.appearance === appearance) {
       return preferredTheme;
+    }
+    if (preferredTheme) {
+      const familyMatch = allThemes.find(theme => (
+        theme.meta.family === preferredTheme.meta.family
+        && theme.meta.appearance === appearance
+      ));
+      if (familyMatch) return familyMatch;
     }
     return allThemes.find(theme => theme.meta.appearance === appearance);
   }

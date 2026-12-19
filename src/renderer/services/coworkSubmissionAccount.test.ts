@@ -1,12 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { UsageEntry } from '../../shared/analytics/usage';
+import {
+  EnterpriseSensitiveDataSubmissionCode,
+  SensitiveDataAction,
+} from '../../shared/enterpriseAccount/sensitiveDataPolicy';
 import { store } from '../store';
 import { resetAccountSessionData } from '../store/accountSessionBoundary';
 import { invalidateAuthAccountContext } from '../store/slices/authSlice';
 import { setCurrentSession, setStreaming } from '../store/slices/coworkSlice';
 import { type CoworkSession, CoworkSessionStatusValue } from '../types/cowork';
 import { coworkService } from './cowork';
+import {
+  getEnterpriseSensitiveDataPrompt,
+  resetEnterpriseSensitiveDataPromptForTests,
+  resolveEnterpriseSensitiveDataPrompt,
+} from './enterpriseSensitiveDataPrompt';
 import { beginTaskSubmission, finishTaskSubmission } from './usageAnalytics';
 
 vi.mock('./i18n', () => ({ i18nService: { t: (key: string) => key } }));
@@ -33,10 +42,15 @@ beforeEach(() => {
   coworkService.destroy();
   store.dispatch(resetAccountSessionData());
   vi.clearAllMocks();
+  resetEnterpriseSensitiveDataPromptForTests();
   vi.mocked(beginTaskSubmission).mockReturnValue({ taskId: 'task', turnId: 'turn', entry: UsageEntry.Direct });
 });
 
-afterEach(() => { coworkService.destroy(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  coworkService.destroy();
+  resetEnterpriseSensitiveDataPromptForTests();
+  vi.unstubAllGlobals();
+});
 
 describe('account-bound task submissions', () => {
   test('sends local picker information and usage context together', async () => {
@@ -88,6 +102,214 @@ describe('account-bound task submissions', () => {
     await expect(coworkService.startSession({ prompt: 'Start' })).rejects.toThrow('Disconnected');
     expect(store.getState().cowork.isStreaming).toBe(false);
     expect(finishTaskSubmission).toHaveBeenCalledWith(expect.any(Object), undefined, expect.any(Error));
+  });
+
+  test('pauses a sensitive start behind one confirmation and retries with the approval', async () => {
+    const challenge = {
+      token: 'one-time-token',
+      matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+      allowedActions: [SensitiveDataAction.Allow, SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+    };
+    const startSession = vi.fn()
+      .mockResolvedValueOnce({
+        success: false,
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        error: 'sensitive confirmation required',
+        enterpriseSensitiveData: challenge,
+      })
+      .mockResolvedValueOnce({ success: true, session: session() });
+    vi.stubGlobal('window', { electron: { cowork: { startSession } } });
+
+    const pending = coworkService.startSession({ prompt: '分析 AKID12345678' });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).toEqual(challenge));
+    expect(startSession).toHaveBeenCalledTimes(1);
+    resolveEnterpriseSensitiveDataPrompt(SensitiveDataAction.Redact);
+    await expect(pending).resolves.toMatchObject({ success: true, session: { id: 'session-1' } });
+    expect(startSession).toHaveBeenCalledTimes(2);
+    expect(startSession.mock.calls[1]?.[0]).toMatchObject({
+      prompt: '分析 AKID12345678',
+      enterpriseSensitiveDataApproval: {
+        token: 'one-time-token',
+        action: SensitiveDataAction.Redact,
+      },
+    });
+    expect(startSession.mock.calls[1]?.[0].submissionId).toBe(
+      startSession.mock.calls[0]?.[0].submissionId,
+    );
+  });
+
+  test('cancelling a sensitive-data confirmation sends nothing and leaves the app idle', async () => {
+    const startSession = vi.fn().mockResolvedValueOnce({
+      success: false,
+      code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+      error: 'sensitive confirmation required',
+      enterpriseSensitiveData: {
+        token: 'cancel-token',
+        matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+        allowedActions: [SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+      },
+    });
+    vi.stubGlobal('window', { electron: { cowork: { startSession } } });
+    const pending = coworkService.startSession({ prompt: 'AKID12345678' });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).not.toBeNull());
+    resolveEnterpriseSensitiveDataPrompt(null);
+    await expect(pending).resolves.toEqual({ success: false, session: null });
+    expect(startSession).toHaveBeenCalledTimes(1);
+    expect(store.getState().cowork.isStreaming).toBe(false);
+  });
+
+  test('resumes a paused continuation only after the sensitive-data choice', async () => {
+    const challenge = {
+      token: 'continue-token',
+      matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+      allowedActions: [SensitiveDataAction.Allow, SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+    };
+    const continueSession = vi.fn()
+      .mockResolvedValueOnce({
+        success: false,
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        error: 'sensitive confirmation required',
+        enterpriseSensitiveData: challenge,
+      })
+      .mockResolvedValueOnce({ success: true });
+    vi.stubGlobal('window', { electron: { cowork: { continueSession } } });
+    store.dispatch(setCurrentSession(session()));
+
+    const pending = coworkService.continueSession({
+      sessionId: 'session-1',
+      prompt: '继续分析 AKID12345678',
+    });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).toEqual(challenge));
+    expect(store.getState().cowork.isStreaming).toBe(false);
+    resolveEnterpriseSensitiveDataPrompt(SensitiveDataAction.Allow);
+    await expect(pending).resolves.toBe(true);
+    expect(continueSession).toHaveBeenCalledTimes(2);
+    expect(continueSession.mock.calls[1]?.[0]).toMatchObject({
+      sessionId: 'session-1',
+      prompt: '继续分析 AKID12345678',
+      enterpriseSensitiveDataApproval: {
+        token: 'continue-token',
+        action: SensitiveDataAction.Allow,
+      },
+    });
+    expect(continueSession.mock.calls[1]?.[0].submissionId).toBe(
+      continueSession.mock.calls[0]?.[0].submissionId,
+    );
+  });
+
+  test('routes active-turn steer through the same sensitive-data confirmation', async () => {
+    const challenge = {
+      token: 'steer-token',
+      matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+      allowedActions: [SensitiveDataAction.Allow, SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+    };
+    const submitSteer = vi.fn()
+      .mockResolvedValueOnce({
+        success: false,
+        status: 'rejected',
+        clientSteerId: 'steer-1',
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        enterpriseSensitiveData: challenge,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        status: 'accepted',
+        clientSteerId: 'steer-1',
+      });
+    vi.stubGlobal('window', { electron: { cowork: { submitSteer } } });
+
+    const pending = coworkService.submitSteer({
+      sessionId: 'session-1',
+      text: '改用 AKID12345678 这个密钥',
+      clientSteerId: 'steer-1',
+    });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).toEqual(challenge));
+    resolveEnterpriseSensitiveDataPrompt(SensitiveDataAction.Redact);
+    await expect(pending).resolves.toBe(true);
+    expect(submitSteer).toHaveBeenCalledTimes(2);
+    expect(submitSteer.mock.calls[1]?.[0]).toMatchObject({
+      sessionId: 'session-1',
+      text: '改用 AKID12345678 这个密钥',
+      clientSteerId: 'steer-1',
+      enterpriseSensitiveDataApproval: {
+        token: 'steer-token',
+        action: SensitiveDataAction.Redact,
+      },
+    });
+  });
+
+  test('routes a Btw side question through sensitive-data confirmation', async () => {
+    const challenge = {
+      token: 'btw-token',
+      matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+      allowedActions: [SensitiveDataAction.Allow, SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+    };
+    const submitBtw = vi.fn()
+      .mockResolvedValueOnce({
+        success: false,
+        runId: 'btw-1',
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        enterpriseSensitiveData: challenge,
+      })
+      .mockResolvedValueOnce({ success: true, runId: 'btw-1' });
+    vi.stubGlobal('window', { electron: { cowork: {
+      submitBtw,
+      onStreamBtwResult: vi.fn(() => () => {}),
+    } } });
+
+    const pending = coworkService.submitBtw({
+      sessionId: 'session-1',
+      question: '解释 AKID12345678',
+      runId: 'btw-1',
+    });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).toEqual(challenge));
+    resolveEnterpriseSensitiveDataPrompt(SensitiveDataAction.Redact);
+    await expect(pending).resolves.toBe(true);
+    expect(submitBtw).toHaveBeenCalledTimes(2);
+    expect(submitBtw.mock.calls[1]?.[0]).toMatchObject({
+      sessionId: 'session-1',
+      runId: 'btw-1',
+      question: '解释 AKID12345678',
+      enterpriseSensitiveDataApproval: {
+        token: 'btw-token',
+        action: SensitiveDataAction.Redact,
+      },
+    });
+  });
+
+  test('routes an edited-message resend through sensitive-data confirmation', async () => {
+    const challenge = {
+      token: 'edit-token',
+      matches: [{ ruleId: 'company-key', displayName: '企业访问密钥', count: 1 }],
+      allowedActions: [SensitiveDataAction.Allow, SensitiveDataAction.Redact, SensitiveDataAction.Deny],
+    };
+    const editMessage = vi.fn()
+      .mockResolvedValueOnce({
+        success: false,
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        enterpriseSensitiveData: challenge,
+      })
+      .mockResolvedValueOnce({ success: false, error: 'policy retry completed' });
+    vi.stubGlobal('window', { electron: { cowork: { editMessage } } });
+
+    const pending = coworkService.editMessage({
+      sessionId: 'session-1',
+      messageId: 'message-1',
+      prompt: '修正 AKID12345678',
+    });
+    await vi.waitFor(() => expect(getEnterpriseSensitiveDataPrompt()).toEqual(challenge));
+    resolveEnterpriseSensitiveDataPrompt(SensitiveDataAction.Redact);
+    await expect(pending).resolves.toEqual({ success: false, error: 'policy retry completed' });
+    expect(editMessage).toHaveBeenCalledTimes(2);
+    expect(editMessage.mock.calls[1]?.[0]).toMatchObject({
+      sessionId: 'session-1',
+      messageId: 'message-1',
+      prompt: '修正 AKID12345678',
+      enterpriseSensitiveDataApproval: {
+        token: 'edit-token',
+        action: SensitiveDataAction.Redact,
+      },
+    });
   });
 });
 

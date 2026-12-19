@@ -33,6 +33,7 @@ import {
   normalizeBrowserWebAccessConfig,
 } from '../../shared/browserWebAccess/constants';
 import type { BrowserPasskeyRequest } from '../../shared/browserWebAccess/passkeys';
+import { SandboxRuleAction } from '../../shared/enterpriseAccount/sandboxPolicy';
 import {
   AgentBrowserCredentialLogin,
 } from '../browserCredentials/agentBrowserCredentialLogin';
@@ -47,6 +48,7 @@ import {
   ManualCredentialCaptureService,
 } from '../browserCredentials/manualCredentialCaptureService';
 import { BrowserPasskeyService } from '../browserPasskeys/browserPasskeyService';
+import { t } from '../i18n';
 import {
   resolveAgentBrowserHibernateTiming,
   selectAgentBrowserPagesToHibernate,
@@ -172,6 +174,15 @@ type AgentBrowserHostDeps = {
   resolveSessionKey: (sessionId?: string) => string | undefined;
   getLanguage: () => string;
   manualCredentialPreloadPath?: string;
+  isBrowserControlAllowed?: () => boolean;
+  authorizeNetworkAccess?: (
+    url: string,
+    options: { sessionId?: string; signal?: AbortSignal },
+  ) => Promise<{ allowed: boolean; reason?: string }>;
+  getNetworkDecision?: (url: string) => {
+    action: typeof SandboxRuleAction[keyof typeof SandboxRuleAction];
+    reason: string;
+  } | null;
 };
 
 const textResult = (
@@ -390,6 +401,17 @@ export class AgentBrowserHost {
         callback({ requestHeaders: { ...details.requestHeaders, [USER_AGENT_HEADER]: chromeUserAgent } });
       },
     );
+    this.browserSession.webRequest.onBeforeRequest(
+      { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+      (details, callback) => {
+        void this.authorizeNetworkAccess(details.url)
+          .then(result => callback({ cancel: !result.allowed }))
+          .catch(error => {
+            console.warn('[AgentBrowserHost] Enterprise network policy check failed:', error);
+            callback({ cancel: true });
+          });
+      },
+    );
     this.browserSession.setPermissionCheckHandler((_webContents, permission) => !DENIED_PERMISSION_CHECKS.has(permission));
     this.browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
       callback(false);
@@ -564,7 +586,7 @@ export class AgentBrowserHost {
     this.assertCredentialLoginInactive();
     this.clearCredentialLoginStatus();
     const selected = this.getSelectedPage();
-    if (!selected) throw new Error('No LobsterAI browser page is open.');
+    if (!selected) throw new Error('No Cogwork browser page is open.');
     if (!selected.view || selected.view.webContents.isDestroyed?.()) {
       this.ensurePageAwake(selected);
     } else {
@@ -576,7 +598,7 @@ export class AgentBrowserHost {
   stop(): AgentBrowserHostState {
     this.assertCredentialLoginInactive();
     const selected = this.getSelectedPage();
-    if (!selected) throw new Error('No LobsterAI browser page is open.');
+    if (!selected) throw new Error('No Cogwork browser page is open.');
     if (selected.view && !selected.view.webContents.isDestroyed?.()) {
       selected.view.webContents.stop();
     }
@@ -688,9 +710,13 @@ export class AgentBrowserHost {
   }
 
   async handleToolRequest(request: BrowserToolRequest, sourceSessionId?: string): Promise<BrowserToolResponse> {
+    if (this.deps.isBrowserControlAllowed?.() === false) {
+      return errorResult(t('enterpriseBrowserControlDisabled'));
+    }
+    if (sourceSessionId?.trim()) this.activeSessionId = sourceSessionId.trim();
     const config = normalizeBrowserWebAccessConfig(this.deps.getBrowserConfig());
     if (config.displayMode !== BrowserDisplayMode.InApp) {
-      return errorResult('The LobsterAI in-app browser mode is not enabled.');
+      return errorResult('The Cogwork in-app browser mode is not enabled.');
     }
     if (this.credentialLogin.isActive && request.tool !== BrowserMcpTool.LoginWithSavedCredential) {
       return errorResult('A secure saved-credential sign-in is in progress. Wait for it to finish.');
@@ -834,7 +860,7 @@ export class AgentBrowserHost {
         this.pressKey(await this.resolveLivePage(args.pageId), readString(args.key));
         return textResult('Key pressed.');
       case BrowserMcpTool.ResizePage:
-        return textResult('The in-app browser size is controlled by the LobsterAI panel.');
+        return textResult('The in-app browser size is controlled by the Cogwork panel.');
       case BrowserMcpTool.HandleDialog:
         await this.handleDialog(await this.resolveLivePage(args.pageId), readString(args.action), readString(args.promptText));
         return textResult('Dialog handled.');
@@ -874,7 +900,7 @@ export class AgentBrowserHost {
         };
       }
       default:
-        throw new Error(`Unsupported LobsterAI browser tool: ${tool}`);
+        throw new Error(`Unsupported Cogwork browser tool: ${tool}`);
     }
   }
 
@@ -1034,7 +1060,7 @@ export class AgentBrowserHost {
     const preventBlockedNavigation = (event: Electron.Event, targetUrl: string) => {
       if (!this.isAllowedUrl(targetUrl)) {
         event.preventDefault();
-        this.lastError = 'Navigation was blocked by the LobsterAI browser access policy.';
+        this.lastError = 'Navigation was blocked by the Cogwork browser access policy.';
         emit();
       }
     };
@@ -1042,6 +1068,9 @@ export class AgentBrowserHost {
     webContents.on('will-redirect', preventBlockedNavigation);
     webContents.setWindowOpenHandler(({ url, referrer, postBody }) => {
       if (!this.isAllowedUrl(url)) return { action: BrowserWindowOpenAction.Deny };
+      if (this.deps.getNetworkDecision?.(url)?.action === SandboxRuleAction.Deny) {
+        return { action: BrowserWindowOpenAction.Deny };
+      }
       return {
         action: BrowserWindowOpenAction.Allow,
         overrideBrowserWindowOptions: { webPreferences: this.getPageWebPreferences() },
@@ -1110,7 +1139,11 @@ export class AgentBrowserHost {
     type: string = AgentBrowserNavigation.Url,
   ): Promise<void> {
     if (!this.isAllowedUrl(url)) {
-      throw new Error('Navigation was blocked by the LobsterAI browser access policy.');
+      throw new Error('Navigation was blocked by the Cogwork browser access policy.');
+    }
+    const networkAuthorization = await this.authorizeNetworkAccess(url);
+    if (!networkAuthorization.allowed) {
+      throw new Error(networkAuthorization.reason || 'Enterprise network policy blocked this navigation.');
     }
     this.clearCredentialLoginStatus();
     this.lastError = undefined;
@@ -1207,6 +1240,21 @@ export class AgentBrowserHost {
       url,
       normalizeBrowserWebAccessConfig(this.deps.getBrowserConfig()),
     );
+  }
+
+  private async authorizeNetworkAccess(url: string): Promise<{ allowed: boolean; reason?: string }> {
+    if (!this.deps.authorizeNetworkAccess || url === DEFAULT_PAGE_URL) return { allowed: true };
+    let protocol = '';
+    try {
+      protocol = new URL(url).protocol;
+    } catch {
+      return { allowed: true };
+    }
+    if (!['http:', 'https:', 'ws:', 'wss:'].includes(protocol)) return { allowed: true };
+    return this.deps.authorizeNetworkAccess(url, {
+      sessionId: this.activeSessionId,
+      signal: this.lifetime.signal,
+    });
   }
 
   private refreshProxy(): void {
@@ -1687,7 +1735,7 @@ export class AgentBrowserHost {
     options?: { skipRestoreLoad?: boolean },
   ): Promise<LiveBrowserPage> {
     const pageId = readPageId(value) ?? this.selectedPageId;
-    if (!pageId) throw new Error('No LobsterAI browser page is open.');
+    if (!pageId) throw new Error('No Cogwork browser page is open.');
     const page = this.requireExistingPage(pageId);
     const livePage = this.ensurePageAwake(page, options);
     if (livePage.restorePromise) {
@@ -1775,7 +1823,7 @@ export class AgentBrowserHost {
 
   private requireSelectedPage(): LiveBrowserPage {
     const page = this.getSelectedPage();
-    if (!page) throw new Error('No LobsterAI browser page is open.');
+    if (!page) throw new Error('No Cogwork browser page is open.');
     return this.ensurePageAwake(page);
   }
 

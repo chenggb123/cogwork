@@ -91,8 +91,9 @@ export default function HomePptCreation({ active, embedded = false, browseAllTri
     </>}
     {showAll && catalog?.enabled && <Modal onClose={() => setShowAll(false)} onEscape={() => setShowAll(false)}
       overlayClassName={selected || coverExample ? 'hidden' : undefined}
-      className="non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-3xl border border-border bg-surface shadow-modal">
-      <div role="dialog" aria-modal="true" aria-labelledby="ppt-catalog-title" className="flex max-h-[90vh] flex-col">
+      ariaLabelledby="ppt-catalog-title"
+      className="modal-content non-draggable w-[min(1040px,94vw)] overflow-hidden rounded-2xl border border-border bg-surface shadow-modal">
+      <div className="flex max-h-[90vh] flex-col">
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-5"><div><h2 id="ppt-catalog-title" className="text-xl font-semibold text-foreground">{t('pptCreationHeading')}</h2><p className="mt-1 text-sm text-foreground/70">{t('pptCreationGalleryHint')}</p></div><button type="button" onClick={() => setShowAll(false)} aria-label={t('close')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><XMarkIcon aria-hidden="true" className="h-5 w-5" /></button></div>
         <div className="scrollbar-hidden min-h-0 overflow-y-auto overscroll-contain p-5 md:p-6">{gallery(true)}</div>
       </div>

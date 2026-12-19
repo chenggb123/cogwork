@@ -1,16 +1,25 @@
 import {
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
-  BellSlashIcon,
-  CheckIcon,
+  ChevronRightIcon,
 } from '@heroicons/react/24/outline';
+import {
+  buildManagedSessionKey,
+  parseManagedSessionKey,
+} from '@shared/cowork/managedSessionKey';
 import { isPopoGroupDelivery, isPopoMentionUid } from '@shared/im/popoMentions';
-import { isWeixinChannel } from '@shared/im/weixin';
 import { PlatformRegistry } from '@shared/platform';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
-import { DeliveryMode, PayloadKind, ScheduleKind, SessionTarget, WakeMode } from '../../../scheduledTask/constants';
+import {
+  DeliveryMode,
+  PayloadKind,
+  ScheduleKind,
+  SessionReuseMode,
+  SessionTarget,
+  WakeMode,
+} from '../../../scheduledTask/constants';
 import type {
   ScheduledTask,
   ScheduledTaskChannelOption,
@@ -22,9 +31,11 @@ import { i18nService } from '../../services/i18n';
 import { scheduledTaskService } from '../../services/scheduledTask';
 import { RootState } from '../../store';
 import type { Model } from '../../store/slices/modelSlice';
+import type { CoworkSession, CoworkSessionSummary } from '../../types/cowork';
 import { resolveOpenClawModelRef, toOpenClawModelRef } from '../../utils/openclawModelRef';
 import Modal from '../common/Modal';
 import ModelSelector from '../ModelSelector';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import {
   getDeliveryAnalyticsParams,
   getFormScheduleAnalyticsParams,
@@ -34,13 +45,19 @@ import {
   serializeAnalyticsList,
 } from './analytics';
 import ScheduledTaskTemplatePickerModal from './ScheduledTaskTemplatePickerModal';
+import TaskExecutionTargetMenu, { TaskExecutionTarget } from './TaskExecutionTargetMenu';
+import {
+  TaskFormCard,
+  TaskFormRow,
+} from './TaskFormControls';
+import TaskFormScheduleSection from './TaskFormScheduleSection';
+import TaskLinkedSessionRow from './TaskLinkedSessionRow';
+import TaskNotificationFields from './TaskNotificationFields';
 import { SCHEDULED_TASK_TEMPLATES, type ScheduledTaskTemplate } from './taskTemplates';
 import {
   channelOptionMatchesSelection,
-  conversationOptionMatchesValue,
-  formatChannelOptionLabel,
-  formatConversationOptionLabel,
-  formatDeliveryTarget,
+  formatDateTimeMinute,
+  formatNextRunRelative,
   formatScheduleLabel,
   pickDefaultConversation,
   type PlanType,
@@ -54,6 +71,8 @@ interface TaskFormProps {
   onCancel: () => void;
   onSaved: (newTaskId?: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  embedded?: boolean;
+  onOpenLinkedSession?: (sessionId: string) => void;
 }
 
 interface CronBuilder {
@@ -124,7 +143,10 @@ function isBuilderCompatibleCron(builder: CronBuilder): boolean {
 interface FormState {
   name: string;
   description: string;
+  executionTarget: TaskExecutionTarget;
+  linkedSessionId: string;
   planType: PlanType;
+  interval: number;
   year: number;
   month: number;
   day: number;
@@ -160,7 +182,10 @@ function nowDefaults() {
 const DEFAULT_FORM_STATE: FormState = {
   name: '',
   description: '',
+  executionTarget: TaskExecutionTarget.Reuse,
+  linkedSessionId: '',
   planType: 'daily',
+  interval: 1,
   ...nowDefaults(),
   weekdays: [1, 2, 3, 4, 5],
   monthDay: 1,
@@ -188,6 +213,27 @@ function isIMChannel(channel: string): boolean {
   return PlatformRegistry.isIMChannel(channel);
 }
 
+const toLinkableSessionSummary = (session: CoworkSession): CoworkSessionSummary => ({
+  id: session.id,
+  title: session.title,
+  scheduledTaskId: session.scheduledTaskId,
+  status: session.status,
+  pinned: session.pinned,
+  pinOrder: session.pinOrder ?? null,
+  cwd: session.cwd,
+  agentId: session.agentId,
+  imPlatform: session.imPlatform ?? null,
+  source: session.source ?? null,
+  parentSessionId: session.parentSessionId ?? null,
+  parentSessionTitle: session.parentSessionTitle ?? null,
+  forkedAt: session.forkedAt ?? null,
+  forkMode: session.forkMode,
+  forkGitBranch: session.forkGitBranch ?? null,
+  goal: session.goal ?? null,
+  createdAt: session.createdAt,
+  updatedAt: session.updatedAt,
+});
+
 function applyScheduledTaskTemplate(form: FormState, template: ScheduledTaskTemplate): FormState {
   const dateDefaults = nowDefaults();
   return {
@@ -195,6 +241,7 @@ function applyScheduledTaskTemplate(form: FormState, template: ScheduledTaskTemp
     ...dateDefaults,
     name: i18nService.t(template.titleKey),
     planType: template.schedule.planType,
+    interval: 1,
     hour: template.schedule.hour,
     minute: template.schedule.minute,
     second: 0,
@@ -228,19 +275,33 @@ export function createScheduledTaskFormState(
   const taskModelRef = task.payload.kind === PayloadKind.AgentTurn
     ? (task.payload.model?.trim() || fallbackModelRef)
     : '';
+  const linkedSessionKey = task.sessionTarget === SessionTarget.Main
+    ? parseManagedSessionKey(task.sessionKey)
+    : null;
 
   return {
     name: task.name,
     description: task.description,
+    executionTarget: linkedSessionKey
+      ? TaskExecutionTarget.Linked
+      : task.sessionMode === SessionReuseMode.NewEachRun
+        ? TaskExecutionTarget.Fresh
+        : TaskExecutionTarget.Reuse,
+    linkedSessionId: linkedSessionKey?.sessionId ?? '',
     planType: planInfo.planType,
+    interval: planInfo.interval ?? 1,
     year: planInfo.year,
     month: planInfo.month,
     day: planInfo.day,
     hour: planInfo.hour,
     minute: planInfo.minute,
     second: planInfo.second,
-    weekdays: planInfo.weekdays,
-    monthDay: planInfo.monthDay,
+    weekdays: planInfo.planType === 'weekly'
+      ? planInfo.weekdays
+      : [...DEFAULT_FORM_STATE.weekdays],
+    monthDay: planInfo.planType === 'monthly'
+      ? planInfo.monthDay
+      : DEFAULT_FORM_STATE.monthDay,
     payloadText: task.payload.kind === PayloadKind.SystemEvent ? task.payload.text : task.payload.message,
     notifyChannel: task.delivery.channel || 'none',
     notifyTo: task.delivery.to || '',
@@ -257,6 +318,7 @@ export function createScheduledTaskFormState(
 export function serializeScheduleFormState(form: FormState): string {
   return JSON.stringify({
     planType: form.planType,
+    interval: form.interval,
     year: form.year,
     month: form.month,
     day: form.day,
@@ -292,6 +354,13 @@ export function resolveSubmittedSchedule(
 }
 
 function buildScheduleInput(form: FormState): ScheduledTaskInput['schedule'] {
+  const applyTimezone = (
+    schedule: ScheduledTaskInput['schedule'] & { kind: typeof ScheduleKind.Cron },
+  ): ScheduledTaskInput['schedule'] => {
+    const tz = form.cronTz.trim();
+    return tz ? { ...schedule, tz } : schedule;
+  };
+
   if (form.planType === 'once') {
     const date = new Date(form.year, form.month - 1, form.day, form.hour, form.minute, form.second);
     return { kind: ScheduleKind.At, at: date.toISOString() };
@@ -314,19 +383,21 @@ function buildScheduleInput(form: FormState): ScheduledTaskInput['schedule'] {
   const hr = String(form.hour);
 
   if (form.planType === 'hourly') {
-    return { kind: ScheduleKind.Cron, expr: `${min} * * * *` };
+    const hourField = form.interval > 1 ? `*/${form.interval}` : '*';
+    return applyTimezone({ kind: ScheduleKind.Cron, expr: `${min} ${hourField} * * *` });
   }
 
   if (form.planType === 'daily') {
-    return { kind: ScheduleKind.Cron, expr: `${min} ${hr} * * *` };
+    const domField = form.interval > 1 ? `*/${form.interval}` : '*';
+    return applyTimezone({ kind: ScheduleKind.Cron, expr: `${min} ${hr} ${domField} * *` });
   }
 
   if (form.planType === 'weekly') {
     const dowField = [...form.weekdays].sort((a, b) => a - b).join(',');
-    return { kind: ScheduleKind.Cron, expr: `${min} ${hr} * * ${dowField}` };
+    return applyTimezone({ kind: ScheduleKind.Cron, expr: `${min} ${hr} * * ${dowField}` });
   }
 
-  return { kind: ScheduleKind.Cron, expr: `${min} ${hr} ${form.monthDay} * *` };
+  return applyTimezone({ kind: ScheduleKind.Cron, expr: `${min} ${hr} ${form.monthDay} * *` });
 }
 
 const WEEKDAY_KEYS = [
@@ -339,8 +410,8 @@ const WEEKDAY_KEYS = [
   'scheduledTasksFormWeekSat',
 ] as const;
 
-const formPageClass = 'px-6 py-4 sm:px-8 lg:px-10';
-const formContentClass = 'mx-auto w-full max-w-[760px]';
+const fullPageFormClass = 'px-6 py-4 sm:px-8 lg:px-10';
+const fullContentFormClass = 'mx-auto w-full max-w-[760px]';
 
 // Returns the human-readable cron description, or null if the expression is
 // syntactically invalid (wrong number of fields, parse error).
@@ -378,6 +449,8 @@ const TaskForm: React.FC<TaskFormProps> = ({
   onCancel,
   onSaved,
   onDirtyChange,
+  embedded = false,
+  onOpenLinkedSession,
 }) => {
   const availableModels = useSelector((state: RootState) => state.model.availableModels);
   const defaultSelectedModel = useSelector((state: RootState) => state.model.defaultSelectedModel);
@@ -404,6 +477,8 @@ const TaskForm: React.FC<TaskFormProps> = ({
   });
   const [conversations, setConversations] = useState<ScheduledTaskConversationOption[]>([]);
   const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [linkableSessions, setLinkableSessions] = useState<CoworkSessionSummary[]>([]);
+  const [linkableSessionsLoading, setLinkableSessionsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [cronPreview, setCronPreview] = useState<
@@ -416,6 +491,48 @@ const TaskForm: React.FC<TaskFormProps> = ({
   );
   const [payloadEditorOpen, setPayloadEditorOpen] = useState(false);
   const payloadEditorTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const initialLinkedSessionId = task?.sessionTarget === SessionTarget.Main
+    ? (parseManagedSessionKey(task.sessionKey)?.sessionId ?? '')
+    : '';
+
+  useEffect(() => {
+    let cancelled = false;
+    const coworkApi = window.electron?.cowork;
+    if (!coworkApi?.listSessions) return undefined;
+    setLinkableSessionsLoading(true);
+    void coworkApi.listSessions({
+      limit: 100,
+      offset: 0,
+      pinnedFirst: true,
+    }).then(async (result) => {
+      if (cancelled) return;
+      let sessions = (result.success && result.sessions ? result.sessions : [])
+        .filter(session => !session.scheduledTaskId);
+      if (
+        initialLinkedSessionId
+        && !sessions.some(session => session.id === initialLinkedSessionId)
+        && coworkApi.getSession
+      ) {
+        try {
+          const linkedResult = await coworkApi.getSession(initialLinkedSessionId);
+          if (!cancelled && linkedResult?.success && linkedResult.session) {
+            sessions = [toLinkableSessionSummary(linkedResult.session), ...sessions];
+          }
+        } catch {
+          // The linked conversation may have been deleted; keep the remaining choices.
+        }
+      }
+      if (!cancelled) {
+        setLinkableSessions(sessions);
+        setLinkableSessionsLoading(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setLinkableSessionsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialLinkedSessionId]);
 
   useEffect(() => {
     if (!payloadEditorOpen) return;
@@ -631,6 +748,17 @@ const TaskForm: React.FC<TaskFormProps> = ({
     if (!form.name.trim()) {
       nextErrors.name = i18nService.t('scheduledTasksFormValidationNameRequired');
     }
+    if (form.executionTarget === TaskExecutionTarget.Linked) {
+      if (!form.linkedSessionId) {
+        nextErrors.linkedSessionId = i18nService.t(
+          'scheduledTasksFormValidationLinkedSessionRequired',
+        );
+      } else if (!linkableSessions.some(session => session.id === form.linkedSessionId)) {
+        nextErrors.linkedSessionId = i18nService.t(
+          'scheduledTasksFormValidationLinkedSessionUnavailable',
+        );
+      }
+    }
     if (!form.payloadText.trim()) {
       nextErrors.payloadText = i18nService.t('scheduledTasksFormValidationPromptRequired');
     }
@@ -675,6 +803,15 @@ const TaskForm: React.FC<TaskFormProps> = ({
       nextErrors.schedule = i18nService.t('scheduledTasksFormValidationTimeRequired');
     }
 
+    if (
+      !isAdvanced &&
+      !isCron &&
+      (form.planType === 'hourly' || form.planType === 'daily') &&
+      (!Number.isSafeInteger(form.interval) || form.interval < 1)
+    ) {
+      nextErrors.schedule = i18nService.t('scheduledTasksFormValidationIntervalPositive');
+    }
+
     if (form.planType === 'weekly' && form.weekdays.length === 0) {
       nextErrors.schedule = i18nService.t('scheduledTasksFormValidationWeekdayRequired');
     }
@@ -694,6 +831,31 @@ const TaskForm: React.FC<TaskFormProps> = ({
     const validationErrors = validate();
     const validationErrorKeys = Object.keys(validationErrors);
     if (validationErrorKeys.length > 0) {
+      window.setTimeout(() => {
+        const targetId = validationErrors.name
+          ? 'scheduled-task-name'
+          : validationErrors.linkedSessionId
+            ? 'scheduled-task-linked-session'
+            : validationErrors.payloadText
+              ? 'scheduled-task-instruction'
+              : validationErrors.modelId
+                ? 'scheduled-task-model-section'
+                : validationErrors.schedule
+                  ? 'scheduled-task-schedule-section'
+                  : 'scheduled-task-notify-section';
+        const container = document.getElementById(targetId);
+        const target = container?.matches('input, textarea, button, select')
+          ? container
+          : container?.querySelector<HTMLElement>('button, input, textarea, select')
+            ?? container;
+        if (!target) return;
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({
+          block: 'center',
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+        target.focus({ preventScroll: true });
+      }, 0);
       reportScheduledTaskAction('validation_failed', {
         source: 'scheduled_task_form',
         errorFields: validationErrorKeys.join(','),
@@ -717,6 +879,9 @@ const TaskForm: React.FC<TaskFormProps> = ({
         ...buildFormAnalyticsParams(form, schedule.kind),
       });
 
+      const existingAgentPayload = task?.payload.kind === PayloadKind.AgentTurn
+        ? task.payload
+        : null;
       const payload: ScheduledTaskInput['payload'] = isSystemEventTask
         ? {
             kind: PayloadKind.SystemEvent,
@@ -726,16 +891,46 @@ const TaskForm: React.FC<TaskFormProps> = ({
             kind: PayloadKind.AgentTurn,
             message: form.payloadText.trim(),
             model: form.modelId,
+            ...(existingAgentPayload?.timeoutSeconds !== undefined
+              ? { timeoutSeconds: existingAgentPayload.timeoutSeconds }
+              : {}),
+            ...(existingAgentPayload?.workingDirectory
+              ? { workingDirectory: existingAgentPayload.workingDirectory }
+              : {}),
           };
+      const isLinkedExecution = form.executionTarget === TaskExecutionTarget.Linked;
+      const linkedSession = isLinkedExecution
+        ? linkableSessions.find(session => session.id === form.linkedSessionId)
+        : undefined;
+      const linkedAgentId = linkedSession?.agentId?.trim() || task?.agentId || undefined;
+      const legacyTaskBinding = !initialLinkedSessionId && task?.sessionKey ? task : null;
+      const resolvedSessionTarget = isLinkedExecution
+        ? SessionTarget.Main
+        : legacyTaskBinding
+          ? legacyTaskBinding.sessionTarget
+          : SessionTarget.Isolated;
+      const resolvedSessionKey = isLinkedExecution && linkedSession
+        ? buildManagedSessionKey(linkedSession.id, linkedAgentId)
+        : legacyTaskBinding
+          ? legacyTaskBinding.sessionKey
+          : null;
+      const resolvedSessionMode = form.executionTarget === TaskExecutionTarget.Fresh
+        ? SessionReuseMode.NewEachRun
+        : SessionReuseMode.Reuse;
 
       const input: ScheduledTaskInput = {
         name: form.name.trim(),
-        description: '',
-        enabled: true,
+        description: task?.description ?? '',
+        enabled: task?.enabled ?? true,
         schedule,
-        sessionTarget: SessionTarget.Isolated,
-        wakeMode: WakeMode.Now,
+        sessionTarget: resolvedSessionTarget,
+        sessionMode: resolvedSessionMode,
+        wakeMode: task?.wakeMode ?? WakeMode.Now,
         payload,
+        agentId: isLinkedExecution
+          ? (linkedAgentId ?? null)
+          : (task?.agentId ?? null),
+        sessionKey: resolvedSessionKey,
         delivery:
           form.notifyChannel === 'none'
             ? { mode: DeliveryMode.None }
@@ -782,44 +977,12 @@ const TaskForm: React.FC<TaskFormProps> = ({
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-neutral-500/40';
-  const textareaInputClass =
-    'w-full rounded-t-lg px-3 py-2 text-sm text-foreground focus:outline-none resize-none bg-transparent';
-  const labelClass = 'block text-[13px] font-medium leading-5 text-foreground/85 mb-1';
-  const errorClass = 'text-xs text-red-500 mt-1';
+  const errorClass = 'mt-1 text-xs text-red-600 dark:text-red-400';
   const hintClass = 'text-xs text-secondary mt-0.5';
 
   const handleModelChange = (model: Model | null) => {
     updateForm({ modelId: model ? toOpenClawModelRef(model) : '' });
   };
-
-  const timeValue = `${String(form.hour).padStart(2, '0')}:${String(form.minute).padStart(2, '0')}`;
-  const handleTimeChange = (value: string) => {
-    const [h, m] = value.split(':').map(Number);
-    if (!Number.isNaN(h) && !Number.isNaN(m)) {
-      updateForm({ hour: h, minute: m });
-    }
-  };
-
-  const renderPlanSelect = () => (
-    <select
-      value={form.planType}
-      onChange={event => updateForm({ planType: event.target.value as PlanType })}
-      className={`${inputClass} flex-1 min-w-0`}
-    >
-      <option value="once">{i18nService.t('scheduledTasksFormScheduleModeOnce')}</option>
-      <option value="hourly">{i18nService.t('scheduledTasksFormScheduleModeHourly')}</option>
-      <option value="daily">{i18nService.t('scheduledTasksFormScheduleModeDaily')}</option>
-      <option value="weekly">{i18nService.t('scheduledTasksFormScheduleModeWeekly')}</option>
-      <option value="monthly">{i18nService.t('scheduledTasksFormScheduleModeMonthly')}</option>
-      <option value="cron">
-        {i18nService.t(
-          'scheduledTasksFormScheduleModeCronCustom' as Parameters<typeof i18nService.t>[0],
-        )}
-      </option>
-    </select>
-  );
 
   const renderCronSection = () => {
     // Derive current cron expression from builder or raw input
@@ -841,46 +1004,45 @@ const TaskForm: React.FC<TaskFormProps> = ({
       }
     };
 
-    const fieldSelectClass = `rounded-md border border-border bg-surface px-1.5 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-neutral-500/40 flex-1 min-w-0`;
+    const fieldSelectClass = 'h-8 w-full min-w-0 rounded-md border border-border bg-surface px-1.5 text-xs text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/35';
 
     return (
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">{renderPlanSelect()}</div>
-
-        {/* Mode tabs */}
-        <div className="flex items-center gap-0 border border-border rounded-lg overflow-hidden w-fit">
-          <button
-            type="button"
-            onClick={handleSwitchToBuilder}
-            className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-              form.cronMode === 'builder'
-                ? 'bg-surface-raised text-foreground'
-                : 'bg-surface text-secondary hover:bg-surface-raised'
-            }`}
-          >
-            {i18nService.t(
-              'scheduledTasksFormCronModeBuilder' as Parameters<typeof i18nService.t>[0],
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleSwitchToRaw}
-            className={`px-2.5 py-1 text-xs font-medium transition-colors ${
-              form.cronMode === 'raw'
-                ? 'bg-surface-raised text-foreground'
-                : 'bg-surface text-secondary hover:bg-surface-raised'
-            }`}
-          >
-            {i18nService.t('scheduledTasksFormCronModeRaw' as Parameters<typeof i18nService.t>[0])}
-          </button>
+      <>
+        <div className="flex justify-end py-2">
+          <div className="inline-flex rounded-lg bg-surface-raised p-0.5">
+            <button
+              type="button"
+              onClick={handleSwitchToBuilder}
+              className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                form.cronMode === 'builder'
+                  ? 'bg-surface text-foreground shadow-sm'
+                  : 'text-secondary hover:text-foreground'
+              }`}
+            >
+              {i18nService.t(
+                'scheduledTasksFormCronModeBuilder' as Parameters<typeof i18nService.t>[0],
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleSwitchToRaw}
+              className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                form.cronMode === 'raw'
+                  ? 'bg-surface text-foreground shadow-sm'
+                  : 'text-secondary hover:text-foreground'
+              }`}
+            >
+              {i18nService.t('scheduledTasksFormCronModeRaw' as Parameters<typeof i18nService.t>[0])}
+            </button>
+          </div>
         </div>
 
         {form.cronMode === 'builder' ? (
-          <div className="rounded-lg border border-border bg-surface-raised/20 p-2.5 space-y-2">
+          <div className="space-y-3 py-3">
             {/* Field labels */}
             <div className="grid grid-cols-5 gap-1.5">
               {(['minute', 'hour', 'dom', 'month', 'dow'] as const).map(field => (
-                <div key={field} className="text-center text-xs text-secondary font-medium">
+                <div key={field} className="text-center text-[11px] font-medium text-secondary">
                   {i18nService.t(
                     `scheduledTasksFormCronField_${field}` as Parameters<typeof i18nService.t>[0],
                   )}
@@ -891,6 +1053,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
             <div className="grid grid-cols-5 gap-1.5">
               {/* Minute */}
               <select
+                aria-label={i18nService.t('scheduledTasksFormCronField_minute' as Parameters<typeof i18nService.t>[0])}
                 value={form.cronBuilder.minute}
                 onChange={e =>
                   updateForm({ cronBuilder: { ...form.cronBuilder, minute: e.target.value } })
@@ -911,6 +1074,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
               </select>
               {/* Hour */}
               <select
+                aria-label={i18nService.t('scheduledTasksFormCronField_hour' as Parameters<typeof i18nService.t>[0])}
                 value={form.cronBuilder.hour}
                 onChange={e =>
                   updateForm({ cronBuilder: { ...form.cronBuilder, hour: e.target.value } })
@@ -931,6 +1095,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
               </select>
               {/* DOM (day of month) */}
               <select
+                aria-label={i18nService.t('scheduledTasksFormCronField_dom' as Parameters<typeof i18nService.t>[0])}
                 value={form.cronBuilder.dom}
                 onChange={e =>
                   updateForm({ cronBuilder: { ...form.cronBuilder, dom: e.target.value } })
@@ -946,6 +1111,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
               </select>
               {/* Month */}
               <select
+                aria-label={i18nService.t('scheduledTasksFormCronField_month' as Parameters<typeof i18nService.t>[0])}
                 value={form.cronBuilder.month}
                 onChange={e =>
                   updateForm({ cronBuilder: { ...form.cronBuilder, month: e.target.value } })
@@ -961,6 +1127,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
               </select>
               {/* DOW (day of week) */}
               <select
+                aria-label={i18nService.t('scheduledTasksFormCronField_dow' as Parameters<typeof i18nService.t>[0])}
                 value={form.cronBuilder.dow}
                 onChange={e =>
                   updateForm({ cronBuilder: { ...form.cronBuilder, dow: e.target.value } })
@@ -978,13 +1145,13 @@ const TaskForm: React.FC<TaskFormProps> = ({
               </select>
             </div>
             {/* Generated expression preview */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-secondary font-mono bg-surface px-2 py-1 rounded border border-border flex-1 truncate">
+            <div className="flex items-center gap-2 rounded-lg bg-surface-raised/45 px-2.5 py-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-secondary">
                 {currentExpr}
               </span>
               {cronPreview !== null && (
                 <span
-                  className={`text-xs shrink-0 ${cronPreview.ok ? 'text-secondary' : 'text-red-500'}`}
+                  className={`shrink-0 text-[11px] ${cronPreview.ok ? 'text-secondary' : 'text-red-500'}`}
                 >
                   {cronPreview.ok
                     ? cronPreview.label
@@ -999,7 +1166,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
           </div>
         ) : (
           /* Raw expression input */
-          <div>
+          <div className="space-y-2 py-3">
             <input
               type="text"
               value={form.cronExpr}
@@ -1007,7 +1174,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
               placeholder={i18nService.t(
                 'scheduledTasksFormCronInputPlaceholder' as Parameters<typeof i18nService.t>[0],
               )}
-              className={inputClass}
+              className="h-9 w-full rounded-[8px] border border-border bg-surface px-3 font-mono text-sm text-foreground outline-none transition-colors focus:border-foreground/30 focus-visible:ring-2 focus-visible:ring-foreground/[0.06]"
               spellCheck={false}
             />
             <p className={hintClass}>
@@ -1018,7 +1185,7 @@ const TaskForm: React.FC<TaskFormProps> = ({
             {/* Live preview */}
             {form.cronExpr.trim() && cronPreview !== null && (
               <div
-                className={`mt-2 flex items-center gap-1.5 text-xs ${cronPreview.ok ? 'text-secondary' : 'text-red-500'}`}
+                className={`flex items-center gap-1.5 text-xs ${cronPreview.ok ? 'text-secondary' : 'text-red-500'}`}
               >
                 {cronPreview.ok ? (
                   <>
@@ -1042,13 +1209,13 @@ const TaskForm: React.FC<TaskFormProps> = ({
         )}
 
         {/* Quick pick chips */}
-        <div>
-          <p className="text-xs text-secondary mb-1">
+        <div className="space-y-2 py-3">
+          <p className="m-0 text-xs text-secondary">
             {i18nService.t(
               'scheduledTasksFormCronQuickTitle' as Parameters<typeof i18nService.t>[0],
             )}
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {CRON_QUICK_PICKS.map(({ labelKey, expr }) => {
               const active = currentExpr === expr;
               return (
@@ -1063,10 +1230,10 @@ const TaskForm: React.FC<TaskFormProps> = ({
                         parsed && isBuilderCompatibleCron(parsed) ? parsed : form.cronBuilder,
                     });
                   }}
-                  className={`px-2 py-0.5 rounded-md text-xs border transition-colors ${
+                  className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
                     active
                       ? 'bg-primary/10 border-primary/40 text-primary font-medium'
-                      : 'bg-surface border-border text-secondary hover:bg-surface-raised hover:text-foreground'
+                      : 'border-border/70 bg-surface-raised/40 text-secondary hover:bg-surface-raised hover:text-foreground'
                   }`}
                 >
                   {i18nService.t(labelKey as Parameters<typeof i18nService.t>[0])}
@@ -1077,622 +1244,217 @@ const TaskForm: React.FC<TaskFormProps> = ({
           </div>
         </div>
 
-        {/* Optional timezone */}
-        <div>
-          <label className="text-xs font-medium text-foreground block mb-1">
-            {i18nService.t('scheduledTasksFormCronTimezone' as Parameters<typeof i18nService.t>[0])}
-            <span className="ml-1 text-secondary font-normal">
-              {i18nService.t('scheduledTasksFormOptional')}
-            </span>
-          </label>
-          <input
-            type="text"
-            value={form.cronTz}
-            onChange={e => updateForm({ cronTz: e.target.value })}
-            placeholder={i18nService.t(
-              'scheduledTasksFormCronTimezonePlaceholder' as Parameters<typeof i18nService.t>[0],
-            )}
-            className={inputClass}
-            spellCheck={false}
-          />
-        </div>
-      </div>
+      </>
     );
   };
 
-  const renderScheduleRow = () => {
-    if (isAdvanced) {
-      const existingExpr = task?.schedule.kind === ScheduleKind.Cron ? task.schedule.expr : '';
-      const existingTz = task?.schedule.kind === ScheduleKind.Cron ? (task.schedule.tz ?? '') : '';
-      const canEditAsCron =
-        Boolean(existingExpr.trim()) && existingExpr.trim().split(/\s+/).length === 5;
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          <div className="rounded-lg bg-surface-raised/30 p-3 border border-border/50">
-            <p className="text-sm text-secondary">{formatScheduleLabel(task!.schedule)}</p>
-            {canEditAsCron && (
-              <div className="flex items-center justify-end mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const parsed = exprToCronBuilder(existingExpr);
-                    const useBuilder = parsed !== null && isBuilderCompatibleCron(parsed);
-                    updateForm({
-                      planType: 'cron',
-                      cronExpr: existingExpr,
-                      cronTz: existingTz,
-                      cronMode: useBuilder ? 'builder' : 'raw',
-                      ...(useBuilder ? { cronBuilder: parsed } : {}),
-                    });
-                  }}
-                  className="text-xs text-foreground hover:text-foreground/80 font-medium transition-colors shrink-0"
-                >
-                  {i18nService.t(
-                    'scheduledTasksFormAdvancedEditAsCron' as Parameters<typeof i18nService.t>[0],
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      );
+  const handlePlanChange = (nextPlan: PlanType) => {
+    const patch: Partial<FormState> = { planType: nextPlan, interval: 1 };
+    if (
+      nextPlan === 'weekly'
+      && form.planType !== 'weekly'
+      && form.weekdays.length <= 1
+    ) {
+      patch.weekdays = [...DEFAULT_FORM_STATE.weekdays];
     }
-
-    if (isCron) {
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          {renderCronSection()}
-        </div>
-      );
-    }
-
-    if (form.planType === 'once') {
-      const dateValue = `${form.year}-${String(form.month).padStart(2, '0')}-${String(form.day).padStart(2, '0')}`;
-      const fullTimeValue = `${timeValue}:${String(form.second).padStart(2, '0')}`;
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          <div className="flex items-center gap-3">
-            {renderPlanSelect()}
-            <input
-              type="date"
-              value={dateValue}
-              onChange={e => {
-                const [y, mo, d] = e.target.value.split('-').map(Number);
-                if (!Number.isNaN(y)) updateForm({ year: y, month: mo, day: d });
-              }}
-              className={`${inputClass} flex-1 min-w-0`}
-            />
-            <input
-              type="time"
-              step="1"
-              value={fullTimeValue}
-              onChange={e => {
-                const parts = e.target.value.split(':').map(Number);
-                const patch: Partial<FormState> = {};
-                if (!Number.isNaN(parts[0])) patch.hour = parts[0];
-                if (!Number.isNaN(parts[1])) patch.minute = parts[1];
-                if (parts.length > 2 && !Number.isNaN(parts[2])) patch.second = parts[2];
-                updateForm(patch);
-              }}
-              className={`${inputClass} flex-1 min-w-0`}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (form.planType === 'daily') {
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          <div className="flex items-center gap-3">
-            {renderPlanSelect()}
-            <input
-              type="time"
-              value={timeValue}
-              onChange={e => handleTimeChange(e.target.value)}
-              className={`${inputClass} flex-1 min-w-0`}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (form.planType === 'hourly') {
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          <div className="flex items-center gap-3">
-            {renderPlanSelect()}
-            <select
-              value={form.minute}
-              onChange={e => updateForm({ minute: Number(e.target.value) })}
-              className={`${inputClass} !w-20 shrink-0 text-center`}
-            >
-              {Array.from({ length: 60 }, (_, i) => (
-                <option key={i} value={i}>
-                  {String(i).padStart(2, '0')}
-                </option>
-              ))}
-            </select>
-            <span className="shrink-0 text-sm text-secondary">
-              {i18nService.t('scheduledTasksFormHourlyMinuteSuffix')}
-            </span>
-          </div>
-        </div>
-      );
-    }
-
-    if (form.planType === 'weekly') {
-      // Locale-aware weekday order:
-      // zh: Mon(1)→Sun(0) — Chinese convention starts with Monday
-      // en: Sun(0)→Sat(6) — English convention starts with Sunday
-      const WEEKDAY_SHORT_LABELS: [string, number][] =
-        i18nService.getLanguage() === 'zh'
-          ? [
-              ['scheduledTasksFormWeekShortMon', 1],
-              ['scheduledTasksFormWeekShortTue', 2],
-              ['scheduledTasksFormWeekShortWed', 3],
-              ['scheduledTasksFormWeekShortThu', 4],
-              ['scheduledTasksFormWeekShortFri', 5],
-              ['scheduledTasksFormWeekShortSat', 6],
-              ['scheduledTasksFormWeekShortSun', 0],
-            ]
-          : [
-              ['scheduledTasksFormWeekShortSun', 0],
-              ['scheduledTasksFormWeekShortMon', 1],
-              ['scheduledTasksFormWeekShortTue', 2],
-              ['scheduledTasksFormWeekShortWed', 3],
-              ['scheduledTasksFormWeekShortThu', 4],
-              ['scheduledTasksFormWeekShortFri', 5],
-              ['scheduledTasksFormWeekShortSat', 6],
-            ];
-
-      const toggleWeekday = (day: number) => {
-        const current = form.weekdays;
-        const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
-        updateForm({ weekdays: next });
+    if (nextPlan === 'cron') {
+      patch.cronMode = 'builder';
+      patch.cronExpr = form.minute + ' ' + form.hour + ' * * *';
+      patch.cronBuilder = {
+        ...form.cronBuilder,
+        minute: String(form.minute),
+        hour: String(form.hour),
+        dom: '*',
+        month: '*',
+        dow: '*',
       };
-
-      return (
-        <div>
-          <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-          <div className="flex items-center gap-3">
-            {renderPlanSelect()}
-            <input
-              type="time"
-              value={timeValue}
-              onChange={e => handleTimeChange(e.target.value)}
-              className={`${inputClass} flex-1 min-w-0`}
-            />
-          </div>
-          <div className="flex items-center gap-1.5 mt-2">
-            {WEEKDAY_SHORT_LABELS.map(([key, dayValue]) => {
-              const selected = form.weekdays.includes(dayValue);
-              return (
-                <button
-                  key={dayValue}
-                  type="button"
-                  onClick={() => toggleWeekday(dayValue)}
-                  className={`w-8 h-8 rounded-full text-xs font-medium transition-colors ${
-                    selected
-                      ? 'bg-primary text-white'
-                      : 'border border-border text-secondary hover:bg-surface-raised'
-                  }`}
-                >
-                  {i18nService.t(key)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      );
+    } else if (form.planType === 'cron') {
+      const expr = form.cronMode === 'builder' ? cronBuilderToExpr(form.cronBuilder) : form.cronExpr;
+      const parts = expr.trim().split(' ').filter(Boolean);
+      const minute = Number(parts[0]);
+      const hour = Number(parts[1]);
+      if (Number.isInteger(minute) && minute >= 0 && minute <= 59) patch.minute = minute;
+      if (Number.isInteger(hour) && hour >= 0 && hour <= 23) patch.hour = hour;
     }
+    updateForm(patch);
+  };
 
+  const renderScheduleSection = () => {
+    const existingExpr = task?.schedule.kind === ScheduleKind.Cron ? task.schedule.expr : '';
+    const existingTz = task?.schedule.kind === ScheduleKind.Cron ? (task.schedule.tz ?? '') : '';
+    const canEditAdvancedAsCron =
+      Boolean(existingExpr.trim()) && existingExpr.trim().split(' ').filter(Boolean).length === 5;
     return (
-      <div>
-        <label className={labelClass}>{i18nService.t('scheduledTasksFormScheduleType')}</label>
-        <div className="flex items-center gap-3">
-          {renderPlanSelect()}
-          <select
-            value={form.monthDay}
-            onChange={e => updateForm({ monthDay: Number(e.target.value) })}
-            className={`${inputClass} flex-1 min-w-0`}
-          >
-            {Array.from({ length: 31 }, (_, i) => i + 1).map(d => (
-              <option key={d} value={d}>
-                {d}
-                {i18nService.t('scheduledTasksFormMonthDaySuffix')}
-              </option>
-            ))}
-          </select>
-          <input
-            type="time"
-            value={timeValue}
-            onChange={e => handleTimeChange(e.target.value)}
-            className={`${inputClass} flex-1 min-w-0`}
-          />
-        </div>
-      </div>
+      <TaskFormScheduleSection
+        form={form}
+        errors={errors}
+        updateForm={updateForm}
+        onPlanChange={handlePlanChange}
+        cronFields={isCron ? renderCronSection() : null}
+        advancedScheduleLabel={task ? formatScheduleLabel(task.schedule) : ''}
+        canEditAdvancedAsCron={canEditAdvancedAsCron}
+        onEditAdvancedAsCron={() => {
+          const parsed = exprToCronBuilder(existingExpr);
+          const useBuilder = parsed !== null && isBuilderCompatibleCron(parsed);
+          updateForm({
+            planType: 'cron',
+            cronExpr: existingExpr,
+            cronTz: existingTz,
+            cronMode: useBuilder ? 'builder' : 'raw',
+            ...(useBuilder ? { cronBuilder: parsed } : {}),
+          });
+        }}
+      />
     );
   };
 
-  const [channelDropdownOpen, setChannelDropdownOpen] = useState(false);
-  const channelDropdownRef = React.useRef<HTMLDivElement>(null);
-  const [convDropdownOpen, setConvDropdownOpen] = useState(false);
-  const convDropdownRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        channelDropdownRef.current &&
-        !channelDropdownRef.current.contains(event.target as Node)
-      ) {
-        setChannelDropdownOpen(false);
-      }
-      if (
-        convDropdownRef.current &&
-        !convDropdownRef.current.contains(event.target as Node)
-      ) {
-        setConvDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const getChannelLogo = (channelValue: string): string | null => {
-    const platform = PlatformRegistry.platformOfChannel(channelValue);
-    if (platform) {
-      return PlatformRegistry.logo(platform);
-    }
-    return null;
-  };
-
-  const getChannelDisplayLabel = (channelValue: string): string => {
-    if (channelValue === 'none') return i18nService.t('scheduledTasksFormNotifyChannelNone');
-    // Use i18n translation for platform name (e.g. weixin → '微信', feishu → '飞书')
-    const platform = PlatformRegistry.platformOfChannel(channelValue);
-    if (platform) {
-      return i18nService.t(platform) || PlatformRegistry.get(platform).label;
-    }
-    const option = channelOptions.find(c => c.value === channelValue);
-    return option ? option.label : channelValue;
-  };
-
-  const renderNotifyRow = () => {
-    const selectedLogo = getChannelLogo(form.notifyChannel);
-    // The notify target is a user-selectable conversation (group or DM) for the
-    // chosen bot instance. pickDefaultConversation pre-selects the most recent
-    // DM, but the user can switch to any conversation via the dropdown below.
-    const selectedConversation = conversations.find(
-      (conv) => conversationOptionMatchesValue(form.notifyChannel, conv.conversationId, form.notifyTo),
-    );
-    const resolvedTargetLabel = selectedConversation
-      ? formatConversationOptionLabel(selectedConversation)
-      : form.notifyTo
-        ? formatDeliveryTarget(form.notifyTo)
-        : '';
-
-    return (
-      <div>
-        <label className={labelClass}>{i18nService.t('scheduledTasksFormNotifyChannel')}</label>
-        <div className="relative w-full" ref={channelDropdownRef}>
-            <button
-              type="button"
-              onClick={() => setChannelDropdownOpen(!channelDropdownOpen)}
-              className={`${inputClass} w-full flex items-center justify-between cursor-pointer`}
-            >
-              <span className="flex items-center gap-2 truncate">
-                {form.notifyChannel === DEFAULT_FORM_STATE.notifyChannel ? (
-                  <BellSlashIcon className="w-5 h-5 shrink-0 text-secondary" />
-                ) : selectedLogo ? (
-                  <img src={selectedLogo} alt="" className="w-5 h-5 object-contain rounded" />
-                ) : null}
-                <span className="truncate">
-                  {(() => {
-                    const selected = channelOptions.find(o =>
-                      channelOptionMatchesSelection(o, form.notifyChannel, form.notifyAccountId),
-                    );
-                    return selected
-                      ? formatChannelOptionLabel(selected, channelOptions)
-                      : getChannelDisplayLabel(form.notifyChannel);
-                  })()}
-                </span>
-              </span>
-              <svg
-                className={`w-4 h-4 ml-2 flex-shrink-0 transition-transform ${channelDropdownOpen ? 'rotate-180' : ''}`}
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 9l-7 7-7-7"
-                />
-              </svg>
-            </button>
-
-            {channelDropdownOpen && (
-              <div className="absolute bottom-full z-50 mb-1 w-full rounded-xl border border-border bg-surface shadow-popover popover-enter overflow-hidden">
-                <div className="max-h-72 overflow-y-auto py-1">
-                  <button
-                    type="button"
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors ${
-                      form.notifyChannel === DEFAULT_FORM_STATE.notifyChannel
-                        ? 'bg-claude-surfaceHover/50 dark:bg-claude-darkSurfaceHover/50'
-                        : ''
-                    }`}
-                    onClick={() => {
-                      updateForm({
-                        notifyChannel: DEFAULT_FORM_STATE.notifyChannel,
-                        notifyTo: '',
-                        notifyAccountId: undefined,
-                      });
-                      setChannelDropdownOpen(false);
-                    }}
-                  >
-                    <BellSlashIcon className="w-5 h-5 shrink-0 text-secondary" />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-normal leading-5">
-                      {i18nService.t('scheduledTasksFormNotifyChannelNone')}
-                    </span>
-                    {form.notifyChannel === DEFAULT_FORM_STATE.notifyChannel && (
-                      <CheckIcon className="h-4 w-4 shrink-0 text-emerald-500" />
-                    )}
-                  </button>
-                  {channelOptions.map(channel => {
-                    const logo = getChannelLogo(channel.value);
-                    const displayName = formatChannelOptionLabel(channel, channelOptions);
-                    const isActive = channelOptionMatchesSelection(
-                      channel,
-                      form.notifyChannel,
-                      form.notifyAccountId,
-                    );
-                    return (
-                      <button
-                        type="button"
-                        key={`${channel.value}:${channel.accountId ?? ''}`}
-                        className={`w-full flex items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors ${
-                          isActive ? 'bg-claude-surfaceHover/50 dark:bg-claude-darkSurfaceHover/50' : ''
-                        }`}
-                        onClick={() => {
-                          updateForm({
-                            notifyChannel: channel.value,
-                            notifyTo: '',
-                            popoMentions: '',
-                            notifyAccountId: channel.accountId,
-                          });
-                          setChannelDropdownOpen(false);
-                        }}
-                      >
-                        {logo ? (
-                          <img
-                            src={logo}
-                            alt={displayName}
-                            className="w-5 h-5 shrink-0 object-contain rounded"
-                          />
-                        ) : (
-                          <span className="w-5 h-5 shrink-0" />
-                        )}
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-normal leading-5">
-                          {displayName}
-                        </span>
-                        {isActive && (
-                          <CheckIcon className="h-4 w-4 shrink-0 text-emerald-500" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-        </div>
-        {showConversationSelector ? (
-          <div className="mt-2">
-            <div className="relative w-full" ref={convDropdownRef}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!conversationsLoading) setConvDropdownOpen(!convDropdownOpen);
-                }}
-                disabled={conversationsLoading}
-                title={selectedConversation?.conversationId ?? form.notifyTo}
-                className={`${inputClass} w-full flex items-center justify-between cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed`}
-              >
-                <span className="truncate">
-                  {conversationsLoading
-                    ? i18nService.t('scheduledTasksFormNotifyConversationLoading')
-                    : resolvedTargetLabel ||
-                      i18nService.t('scheduledTasksFormNotifySelectConversation')}
-                </span>
-                <svg
-                  className={`w-4 h-4 ml-2 flex-shrink-0 transition-transform ${
-                    convDropdownOpen ? 'rotate-180' : ''
-                  }`}
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
-              </button>
-
-              {convDropdownOpen && !conversationsLoading && (
-                <div className="absolute bottom-full z-50 mb-1 w-full rounded-xl border border-border bg-surface shadow-popover popover-enter overflow-hidden">
-                  <div className="max-h-72 overflow-y-auto py-1">
-                    {conversations.length === 0 ? (
-                      <div className="px-3 py-2 text-[13px] text-secondary">
-                        {i18nService.t('scheduledTasksFormNotifyNoConversationHint')}
-                      </div>
-                    ) : (
-                      conversations.map(conv => {
-                        const isActive = conversationOptionMatchesValue(
-                          form.notifyChannel,
-                          conv.conversationId,
-                          form.notifyTo,
-                        );
-                        return (
-                          <button
-                            type="button"
-                            key={conv.conversationId}
-                            className={`w-full flex items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-claude-surfaceHover dark:hover:bg-claude-darkSurfaceHover transition-colors ${
-                              isActive
-                                ? 'bg-claude-surfaceHover/50 dark:bg-claude-darkSurfaceHover/50'
-                                : ''
-                            }`}
-                            title={conv.conversationId}
-                            onClick={() => {
-                              updateForm({ notifyTo: conv.conversationId, ...(!isActive ? { popoMentions: '' } : {}) });
-                              setConvDropdownOpen(false);
-                              setErrors(current => {
-                                if (!current.notifyTo) return current;
-                                const { notifyTo: _ignored, ...rest } = current;
-                                return rest;
-                              });
-                            }}
-                          >
-                            <span className="min-w-0 flex-1 truncate text-[13px] font-normal leading-5">
-                              {formatConversationOptionLabel(conv)}
-                            </span>
-                            {isActive && (
-                              <CheckIcon className="h-4 w-4 shrink-0 text-emerald-500" />
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            {errors.notifyTo ? (
-              <p className={errorClass}>{errors.notifyTo}</p>
-            ) : conversations.length === 0 && !conversationsLoading ? (
-              <p className={hintClass}>
-                {i18nService.t('scheduledTasksFormNotifyNoConversationHint')}
-              </p>
-            ) : (
-              <p className={hintClass}>
-                {i18nService.t('scheduledTasksFormNotifySelectConversationHint')}
-              </p>
-            )}
-            {isWeixinChannel(form.notifyChannel) && (
-              <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-                {i18nService.t('scheduledTasksFormNotifyWeixinLimitHint')}
-              </p>
-            )}
-            {showPopoMentions && (
-              <label className="mt-3 block text-sm text-foreground">
-                {i18nService.t('scheduledTasksPopoMentionLabel')}
-                <input
-                  className={`${inputClass} mt-1 w-full`}
-                  value={form.popoMentions}
-                  onChange={event => updateForm({ popoMentions: event.target.value })}
-                  placeholder={i18nService.t('scheduledTasksPopoMentionPlaceholder')}
-                />
-                {errors.popoMentions && <span className={errorClass}>{errors.popoMentions}</span>}
-              </label>
-            )}
-          </div>
-        ) : (
-          <p className={hintClass}>
-            {i18nService.t('scheduledTasksFormNotifyChannelHint')}
-          </p>
-        )}
-      </div>
-    );
-  };
+  const renderNotifyRow = () => (
+    <TaskNotificationFields
+      value={{
+        notifyChannel: form.notifyChannel,
+        notifyTo: form.notifyTo,
+        popoMentions: form.popoMentions,
+        notifyAccountId: form.notifyAccountId,
+      }}
+      noneChannelValue={DEFAULT_FORM_STATE.notifyChannel}
+      channelOptions={channelOptions}
+      conversations={conversations}
+      conversationsLoading={conversationsLoading}
+      errors={errors}
+      onChange={updateForm}
+      onClearError={(key) => setErrors(current => {
+        if (!current[key]) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      })}
+    />
+  );
 
   const payloadCharCount = form.payloadText.length;
+  const formPageClass = embedded ? 'px-5 pb-6 pt-5' : fullPageFormClass;
+  const formContentClass = embedded ? 'w-full' : fullContentFormClass;
+  const isLinkedExecution = form.executionTarget === TaskExecutionTarget.Linked;
+  const selectedLinkedSession = linkableSessions.find(
+    session => session.id === form.linkedSessionId,
+  );
+  const editNextRunSummary = task
+    ? (!task.enabled
+      ? i18nService.t('scheduledTasksFilterPaused')
+      : task.state.nextRunAtMs
+        ? i18nService.t('scheduledTasksNextRun') + ' '
+          + formatDateTimeMinute(new Date(task.state.nextRunAtMs))
+          + (formatNextRunRelative(task.state.nextRunAtMs)
+            ? ' (' + formatNextRunRelative(task.state.nextRunAtMs) + ')'
+            : '')
+        : formatScheduleLabel(task.schedule))
+    : '';
+  const openTemplatePicker = () => {
+    reportScheduledTaskAction('template_picker_open', {
+      source: 'scheduled_task_form',
+      ...buildFormAnalyticsParams(form),
+    });
+    setShowTemplatePicker(true);
+  };
 
   return (
     <>
-    <div className="flex flex-col min-h-0 h-full">
-      {/* Scrollable form body */}
-      <div className={`flex-1 overflow-y-auto min-h-0 ${formPageClass}`}>
-        <div className={`${formContentClass} space-y-5`}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="text-xl font-semibold text-foreground">
-                {mode === 'create'
-                  ? i18nService.t('scheduledTasksFormCreate')
-                  : i18nService.t('scheduledTasksFormUpdate')}
-              </h2>
-              <p className="mt-1 text-sm text-secondary">
-                {i18nService.t('scheduledTasksFormSubtitle')}
-              </p>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className={'min-h-0 flex-1 overflow-y-auto ' + formPageClass}>
+        <div className={formContentClass + ' space-y-5'}>
+          {!embedded && (
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold text-foreground">
+                  {mode === 'create'
+                    ? i18nService.t('scheduledTasksFormCreate')
+                    : i18nService.t('scheduledTasksFormUpdate')}
+                </h2>
+                <p className="mt-1 text-sm text-secondary">
+                  {i18nService.t('scheduledTasksFormSubtitle')}
+                </p>
+              </div>
+              {mode === 'create' && (
+                <button
+                  type="button"
+                  onClick={openTemplatePicker}
+                  className="h-8 shrink-0 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground transition-colors hover:bg-surface-raised"
+                >
+                  {i18nService.t('scheduledTasksTemplateUse')}
+                </button>
+              )}
             </div>
-            {mode === 'create' && (
+          )}
+
+          {mode === 'edit' && task && (
+            <header className="min-w-0">
+              <h2 className="m-0 break-words text-[20px] font-medium leading-7 text-foreground">
+                {form.name.trim() || task.name}
+              </h2>
+              <p className="m-0 mt-0.5 min-h-5 break-words text-[13px] leading-5 text-secondary">
+                {editNextRunSummary}
+              </p>
+            </header>
+          )}
+
+          {mode === 'create' && (
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  reportScheduledTaskAction('template_picker_open', {
-                    source: 'scheduled_task_form',
-                    ...buildFormAnalyticsParams(form),
-                  });
-                  setShowTemplatePicker(true);
-                }}
-                className="h-8 shrink-0 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground hover:bg-surface-raised transition-colors"
+                onClick={openTemplatePicker}
+                className="h-8 shrink-0 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
               >
                 {i18nService.t('scheduledTasksTemplateUse')}
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Task name */}
-          <div>
-            <label className={labelClass}>{i18nService.t('scheduledTasksFormName')}<span className="text-red-500 dark:text-red-400 ml-0.5">*</span></label>
+          <div className="space-y-2">
+            <label
+              htmlFor="scheduled-task-name"
+              className="block text-[13px] font-medium leading-5 text-foreground"
+            >
+              {i18nService.t('scheduledTasksFormName')}
+              <span className="ml-0.5 text-red-500 dark:text-red-400">*</span>
+            </label>
             <input
+              id="scheduled-task-name"
               type="text"
               value={form.name}
               onChange={event => updateForm({ name: event.target.value })}
-              className={inputClass}
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? 'scheduled-task-name-error' : undefined}
+              className="h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors placeholder:text-secondary/55 focus:border-foreground/30 focus-visible:ring-2 focus-visible:ring-foreground/[0.06]"
               placeholder={i18nService.t('scheduledTasksFormNamePlaceholder')}
             />
-            {errors.name && <p className={errorClass}>{errors.name}</p>}
+            {errors.name && <p id="scheduled-task-name-error" role="alert" className={errorClass}>{errors.name}</p>}
           </div>
 
-          {/* Schedule */}
-          <div>
-            {renderScheduleRow()}
-            {errors.schedule && <p className={errorClass}>{errors.schedule}</p>}
-          </div>
-
-          {/* Prompt / payload */}
-          <div>
-            <div className={`flex items-end justify-between ${isSystemEventTask ? 'mb-1' : ''}`}>
-              <label className={labelClass} style={{ marginBottom: 0 }}>
-                {i18nService.t('scheduledTasksFormPayloadTextAgent')}<span className="text-red-500 dark:text-red-400 ml-0.5">*</span>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor="scheduled-task-instruction"
+                className="block text-[13px] font-medium leading-5 text-foreground"
+              >
+                {i18nService.t('scheduledTasksFormPayloadTextAgent')}
+                <span className="ml-0.5 text-red-500 dark:text-red-400">*</span>
               </label>
               {payloadCharCount > 0 && (
-                <span className="text-xs text-secondary tabular-nums">
+                <span className="text-xs tabular-nums text-secondary">
                   {i18nService
                     .t('scheduledTasksFormCharCount' as Parameters<typeof i18nService.t>[0])
                     .replace('{count}', String(payloadCharCount))}
                 </span>
               )}
             </div>
-            {!isSystemEventTask && (
-              <p className="mt-0.5 mb-1.5 text-xs text-secondary">
-                {i18nService.t('scheduledTasksFormPayloadTextAgentHint')}
-              </p>
-            )}
-            <div className="relative rounded-lg border border-border bg-surface focus-within:ring-2 focus-within:ring-neutral-500/40">
+            <div className="relative rounded-[10px] border border-border bg-surface transition-colors focus-within:border-foreground/30 focus-within:ring-2 focus-within:ring-foreground/[0.06]">
               <textarea
+                id="scheduled-task-instruction"
                 value={form.payloadText}
                 onChange={event => updateForm({ payloadText: event.target.value })}
-                className={`${textareaInputClass} resize-y`}
-                style={{ minHeight: '80px', height: '120px', paddingRight: '2.5rem' }}
+                aria-invalid={Boolean(errors.payloadText)}
+                aria-describedby={errors.payloadText ? 'scheduled-task-instruction-error' : undefined}
+                className="block min-h-[112px] max-h-[160px] w-full resize-none overflow-y-auto rounded-[10px] bg-transparent px-3 py-3 pr-10 text-sm leading-6 text-foreground outline-none placeholder:text-secondary/55"
                 placeholder={i18nService.t('scheduledTasksFormPromptPlaceholder')}
               />
               <button
@@ -1707,48 +1469,141 @@ const TaskForm: React.FC<TaskFormProps> = ({
                 }}
                 title={i18nService.t('scheduledTasksFormPayloadExpand')}
                 aria-label={i18nService.t('scheduledTasksFormPayloadExpand')}
-                className="absolute right-2 top-2 rounded-md p-1.5 text-secondary/70 hover:bg-surface-raised hover:text-foreground transition-colors"
+                className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-secondary/70 transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
               >
                 <ArrowsPointingOutIcon className="h-4 w-4" />
               </button>
+            </div>
+            {errors.payloadText && <p id="scheduled-task-instruction-error" role="alert" className={errorClass}>{errors.payloadText}</p>}
+          </div>
+
+          <div id="scheduled-task-linked-session" className="scroll-mt-24 space-y-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/20" tabIndex={-1}>
+            <TaskFormCard className="scroll-mt-24">
+              <TaskExecutionTargetMenu
+                value={form.executionTarget}
+                onChange={(value) => {
+                  updateForm({
+                    executionTarget: value,
+                    ...(value === TaskExecutionTarget.Linked && !form.linkedSessionId
+                      ? { linkedSessionId: linkableSessions[0]?.id ?? '' }
+                      : {}),
+                  });
+                  setErrors(current => {
+                    if (!current.linkedSessionId) return current;
+                    const next = { ...current };
+                    delete next.linkedSessionId;
+                    return next;
+                  });
+                }}
+              />
+              {isLinkedExecution && (
+                <TaskLinkedSessionRow
+                  value={form.linkedSessionId}
+                  sessions={linkableSessions}
+                  loading={linkableSessionsLoading}
+                  onChange={(id) => {
+                    updateForm({ linkedSessionId: id });
+                    setErrors(current => {
+                      if (!current.linkedSessionId) return current;
+                      const next = { ...current };
+                      delete next.linkedSessionId;
+                      return next;
+                    });
+                  }}
+                />
+              )}
+            </TaskFormCard>
+            {errors.linkedSessionId && (
+              <p role="alert" className={errorClass}>{errors.linkedSessionId}</p>
+            )}
+          </div>
+
+          <div id="scheduled-task-schedule-section" className="scroll-mt-24 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/20" tabIndex={-1}>
+            {renderScheduleSection()}
+          </div>
+
+          <section id="scheduled-task-model-section" className="scroll-mt-24 space-y-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/20" tabIndex={-1}>
+            <h3 className="m-0 text-[13px] font-medium leading-5 text-foreground">
+              {i18nService.t('scheduledTasksFormRunSettings')}
+            </h3>
+            <TaskFormCard>
               {!isSystemEventTask && (
-                <div className="flex items-center gap-2 px-2 py-1 border-t border-border/40">
+                <TaskFormRow label={i18nService.t('scheduledTasksFormModel')}>
                   <ModelSelector
-                    dropdownDirection="up"
+                    compact
+                    portal
+                    dropdownDirection="down"
+                    alignDropdownToTriggerEnd
                     value={selectedModelValue}
                     onChange={handleModelChange}
                   />
-                </div>
+                </TaskFormRow>
               )}
-            </div>
+            </TaskFormCard>
             {!isSystemEventTask && (errors.modelId || selectedModelIsInvalid) && (
-              <p className={errorClass}>
+              <p role="alert" className={errorClass}>
                 {errors.modelId || i18nService.t('scheduledTasksFormValidationModelUnavailable')}
               </p>
             )}
-            {errors.payloadText && <p className={errorClass}>{errors.payloadText}</p>}
-          </div>
+          </section>
 
-          {/* Notification */}
-          {renderNotifyRow()}
+          <div id="scheduled-task-notify-section" className="scroll-mt-24 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary/20" tabIndex={-1}>
+            {renderNotifyRow()}
+          </div>
         </div>
       </div>
 
-      {/* Submit error */}
+      {mode === 'edit' && task && form.executionTarget !== TaskExecutionTarget.Fresh && (
+        <div className="flex min-h-[48px] shrink-0 items-center justify-between gap-4 border-t border-border/70 bg-background px-5 py-2.5 text-[13px]">
+          <span className="shrink-0 text-secondary">
+            {i18nService.t('scheduledTasksFormLinkedSession')}
+          </span>
+          {isLinkedExecution ? (
+            selectedLinkedSession ? (
+              onOpenLinkedSession ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenLinkedSession(selectedLinkedSession.id)}
+                  title={i18nService.t('scheduledTasksFormLinkedSessionOpen')}
+                  className="inline-flex max-w-[65%] items-center gap-1 rounded-lg border border-border/70 bg-surface px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                >
+                  <span className="truncate">{selectedLinkedSession.title}</span>
+                  <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                </button>
+              ) : (
+                <span className="max-w-[65%] truncate rounded-lg border border-border/70 bg-surface px-2.5 py-1.5 text-xs text-foreground">
+                  {selectedLinkedSession.title}
+                </span>
+              )
+            ) : (
+              <span className="truncate text-secondary">
+                {form.linkedSessionId
+                  ? i18nService.t('scheduledTasksFormLinkedSessionMissing')
+                  : i18nService.t('scheduledTasksFormLinkedSessionSelect')}
+              </span>
+            )
+          ) : (
+            <span className="truncate text-secondary">
+              {i18nService.t('scheduledTasksFormLinkedSessionAfterFirstRun')}
+            </span>
+          )}
+        </div>
+      )}
+
       {submitError && (
-        <div className="px-6 pb-2 sm:px-8 lg:px-10">
-          <div className={`${formContentClass} flex items-start gap-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40`}>
-            <span className="text-xs text-red-600 dark:text-red-400 break-words min-w-0">
+        <div className={embedded ? 'px-5 pb-2' : 'px-6 pb-2 sm:px-8 lg:px-10'}>
+          <div role="alert" className={formContentClass + ' flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2'}>
+            <span className="min-w-0 break-words text-xs text-red-600 dark:text-red-400">
               {i18nService.t('scheduledTasksFormSubmitError')}
               {submitError}
             </span>
             <button
               type="button"
               onClick={() => setSubmitError(null)}
-              className="shrink-0 ml-auto p-0.5 text-red-400 hover:text-red-600 dark:hover:text-red-300 transition-colors"
-              aria-label="dismiss"
+              className="ml-auto shrink-0 p-0.5 text-red-400 transition-colors hover:text-red-600 dark:hover:text-red-300"
+              aria-label={i18nService.t('close')}
             >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor">
+              <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
                 <path
                   fillRule="evenodd"
                   d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -1760,9 +1615,8 @@ const TaskForm: React.FC<TaskFormProps> = ({
         </div>
       )}
 
-      {/* Footer */}
-      <div className="shrink-0 border-t border-border/60 px-6 py-3 sm:px-8 lg:px-10">
-        <div className={`${formContentClass} flex items-center justify-end gap-2`}>
+      <div className={'shrink-0 border-t border-border/70 bg-background ' + (embedded ? 'px-5 py-3' : 'px-6 py-3 sm:px-8 lg:px-10')}>
+        <div className={formContentClass + ' flex items-center justify-end gap-2'}>
           <button
             type="button"
             onClick={() => {
@@ -1773,21 +1627,23 @@ const TaskForm: React.FC<TaskFormProps> = ({
               });
               onCancel();
             }}
-            className="px-3 py-1.5 text-sm rounded-lg text-secondary hover:bg-surface-raised transition-colors"
+            className="h-8 rounded-lg px-3 text-[13px] text-secondary transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
           >
-            {i18nService.t('cancel')}
+            {mode === 'edit'
+              ? i18nService.t('scheduledTasksFormDiscard')
+              : i18nService.t('cancel')}
           </button>
           <button
             type="button"
             onClick={() => void handleSubmit()}
-            disabled={submitting}
-            className="px-4 py-1.5 text-[14px] font-semibold leading-5 bg-action text-action-foreground hover:bg-action-hover rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={submitting || (mode === 'edit' && !isDirty)}
+            className="h-8 rounded-lg bg-action px-3.5 text-[13px] font-medium text-action-foreground transition-colors hover:bg-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submitting
               ? i18nService.t('saving')
               : mode === 'create'
                 ? i18nService.t('scheduledTasksFormCreate')
-                : i18nService.t('scheduledTasksFormUpdate')}
+                : i18nService.t('scheduledTasksFormSaveChanges')}
           </button>
         </div>
       </div>
@@ -1818,12 +1674,13 @@ const TaskForm: React.FC<TaskFormProps> = ({
       <Modal
         isOpen
         onClose={() => setPayloadEditorOpen(false)}
-        overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/10 dark:bg-black/50 p-6"
-        className="flex h-[min(720px,calc(100vh-48px))] w-[min(960px,calc(100vw-48px))] flex-col overflow-hidden rounded-xl border border-surface bg-surface shadow-[0_12px_40px_rgba(0,0,0,0.16)]"
+        ariaLabelledby="scheduled-task-payload-editor-title"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`modal-content flex h-[min(720px,calc(100vh-48px))] w-[min(960px,calc(100vw-32px))] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 px-5 py-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-foreground">
+            <h2 id="scheduled-task-payload-editor-title" className="text-lg font-semibold text-foreground">
               {i18nService.t('scheduledTasksFormPayloadTextAgent')}
             </h2>
             {!isSystemEventTask && (

@@ -1,7 +1,7 @@
 {
   "appId": "com.lobsterai.app",
-  "productName": "LobsterAI",
-  "executableName": "LobsterAI",
+  "productName": "Cogwork",
+  "executableName": "Cogwork",
   "directories": {
     "output": "release"
   },
@@ -133,7 +133,7 @@
   ],
   "protocols": [
     {
-      "name": "LobsterAI",
+      "name": "Cogwork",
       "schemes": ["lobsterai"]
     }
   ],
@@ -150,13 +150,13 @@
     "entitlementsInherit": "build/entitlements.mac.plist",
     "extendInfo": {
       "CFBundleIconName": "icon",
-      "NSMicrophoneUsageDescription": "LobsterAI 需要访问您的麦克风来录制语音输入并进行语音识别。",
-      "NSCalendarsUsageDescription": "LobsterAI 需要访问您的日历来帮助您查看和管理日程安排，例如查找事件、创建会议等。",
-      "NSRemindersUsageDescription": "LobsterAI 需要访问您的提醒事项来帮助您管理待办事项。",
-      "NSAppleEventsUsageDescription": "LobsterAI 需要使用 Apple Events 来控制 Calendar 应用执行自动化操作。",
-      "NSDesktopFolderUsageDescription": "LobsterAI 需要访问您的桌面文件夹以读取您添加或处理的本地文件。",
-      "NSDocumentsFolderUsageDescription": "LobsterAI 需要访问您的文稿文件夹以读取您添加或处理的本地文件。",
-      "NSDownloadsFolderUsageDescription": "LobsterAI 需要访问您的下载文件夹以读取您添加或处理的本地文件。",
+      "NSMicrophoneUsageDescription": "Cogwork 需要访问您的麦克风来录制语音输入并进行语音识别。",
+      "NSCalendarsUsageDescription": "Cogwork 需要访问您的日历来帮助您查看和管理日程安排，例如查找事件、创建会议等。",
+      "NSRemindersUsageDescription": "Cogwork 需要访问您的提醒事项来帮助您管理待办事项。",
+      "NSAppleEventsUsageDescription": "Cogwork 需要使用 Apple Events 来控制 Calendar 应用执行自动化操作。",
+      "NSDesktopFolderUsageDescription": "Cogwork 需要访问您的桌面文件夹以读取您添加或处理的本地文件。",
+      "NSDocumentsFolderUsageDescription": "Cogwork 需要访问您的文稿文件夹以读取您添加或处理的本地文件。",
+      "NSDownloadsFolderUsageDescription": "Cogwork 需要访问您的下载文件夹以读取您添加或处理的本地文件。",
       "CFBundleDocumentTypes": [
         {
           "CFBundleTypeName": "Document",
@@ -222,13 +222,6 @@
         "filter": [
           "*.zip"
         ]
-      },
-      {
-        "from": "resources/skin-pack",
-        "to": "skin-pack",
-        "filter": [
-          "**/*"
-        ]
       }
     ]
   },
@@ -286,13 +279,6 @@
       {
         "from": "resources/python-win",
         "to": "python-win",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "resources/skin-pack",
-        "to": "skin-pack",
         "filter": [
           "**/*"
         ]

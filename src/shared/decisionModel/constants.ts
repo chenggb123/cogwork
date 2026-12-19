@@ -66,6 +66,7 @@ export const DEFAULT_DECISION_MODEL_IDS: Readonly<Record<DecisionModelProvider, 
 /** Settings as the settings card shows them, keys included like provider keys. */
 export interface DecisionModelConfigView {
   enabled: boolean;
+  managedBy?: 'enterprise' | null;
   provider: DecisionModelProvider;
   endpoint: string;
   /** Model ID of the selected provider, passed through to the decision endpoint. */

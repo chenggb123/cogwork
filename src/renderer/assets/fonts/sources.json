@@ -15,8 +15,48 @@
   {
     "file": "OFL-NotoSerifSC.txt",
     "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/LICENSE",
-    "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
-    "bytes": 4301,
+    "sha256": "88f117575237307bdd86a17ef15e21790fc9a662fe4dfb103ca1ca077f0d9982",
+    "bytes": 4393,
+    "license": "OFL-1.1"
+  },
+  {
+    "file": "manrope-latin-var.woff2",
+    "url": "https://fonts.gstatic.com/s/manrope/v23/xn7gYHE41ni1AdIRggexSg.woff2",
+    "sha256": "8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e",
+    "bytes": 24532,
+    "subset": "latin",
+    "license": "OFL-1.1"
+  },
+  {
+    "file": "ibm-plex-mono-400-latin.woff2",
+    "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F63fjptAgt5VM-kVkqdyU8n1i8q1w.woff2",
+    "sha256": "7ced53420784c93cecccb7c27237594f0e41e5a7990581565f0aef8eda9e9d2f",
+    "bytes": 14648,
+    "weight": 400,
+    "subset": "latin",
+    "license": "OFL-1.1"
+  },
+  {
+    "file": "ibm-plex-mono-500-latin.woff2",
+    "url": "https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwlBFgg.woff2",
+    "sha256": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+    "bytes": 14904,
+    "weight": 500,
+    "subset": "latin",
+    "license": "OFL-1.1"
+  },
+  {
+    "file": "OFL-Manrope.txt",
+    "url": "https://fastly.jsdelivr.net/gh/google/fonts@main/ofl/manrope/OFL.txt",
+    "sha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b",
+    "bytes": 4387,
+    "license": "OFL-1.1"
+  },
+  {
+    "file": "OFL-IBM-Plex-Mono.txt",
+    "url": "https://fastly.jsdelivr.net/gh/google/fonts@main/ofl/ibmplexmono/OFL.txt",
+    "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+    "bytes": 4456,
     "license": "OFL-1.1"
   }
 ]

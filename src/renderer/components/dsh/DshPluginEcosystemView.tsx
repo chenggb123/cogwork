@@ -61,6 +61,7 @@ import {
   SETTINGS_ITEM_TITLE_TEXT,
   SETTINGS_META_TEXT,
 } from '../settings/settingsTypography';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { DshAdvancedRuntimeModeModal } from './DshAdvancedRuntimeModeModal';
 import {
   BackgroundInstallOutcome,
@@ -98,7 +99,9 @@ import {
 } from './pluginViewModel';
 import { SortablePluginRow } from './SortablePluginRow';
 
-export const DshPluginEcosystemView: React.FC = () => {
+export const DshPluginEcosystemView: React.FC<{ installDisabled?: boolean }> = ({
+  installDisabled = false,
+}) => {
   const t = (key: string) => i18nService.t(key);
   const language = i18nService.getLanguage() === 'en' ? 'en' : 'zh';
 
@@ -534,19 +537,21 @@ export const DshPluginEcosystemView: React.FC = () => {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setInstallModalOpen(true)}
-            disabled={restarting || updateTarget !== null}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-action px-3 text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {installTaskActive ? (
-              <ArrowPathIcon className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <PlusIcon className="h-3.5 w-3.5 stroke-[2.2]" />
-            )}
-            {installTaskActive ? t('dshPluginsInstallViewTask') : t('dshPluginsInstallModalTitle')}
-          </button>
+          {!installDisabled && (
+            <button
+              type="button"
+              onClick={() => setInstallModalOpen(true)}
+              disabled={restarting || updateTarget !== null}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-action px-3 text-xs font-medium text-action-foreground transition-colors hover:bg-action-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {installTaskActive ? (
+                <ArrowPathIcon className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <PlusIcon className="h-3.5 w-3.5 stroke-[2.2]" />
+              )}
+              {installTaskActive ? t('dshPluginsInstallViewTask') : t('dshPluginsInstallModalTitle')}
+            </button>
+          )}
 
           <div ref={moreMenuRef} className="relative">
             <button
@@ -742,14 +747,16 @@ export const DshPluginEcosystemView: React.FC = () => {
             <p className={`mt-1 max-w-md ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
               {t('dshPluginsEmptyDesc')}
             </p>
-            <button
-              type="button"
-              onClick={() => setInstallModalOpen(true)}
-              className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised"
-            >
-              <PlusIcon className="h-3.5 w-3.5" />
-              {t('dshPluginsInstallModalTitle')}
-            </button>
+            {!installDisabled && (
+              <button
+                type="button"
+                onClick={() => setInstallModalOpen(true)}
+                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-raised"
+              >
+                <PlusIcon className="h-3.5 w-3.5" />
+                {t('dshPluginsInstallModalTitle')}
+              </button>
+            )}
           </div>
         ) : (
           <DndContext
@@ -1107,7 +1114,7 @@ export const DshPluginEcosystemView: React.FC = () => {
 
       {/* Install Modal */}
       <DshPluginInstallModal
-        isOpen={installModalOpen}
+        isOpen={!installDisabled && installModalOpen}
         onClose={() => setInstallModalOpen(false)}
         onInstalled={handleInstalled}
         onRestartHost={handleRestart}
@@ -1128,8 +1135,8 @@ export const DshPluginEcosystemView: React.FC = () => {
         isOpen={removeTarget !== null}
         onClose={() => setRemoveTarget(null)}
         onEscape={() => setRemoveTarget(null)}
-        overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
-        className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-modal"
+        overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+        className={`w-full max-w-sm p-5 ${MODAL_SURFACE_CLASS}`}
       >
         <h3 className="text-base font-semibold text-foreground">{t('dshPluginsRemoveConfirmTitle')}</h3>
         <p className={`mt-2 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>

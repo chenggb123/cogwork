@@ -5,6 +5,7 @@ import {
   CoworkSideChatIpcChannel,
   CoworkSideChatStatus,
 } from '../../../shared/cowork/sideChat';
+import { EnterpriseSensitiveDataSubmissionCode } from '../../../shared/enterpriseAccount/sensitiveDataPolicy';
 import type { DshSideChatManager } from '../../libs/dsh/dshSideChatManager';
 
 const registeredHandlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
@@ -151,5 +152,69 @@ describe('coworkSideChat IPC handlers', () => {
     });
     expect(sent).toMatchObject({ success: false });
     expect(fakeManager.sendMessage).not.toHaveBeenCalled();
+  });
+
+  test('challenges and redacts a side-chat prompt before calling the manager', async () => {
+    const fakeManager = {
+      getParentSessionId: () => 'p-1',
+      sendMessage: vi.fn(async () => undefined),
+    };
+    const prepareSensitiveData = vi.fn()
+      .mockReturnValueOnce({
+        status: 'challenge',
+        code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+        challenge: {
+          token: 'side-token',
+          matches: [{ ruleId: 'key', displayName: '企业密钥', count: 1 }],
+          allowedActions: ['allow', 'redact', 'deny'],
+        },
+      })
+      .mockReturnValueOnce({
+        status: 'allow',
+        segments: ['分析 [REDACTED]', '引用 [REDACTED]'],
+      });
+    registerCoworkSideChatHandlers({
+      getSideChatManager: () => fakeManager as unknown as DshSideChatManager,
+      captureAccount: () => () => true,
+      canRead: () => true,
+      ensureEngineReady: vi.fn(async () => ({ ready: true })),
+      prepareSensitiveData,
+    });
+    const handler = registeredHandlers.get(CoworkSideChatIpcChannel.SendMessage)!;
+    const payload = {
+      parentSessionId: 'p-1',
+      sideChatId: 'sc-1',
+      submissionId: 'sub-1',
+      prompt: '分析 AKID12345678',
+      displayPrompt: '分析 AKID12345678',
+      selectedTextSnippets: [{
+        id: 'snippet-1',
+        text: '引用 AKID87654321',
+        createdAt: 1,
+      }],
+    };
+    const challenge = await handler({}, payload);
+    expect(challenge).toMatchObject({
+      success: false,
+      code: EnterpriseSensitiveDataSubmissionCode.ConfirmationRequired,
+      enterpriseSensitiveData: { token: 'side-token' },
+    });
+    expect(fakeManager.sendMessage).not.toHaveBeenCalled();
+
+    const approved = await handler({}, {
+      ...payload,
+      enterpriseSensitiveDataApproval: { token: 'side-token', action: 'redact' },
+    });
+    expect(approved).toEqual({ success: true });
+    expect(prepareSensitiveData).toHaveBeenLastCalledWith({
+      segments: ['分析 AKID12345678', '引用 AKID87654321'],
+      scope: 'side-chat:p-1:sc-1:sub-1',
+      approval: { token: 'side-token', action: 'redact' },
+    });
+    expect(fakeManager.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: '分析 [REDACTED]',
+      displayPrompt: '分析 [REDACTED]',
+      selectedTextSnippets: [expect.objectContaining({ text: '引用 [REDACTED]' })],
+    }));
   });
 });

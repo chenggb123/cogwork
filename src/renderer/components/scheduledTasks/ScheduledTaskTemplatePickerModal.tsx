@@ -3,6 +3,7 @@ import React from 'react';
 
 import { i18nService } from '../../services/i18n';
 import Modal from '../common/Modal';
+import { MODAL_OVERLAY_NESTED_CLASS, MODAL_SURFACE_CLASS } from '../ui/overlayStyles';
 import { type ScheduledTaskTemplate, templateIconComponents } from './taskTemplates';
 
 interface ScheduledTaskTemplatePickerModalProps {
@@ -22,12 +23,13 @@ const ScheduledTaskTemplatePickerModal: React.FC<ScheduledTaskTemplatePickerModa
     <Modal
       isOpen
       onClose={onClose}
-      overlayClassName="fixed inset-0 z-[60] flex items-center justify-center bg-black/10 dark:bg-black/50"
-      className="w-[calc(100vw-56px)] max-w-[820px] max-h-[82vh] rounded-xl border border-surface bg-surface shadow-[0_12px_40px_rgba(0,0,0,0.16)] overflow-hidden flex flex-col"
+      ariaLabelledby="scheduled-task-template-title"
+      overlayClassName={MODAL_OVERLAY_NESTED_CLASS}
+      className={`modal-content flex max-h-[82vh] w-[calc(100vw-32px)] max-w-[820px] flex-col overflow-hidden ${MODAL_SURFACE_CLASS}`}
     >
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-foreground">
+          <h2 id="scheduled-task-template-title" className="text-lg font-semibold text-foreground">
             {i18nService.t('scheduledTasksTemplateTitle')}
           </h2>
           <p className="mt-0.5 truncate text-sm text-secondary">
@@ -42,7 +44,12 @@ const ScheduledTaskTemplatePickerModal: React.FC<ScheduledTaskTemplatePickerModa
           >
             {i18nService.t('scheduledTasksTemplateNew')}
           </button>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-surface-raised transition-colors">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={i18nService.t('close')}
+            className="rounded-lg p-2 transition-colors hover:bg-surface-raised"
+          >
             <XMarkIcon className="h-5 w-5 text-secondary" />
           </button>
         </div>

@@ -1,7 +1,12 @@
+import type {
+  SkillSubmissionRequest,
+  SkillSubmissionResult,
+} from '../../shared/skills/constants';
 import { BUNDLED_SKILL_DISPLAY_NAMES, LEGACY_BUNDLED_SKILL_DISPLAY_NAMES } from '../components/skills/bundledSkillNames';
 import { LocalizedText, LocalSkillInfo, MarketplaceSkill, MarketTag, Skill } from '../types/skill';
 import { i18nService } from './i18n';
 import { LogReporterAction, reportYdAnalyzer } from './logReporter';
+import { applyFeaturedMarketplaceSkills } from './marketplaceSkills';
 
 export function resolveLocalizedText(text: string | LocalizedText): string {
   if (!text) return '';
@@ -172,15 +177,19 @@ class SkillService {
     }
   }
 
-  async downloadSkill(source: string): Promise<{
+  async downloadSkill(
+    source: string,
+    sourceKind: 'enterprise' | 'personal' = 'personal',
+  ): Promise<{
     success: boolean;
     skills?: Skill[];
     error?: string;
     auditReport?: any;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
   }> {
     try {
-      const result = await window.electron.skills.download(source);
+      const result = await window.electron.skills.download(source, sourceKind);
       if (result.success && result.skills) {
         this.skills = result.skills;
       }
@@ -209,15 +218,25 @@ class SkillService {
     }
   }
 
-  async upgradeSkill(skillId: string, downloadUrl: string): Promise<{
+  async upgradeSkill(
+    skillId: string,
+    downloadUrl: string,
+    confirmOverwriteLocalModifications = false,
+  ): Promise<{
     success: boolean;
     skills?: Skill[];
     error?: string;
     auditReport?: any;
     pendingInstallId?: string;
+    highRiskInstallBlockedByPolicy?: boolean;
+    requiresLocalModificationConfirmation?: boolean;
   }> {
     try {
-      const result = await window.electron.skills.upgrade(skillId, downloadUrl);
+      const result = await window.electron.skills.upgrade(
+        skillId,
+        downloadUrl,
+        confirmOverwriteLocalModifications,
+      );
       if (result.success && result.skills) {
         this.skills = result.skills;
       }
@@ -226,6 +245,28 @@ class SkillService {
       const message = error instanceof Error ? error.message : 'Failed to upgrade skill';
       console.error('Failed to upgrade skill:', error);
       return { success: false, error: message };
+    }
+  }
+
+  async submitSkillToStore(request: SkillSubmissionRequest): Promise<SkillSubmissionResult> {
+    try {
+      return await window.electron.skills.submitToStore(request);
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to submit skill',
+      };
+    }
+  }
+
+  async listSkillSubmissions(): Promise<SkillSubmissionResult> {
+    try {
+      return await window.electron.skills.listSubmissions();
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to load skill submissions',
+      };
     }
   }
 
@@ -425,7 +466,8 @@ class SkillService {
         }
         if (ls.icon) this.skillIcons.set(ls.id, ls.icon);
       }
-      const skills: MarketplaceSkill[] = Array.isArray(value?.marketplace) ? value.marketplace : [];
+      const rawSkills: MarketplaceSkill[] = Array.isArray(value?.marketplace) ? value.marketplace : [];
+      const skills = applyFeaturedMarketplaceSkills(rawSkills, value?.featuredSkills);
       const tags: MarketTag[] = Array.isArray(value?.marketTags) ? value.marketTags : [];
       // Also store marketplace skill descriptions for i18n lookup (keyed by id)
       this.marketplaceSkillDescriptions.clear();

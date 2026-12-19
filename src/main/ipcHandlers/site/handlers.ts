@@ -33,6 +33,9 @@ import {
 export interface SiteHandlerDeps {
   getServerApiBaseUrl: () => string;
   fetchWithAuth: (url: string, options?: RequestInit) => Promise<Response>;
+  getSitePolicyDenial?: (
+    accessMode?: HtmlShareAccessModeValue,
+  ) => SiteResult<never> | null;
 }
 
 const requireShareId = (value: unknown): string => {
@@ -74,6 +77,7 @@ const handleSiteRequest = async <T>(
 export function registerSiteIpcHandlers({
   getServerApiBaseUrl,
   fetchWithAuth,
+  getSitePolicyDenial,
 }: SiteHandlerDeps): void {
   ipcMain.handle(SiteIpc.List, (_event, options: SiteListOptions = {}) =>
     handleSiteRequest('list request', () =>
@@ -83,36 +87,48 @@ export function registerSiteIpcHandlers({
     handleSiteRequest('detail request', () =>
       getSite(getServerApiBaseUrl(), fetchWithAuth, requireShareId(shareId))),
   );
-  ipcMain.handle(SiteIpc.UpdateTitle, (_event, input: SiteUpdateTitleInput | undefined) =>
-    handleSiteRequest('title update', () =>
+  ipcMain.handle(SiteIpc.UpdateTitle, (_event, input: SiteUpdateTitleInput | undefined) => {
+    const policyDenial = getSitePolicyDenial?.();
+    if (policyDenial) return policyDenial;
+    return handleSiteRequest('title update', () =>
       updateSiteTitle(
         getServerApiBaseUrl(),
         fetchWithAuth,
         requireShareId(input?.shareId),
         typeof input?.title === 'string' ? input.title.slice(0, 100) : '',
-      )),
-  );
+      ));
+  });
   ipcMain.handle(
     SiteIpc.UpdateAccessMode,
-    (_event, input: SiteUpdateAccessModeInput | undefined) =>
-      handleSiteRequest('access-mode update', () =>
+    (_event, input: SiteUpdateAccessModeInput | undefined) => {
+      const accessMode = requireAccessMode(input?.accessMode);
+      const policyDenial = getSitePolicyDenial?.(accessMode);
+      if (policyDenial) return policyDenial;
+      return handleSiteRequest('access-mode update', () =>
         updateSiteAccessMode(
           getServerApiBaseUrl(),
           fetchWithAuth,
           requireShareId(input?.shareId),
-          requireAccessMode(input?.accessMode),
-        )),
+          accessMode,
+        ));
+    },
   );
   ipcMain.handle(
     SiteIpc.UpdateAccessStatus,
-    (_event, input: SiteUpdateAccessStatusInput | undefined) =>
-      handleSiteRequest('access-status update', () =>
+    (_event, input: SiteUpdateAccessStatusInput | undefined) => {
+      const status = requireAccessStatus(input?.status);
+      if (status === HtmlShareStatus.Live) {
+        const policyDenial = getSitePolicyDenial?.();
+        if (policyDenial) return policyDenial;
+      }
+      return handleSiteRequest('access-status update', () =>
         updateSiteAccessStatus(
           getServerApiBaseUrl(),
           fetchWithAuth,
           requireShareId(input?.shareId),
-          requireAccessStatus(input?.status),
-        )),
+          status,
+        ));
+    },
   );
   ipcMain.handle(SiteIpc.Delete, (_event, shareId: unknown) =>
     handleSiteRequest('delete request', () =>
@@ -135,8 +151,10 @@ export function registerSiteIpcHandlers({
   );
   ipcMain.handle(
     SiteIpc.CreateQuotaReservation,
-    (_event, input: SiteQuotaReservationInput | undefined) =>
-      handleSiteRequest('quota-reservation creation', () => {
+    (_event, input: SiteQuotaReservationInput | undefined) => {
+      const policyDenial = getSitePolicyDenial?.();
+      if (policyDenial) return policyDenial;
+      return handleSiteRequest('quota-reservation creation', () => {
         if (!input || typeof input.requestKey !== 'string' || !input.requestKey.trim()) {
           throw new Error('Invalid site quota reservation request');
         }
@@ -146,7 +164,8 @@ export function registerSiteIpcHandlers({
             ? { targetShareId: requireShareId(input.targetShareId) }
             : {}),
         });
-      }),
+      });
+    },
   );
   ipcMain.handle(SiteIpc.ReleaseQuotaReservation, (_event, reservationId: unknown) =>
     handleSiteRequest('quota-reservation release', () =>

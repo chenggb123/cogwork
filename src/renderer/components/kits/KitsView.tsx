@@ -5,7 +5,7 @@ import { MANAGEMENT_PAGE_TITLE_TEXT } from '../common/managementTypography';
 import ComposeIcon from '../icons/ComposeIcon';
 import SidebarToggleIcon from '../icons/SidebarToggleIcon';
 import { MAC_TRAFFIC_LIGHT_INSET_CLASS } from '../window/windowZoom';
-import KitsManager from './KitsManager';
+import PluginsManager from './PluginsManager';
 
 interface KitsViewProps {
   isSidebarCollapsed?: boolean;
@@ -53,7 +53,7 @@ const KitsView: React.FC<KitsViewProps> = ({ isSidebarCollapsed, onToggleSidebar
 
       <div className="flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-[1120px] px-8 py-6">
-          <KitsManager onTryAsking={onTryAsking} onUseKit={onUseKit} />
+          <PluginsManager onTryAsking={onTryAsking} onUseKit={onUseKit} />
         </div>
       </div>
     </div>

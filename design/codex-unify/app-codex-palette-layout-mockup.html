@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cogwork Desktop · Codex Palette &amp; Layout</title>
+  <style>
+    @font-face {
+      font-family: "Manrope";
+      src: url("../../src/renderer/assets/fonts/manrope-latin-var.woff2") format("woff2");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --chrome: #f6f9fc;
+      --canvas: #ffffff;
+      --selection: #eaedf0;
+      --bubble: #f3f3f3;
+      --text: #1a1c1f;
+      --text-soft: #343638;
+      --secondary: #6e7072;
+      --muted: #8d9093;
+      --border: #e9eaea;
+      --border-strong: #dfe2e5;
+      --accent: #0169cc;
+      --success: #1e7a56;
+      --danger: #ad453f;
+      --hover: #f3f3f3;
+      --shadow-card: 0 4px 18px rgba(26, 28, 31, .055), 0 1px 2px rgba(26, 28, 31, .035);
+      --shadow-float: 0 18px 44px rgba(26, 28, 31, .075), 0 2px 8px rgba(26, 28, 31, .035);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 1920px;
+      height: 1152px;
+      margin: 0;
+      overflow: hidden;
+      background: var(--chrome);
+      color: var(--text);
+      font-family: "Manrope", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input { font: inherit; }
+
+    .app {
+      position: relative;
+      width: 1920px;
+      height: 1152px;
+      background: var(--canvas);
+    }
+
+    .window-bar {
+      position: absolute;
+      z-index: 20;
+      inset: 0 0 auto 0;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      background: var(--chrome);
+      color: var(--text-soft);
+      font-size: 12px;
+    }
+
+    .window-menu {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding-left: 64px;
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      margin-left: auto;
+      padding-right: 16px;
+      color: var(--text-soft);
+    }
+
+    .window-control {
+      width: 12px;
+      height: 12px;
+      position: relative;
+      opacity: .86;
+    }
+
+    .window-control.minimize::before {
+      content: "";
+      position: absolute;
+      left: 1px;
+      right: 1px;
+      top: 6px;
+      height: 1.3px;
+      background: currentColor;
+    }
+
+    .window-control.maximize::before {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border: 1.3px solid currentColor;
+    }
+
+    .window-control.close::before,
+    .window-control.close::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 0;
+      width: 1.3px;
+      height: 13px;
+      background: currentColor;
+      transform: rotate(45deg);
+    }
+
+    .window-control.close::after { transform: rotate(-45deg); }
+
+    .shell {
+      position: absolute;
+      inset: 36px 0 0 0;
+      display: grid;
+      grid-template-columns: 56px 300px minmax(0, 1fr);
+    }
+
+    .rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 8px 12px;
+      background: var(--chrome);
+      border-right: 1px solid rgba(233, 234, 234, .76);
+    }
+
+    .rail-logo {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: var(--canvas);
+      box-shadow: 0 0 0 1px var(--border);
+    }
+
+    .rail-logo img { width: 29px; height: 29px; object-fit: contain; }
+
+    .rail-button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-soft);
+    }
+
+    .rail-button.active {
+      background: var(--selection);
+      color: var(--text);
+    }
+
+    .rail-button:hover { background: var(--selection); }
+    .rail-spacer { flex: 1; }
+    .rail-avatar {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #1a1c1f;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 650;
+    }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sidebar {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 12px 12px;
+      background: var(--chrome);
+      border-right: 1px solid var(--border);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      min-height: 37px;
+      padding: 0 6px 0 8px;
+    }
+
+    .brand-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
+      font-weight: 690;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+
+    .brand-name .chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--muted);
+    }
+
+    .brand-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      color: var(--text-soft);
+    }
+
+    .icon-button {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: currentColor;
+    }
+
+    .icon-button:hover,
+    .icon-button.is-active { background: var(--selection); }
+
+    .new-task {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 38px;
+      margin-top: 12px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: var(--selection);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 590;
+    }
+
+    .new-task .icon { width: 17px; height: 17px; }
+
+    .sidebar-nav {
+      display: grid;
+      gap: 3px;
+      margin-top: 10px;
+    }
+
+    .nav-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      color: var(--text-soft);
+      font-size: 14px;
+      font-weight: 420;
+    }
+
+    .nav-row .icon { width: 17px; height: 17px; color: var(--secondary); }
+    .nav-row:hover { background: var(--selection); }
+    .nav-row .badge {
+      margin-left: auto;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .sidebar-section {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 20px 10px 7px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .02em;
+    }
+
+    .sidebar-section::after {
+      content: "";
+      height: 1px;
+      flex: 1;
+      background: #e6e8ea;
+    }
+
+    .session-list {
+      display: grid;
+      gap: 2px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .session-row {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      border-radius: 9px;
+      color: var(--text-soft);
+      font-size: 13.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .session-row.active {
+      background: var(--selection);
+      color: var(--text);
+      font-weight: 560;
+    }
+
+    .session-row:hover { background: var(--selection); }
+
+    .sidebar-footer {
+      display: grid;
+      gap: 2px;
+      margin-top: auto;
+      padding-top: 10px;
+    }
+
+    .account-row {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 46px;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, .64);
+    }
+
+    .account-avatar {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--selection);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .account-copy { display: grid; gap: 1px; min-width: 0; }
+    .account-copy strong { font-size: 12px; font-weight: 620; color: var(--text); }
+    .account-copy span { font-size: 10.5px; color: var(--secondary); }
+    .account-row > .icon { width: 15px; height: 15px; color: var(--secondary); }
+
+    .main {
+      position: relative;
+      min-width: 0;
+      background: var(--canvas);
+    }
+
+    .main-header {
+      height: 62px;
+      display: flex;
+      align-items: center;
+      padding: 0 18px 0 24px;
+      background: var(--canvas);
+    }
+
+    .project-crumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-soft);
+      font-size: 13px;
+      font-weight: 560;
+    }
+
+    .project-crumb .crumb-parent { color: var(--secondary); font-weight: 440; }
+    .project-crumb .icon { width: 13px; height: 13px; color: var(--muted); }
+    .main-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      color: var(--text-soft);
+    }
+
+    .conversation {
+      width: 760px;
+      margin: 28px auto 0;
+      padding-bottom: 170px;
+    }
+
+    .answer-block {
+      width: 628px;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.72;
+    }
+
+    .answer-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 520;
+    }
+
+    .answer-block p { margin: 0; }
+    .answer-block .lead { margin-top: 14px; }
+    .answer-block .result-title { margin-top: 14px; font-weight: 520; }
+
+    .result-list {
+      margin: 8px 0 8px;
+      padding-left: 22px;
+    }
+
+    .result-list li { margin: 4px 0; padding-left: 1px; }
+    .result-list li::marker { color: var(--text-soft); }
+    .inline-code {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: #f1f2f3;
+      color: #343638;
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    .common-files { margin-top: 14px; }
+    .common-files-title { color: var(--text); }
+    .common-files ul { margin: 6px 0 10px; padding-left: 22px; }
+    .common-files li { margin: 3px 0; }
+    .common-files a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .common-files a.neutral { color: var(--text-soft); }
+    .file-link-icon {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .changes-card {
+      width: 760px;
+      margin-top: 18px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--canvas);
+      overflow: hidden;
+    }
+
+    .changes-head {
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+    }
+
+    .changes-icon {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid #dedfe0;
+      border-radius: 9px;
+      background: #fafafa;
+      color: var(--text-soft);
+    }
+
+    .changes-summary { display: grid; gap: 2px; }
+    .changes-summary strong { font-size: 13px; font-weight: 620; color: var(--text); }
+    .changes-summary span { font-size: 12px; color: var(--secondary); }
+    .changes-summary b { color: var(--success); font-weight: 580; }
+    .changes-summary em { color: var(--danger); font-style: normal; }
+    .changes-actions { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+
+    .text-action {
+      padding: 6px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--secondary);
+      font-size: 12px;
+      font-weight: 560;
+    }
+
+    .outline-action {
+      padding: 6px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--canvas);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 580;
+    }
+
+    .file-row {
+      display: flex;
+      align-items: center;
+      min-height: 40px;
+      padding: 0 14px 0 50px;
+      border-top: 1px solid #f0f1f1;
+      color: var(--text-soft);
+      font-family: "IBM Plex Mono", Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    .file-row .delta {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+      font-family: "Manrope", "Microsoft YaHei UI", sans-serif;
+      font-size: 12px;
+    }
+
+    .delta .add { color: var(--success); }
+    .delta .remove { color: var(--danger); }
+
+    .user-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 38px;
+    }
+
+    .user-bubble {
+      max-width: 320px;
+      padding: 10px 16px;
+      border-radius: 18px;
+      background: var(--bubble);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .followup {
+      width: 628px;
+      margin-top: 28px;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.72;
+    }
+
+    .followup p { margin: 0 0 12px; }
+
+    .source-card {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 232px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--canvas);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    .source-section { padding: 13px 14px 12px; }
+    .source-section + .source-section { border-top: 1px solid var(--border); }
+    .source-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 9px;
+    }
+
+    .source-head strong { font-size: 12.5px; font-weight: 590; color: var(--text); }
+    .source-head .icon { width: 15px; height: 15px; color: var(--secondary); }
+    .source-placeholder { color: var(--muted); font-size: 12px; }
+    .source-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 27px;
+      color: var(--text-soft);
+      font-size: 12px;
+    }
+
+    .source-row .icon { width: 15px; height: 15px; color: var(--secondary); }
+    .source-row.muted { color: var(--muted); }
+
+    .composer {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      z-index: 5;
+      width: 760px;
+      height: 128px;
+      transform: translateX(-50%);
+      padding: 18px 16px 12px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--canvas);
+      box-shadow: var(--shadow-float);
+    }
+
+    .composer-placeholder {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .composer-row {
+      position: absolute;
+      left: 14px;
+      right: 12px;
+      bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-soft);
+      font-size: 12px;
+    }
+
+    .composer-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      color: var(--text-soft);
+      font-weight: 520;
+    }
+
+    .composer-action .icon { width: 16px; height: 16px; color: var(--secondary); }
+    .composer-spacer { flex: 1; }
+    .model-chip { color: var(--text-soft); font-weight: 500; }
+    .composer-send {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      margin-left: 4px;
+      border-radius: 50%;
+      background: #d1d3d4;
+      color: #ffffff;
+    }
+
+    .composer-send .icon { width: 15px; height: 15px; stroke-width: 1.9; }
+
+    .footnote {
+      position: absolute;
+      left: 50%;
+      bottom: 5px;
+      transform: translateX(-50%);
+      color: #9ca0a3;
+      font-size: 9.5px;
+      letter-spacing: .02em;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="window-bar">
+      <div class="window-menu">
+        <span>文件</span><span>编辑</span><span>视图</span><span>帮助</span>
+      </div>
+      <div class="window-controls" aria-hidden="true">
+        <span class="window-control minimize"></span>
+        <span class="window-control maximize"></span>
+        <span class="window-control close"></span>
+      </div>
+    </div>
+
+    <div class="shell">
+      <aside class="rail" aria-label="应用导航">
+        <div class="rail-logo">
+          <img src="../../public/logo.png" alt="">
+        </div>
+        <button class="rail-button active" aria-label="新任务">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button class="rail-button" aria-label="任务">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="14" rx="3"/><path d="M8 10h8M8 14h5"/></svg>
+        </button>
+        <button class="rail-button" aria-label="项目">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M4 7.5h6l1.8 2H20v8.8a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18.3z"/></svg>
+        </button>
+        <button class="rail-button" aria-label="专家">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M6.5 19c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5"/></svg>
+        </button>
+        <button class="rail-button" aria-label="连接器">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5M7.2 16.8l-1 .9a2.8 2.8 0 0 1-4-4l2.6-2.6a2.8 2.8 0 0 1 4 0M16.8 7.2l1-.9a2.8 2.8 0 0 1 4 4l-2.6 2.6a2.8 2.8 0 0 1-4 0"/></svg>
+        </button>
+        <button class="rail-button" aria-label="文件">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h6l1.8 2H19.5v9.8a1.7 1.7 0 0 1-1.7 1.7H6.2a1.7 1.7 0 0 1-1.7-1.7z"/></svg>
+        </button>
+        <div class="rail-spacer"></div>
+        <button class="rail-button" aria-label="帮助">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.4a2.4 2.4 0 1 1 3.7 2c-.9.6-1.5 1.1-1.5 2.4M12 16.8h.01"/></svg>
+        </button>
+        <button class="rail-button" aria-label="设置">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3.5h-6l-.7 2.5a7 7 0 0 0-1.7 1l-2.5-1-2 3.5 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.5 2.5-1a7 7 0 0 0 1.7 1l.7 2.5h6l.7-2.5a7 7 0 0 0 1.7-1l2.5 1 2-3.5-2-1.5a7 7 0 0 0 .1-1Z"/></svg>
+        </button>
+        <div class="rail-avatar">管</div>
+      </aside>
+
+      <aside class="sidebar">
+        <div class="brand-row">
+          <div class="brand-name">
+            Cogwork
+            <svg class="icon chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+          </div>
+          <div class="brand-actions">
+            <button class="icon-button" aria-label="搜索">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            </button>
+            <button class="icon-button" aria-label="折叠侧栏">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M9 5v14"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="new-task">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M13.5 5.5 18.5 10.5M5 19l1.1-4.1L16.8 4.2a1.7 1.7 0 0 1 2.4 0l.6.6a1.7 1.7 0 0 1 0 2.4L9.1 17.9z"/></svg>
+          新任务
+        </div>
+
+        <nav class="sidebar-nav">
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>
+            定时任务
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M6.5 19c.7-3 2.5-4.5 5.5-4.5s4.8 1.5 5.5 4.5"/></svg>
+            专家广场
+            <span class="badge">企业精选</span>
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 7.5h6l1.8 2H20v8.8a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18.3z"/></svg>
+            项目
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.8 18c.6-2.8 2.3-4.2 5.2-4.2s4.6 1.4 5.2 4.2M16 8.5a2.5 2.5 0 0 1 0 5M17 14.2c1.7.4 2.8 1.7 3.2 3.8"/></svg>
+            通讯录
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><path d="m12 3 1.7 4.6L18.5 9l-4.8 1.4L12 15l-1.7-4.6L5.5 9l4.8-1.4zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+            灵感中心
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M9.2 7h5.6M7 9.2v5.6M17 9.2v5.6"/></svg>
+            套件·技能·连接器
+          </div>
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4.5 6.5h6l1.8 2H19.5v9.8a1.7 1.7 0 0 1-1.7 1.7H6.2a1.7 1.7 0 0 1-1.7-1.7z"/></svg>
+            我的文件
+          </div>
+        </nav>
+
+        <div class="sidebar-section">最近任务</div>
+        <div class="session-list">
+          <div class="session-row active">部署企业知识库同步</div>
+          <div class="session-row">整理本周项目进展</div>
+          <div class="session-row">检查模型路由与额度</div>
+          <div class="session-row">生成客户交付清单</div>
+          <div class="session-row">核对连接器权限策略</div>
+          <div class="session-row">优化采购审批流程</div>
+          <div class="session-row">整理安全审计回执</div>
+          <div class="session-row">准备月度运营报告</div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="nav-row">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.4a2.4 2.4 0 1 1 3.7 2c-.9.6-1.5 1.1-1.5 2.4M12 16.8h.01"/></svg>
+            帮助与文档
+          </div>
+          <div class="account-row">
+            <div class="account-avatar">管</div>
+            <div class="account-copy">
+              <strong>超级管理员</strong>
+              <span>福田康明斯</span>
+            </div>
+            <svg class="icon" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></svg>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="main-header">
+          <div class="project-crumb">
+            <span class="crumb-parent">项目</span>
+            <svg class="icon" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+            <span>部署企业知识库同步</span>
+          </div>
+          <div class="main-header-actions">
+            <button class="icon-button" aria-label="搜索会话">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            </button>
+            <button class="icon-button" aria-label="打开侧栏">
+              <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M15 5v14"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <section class="source-card" aria-label="输出与来源">
+          <div class="source-section">
+            <div class="source-head">
+              <strong>输出内容</strong>
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </div>
+            <div class="source-placeholder">创建输出内容</div>
+          </div>
+          <div class="source-section">
+            <div class="source-head">
+              <strong>来源</strong>
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </div>
+            <div class="source-row">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M4 7.5h6l1.8 2H20v8.8a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18.3z"/></svg>
+              企业知识库同步
+            </div>
+            <div class="source-row muted">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6zM15 4v4h4M9 12h6M9 16h4"/></svg>
+              主 Agent
+            </div>
+          </div>
+        </section>
+
+        <section class="conversation">
+          <div class="answer-block">
+            <a class="answer-link" href="#">https://cogwork.local/projects/enterprise-knowledge</a>
+            <p class="lead result-title">验证结果：</p>
+            <ul class="result-list">
+              <li>桌面应用、管理后台与模型网关均正常返回。</li>
+              <li>已同步 15 项企业技能、6 个套件和 8 个连接器。</li>
+              <li>本地 Magnitude 模型已完成路由、额度和计费策略。</li>
+              <li>企业知识库同步任务已绑定到当前项目空间。</li>
+            </ul>
+            <div class="common-files">
+              <div class="common-files-title">常用文件和目录：</div>
+              <ul>
+                <li>
+                  <a href="#">
+                    <svg class="file-link-icon" viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6zM15 4v4h4"/></svg>
+                    项目说明
+                  </a>
+                </li>
+                <li>
+                  <a href="#">
+                    <svg class="file-link-icon" viewBox="0 0 24 24"><path d="M5 7h14v12H5zM8 4v6M16 4v6"/></svg>
+                    启动脚本
+                  </a>
+                </li>
+                <li>
+                  <a class="neutral" href="#">
+                    <svg class="file-link-icon" viewBox="0 0 24 24"><path d="M5 7h14v12H5zM8 11l2 2-2 2M12 15h4"/></svg>
+                    同步日志
+                  </a>
+                </li>
+              </ul>
+              <p>项目目录是 <span class="inline-code">D:\Projects\enterprise-knowledge</span>，企业凭据保存在 <span class="inline-code">D:\Data\cogwork-enterprise</span>。模型服务和本地知识库进程均已启动。</p>
+            </div>
+          </div>
+
+          <div class="changes-card">
+            <div class="changes-head">
+              <div class="changes-icon">
+                <svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M12 9v6M9 12h6"/></svg>
+              </div>
+              <div class="changes-summary">
+                <strong>已更新 3 个文件</strong>
+                <span><b>+78</b> <em>-0</em></span>
+              </div>
+              <div class="changes-actions">
+                <button class="text-action">撤销</button>
+                <button class="outline-action">查看变更</button>
+              </div>
+            </div>
+            <div class="file-row">
+              outputs/enterprise-knowledge-deploy.md
+              <span class="delta"><span class="add">+54</span><span class="remove">-0</span></span>
+            </div>
+            <div class="file-row">
+              outputs/knowledge-start.ps1
+              <span class="delta"><span class="add">+15</span><span class="remove">-0</span></span>
+            </div>
+            <div class="file-row">
+              outputs/knowledge-stop.ps1
+              <span class="delta"><span class="add">+9</span><span class="remove">-0</span></span>
+            </div>
+          </div>
+
+          <div class="user-row">
+            <div class="user-bubble">账号和权限已经配置好了吗？</div>
+          </div>
+
+          <div class="followup">
+            <p>已完成配置。管理员可以在管理后台维护成员、席位、模型与连接器；普通成员登录后会直接看到企业分配的技能和知识库项目。</p>
+            <p>本地模型服务仅监听本机与内网地址，不会把企业凭据上传到外部站点。</p>
+          </div>
+        </section>
+
+        <footer class="composer">
+          <div class="composer-placeholder">和 Cogwork 一起工作</div>
+          <div class="composer-row">
+            <span class="composer-action">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+            <span class="composer-action">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M5 8.5h6l1.7 2H19v7.8a1.7 1.7 0 0 1-1.7 1.7H6.7A1.7 1.7 0 0 1 5 18.3z"/></svg>
+              工作区内
+              <svg class="icon" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="m8 10 4 4 4-4"/></svg>
+            </span>
+            <span class="composer-spacer"></span>
+            <span class="model-chip">Magnitude · Qwen4</span>
+            <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="4" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3M9 20h6"/></svg>
+            <span class="composer-send">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 18V6M7 11l5-5 5 5"/></svg>
+            </span>
+          </div>
+        </footer>
+        <div class="footnote">内容由 AI 生成，仅供参考</div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

@@ -44,6 +44,7 @@ import type {
   CoworkSession,
 } from '../../types/cowork';
 import { toOpenClawModelRef } from '../../utils/openclawModelRef';
+import { emitErrorToast } from '../../utils/toast';
 import {
   resolveAgentModelSelection,
   resolveEffectiveModel,
@@ -100,7 +101,7 @@ const NEAR_BOTTOM_THRESHOLD_PX = 80;
 const COMPOSER_MAX_HEIGHT_PX = 128;
 
 const showSideChatToast = (message: string): void => {
-  window.dispatchEvent(new CustomEvent('app:showToast', { detail: message }));
+  emitErrorToast(message);
 };
 
 const SideChatInlineApprovalCard: React.FC<{

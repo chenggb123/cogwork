@@ -6,7 +6,8 @@ import { createPortal } from 'react-dom';
 
 import { REMOTE_DEVICE_RETIRED_CODE, type RemoteConfigureRequest, RemoteConnectionReason } from '../../../shared/remote/constants';
 import { RemoteTelemetryUiAction, RemoteTelemetryUiStage, RemoteTelemetryUiSurface } from '../../../shared/remote/telemetryUi';
-import { getMobileAppEntry, MobileAppEntryKind } from '../../services/endpoints';
+import { getMobileAppEntry, type MobileAppEntry } from '../../services/endpoints';
+import { getEnterpriseMobileAppEntry } from '../../services/enterpriseConsole';
 import { i18nService } from '../../services/i18n';
 import { EnableRemoteCloudSyncOutcome, ownershipBatchService } from '../../services/ownershipBatch';
 import { remoteSettingsService } from '../../services/remoteSettings';
@@ -105,8 +106,7 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
   inlineConfirmRef.current = Boolean(inlineConfirm);
   const busyRef = useRef(false);
   busyRef.current = busy;
-  const entry = getMobileAppEntry();
-  const isDownload = entry.kind === MobileAppEntryKind.AppDownload;
+  const [entry, setEntry] = useState<Readonly<MobileAppEntry> | null>(() => getMobileAppEntry());
   const signInRequired = needsRemoteSignIn(state);
   const retired = Boolean(!state?.initializationFailure && state?.errorCode === REMOTE_DEVICE_RETIRED_CODE);
   const cloudSyncOn = isCloudSyncEnabled(state);
@@ -209,6 +209,14 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
       if (restoreFocus.current && anchor?.isConnected && anchor.getClientRects().length) anchor.focus();
     };
   }, [anchorRef]);
+
+  useEffect(() => {
+    let active = true;
+    void getEnterpriseMobileAppEntry().then((nextEntry) => {
+      if (active) setEntry(nextEntry);
+    });
+    return () => { active = false; };
+  }, []);
 
   const startLogin = () => {
     if (!loginAllowed || busy) return;
@@ -321,6 +329,7 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
   };
 
   const openEntry = async () => {
+    if (!entry) return;
     try {
       const result = await window.electron.shell.openExternal(entry.url);
       if (!result.success) showToast(t('remoteOpenLinkFailed'));
@@ -417,7 +426,7 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
           <div className="remote-control-popover-hero px-5 pb-5 pt-4">
             {renderHeader()}
 
-            <div className="mt-4 flex flex-col items-center text-center">
+            {entry && <div className="mt-4 flex flex-col items-center text-center">
               <div className="rounded-2xl bg-white p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.06),0_10px_24px_-8px_rgba(15,23,42,0.16)] ring-1 ring-black/[0.05] dark:ring-white/10">
                 <MobileEntryQrBoundary fallback={
                   <div className="flex h-40 w-40 max-w-full flex-col items-center justify-center gap-2 px-4 text-center text-xs text-gray-600">
@@ -425,7 +434,7 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
                     <a
                       href={entry.url}
                       className={`${ACTION_CLASS} break-all`}
-                      aria-label={`${t(isDownload ? 'remoteEntryDownloadLink' : 'remoteEntryLink')}: ${entry.url}`}
+                      aria-label={`${t('remoteEntryDownloadLink')}: ${entry.url}`}
                       onClick={event => { event.preventDefault(); void openEntry(); }}
                     >
                       {entry.url}
@@ -438,7 +447,7 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
                     marginSize={4}
                     bgColor="#FFFFFF"
                     fgColor="#000000"
-                    title={`${t(isDownload ? 'remoteQrAppDownload' : 'remoteQrOfficialSite')}: ${entry.url}`}
+                    title={`${t('remoteQrAppDownload')}: ${entry.url}`}
                   />
                 </MobileEntryQrBoundary>
               </div>
@@ -446,9 +455,9 @@ export function RemoteControlPopover({ anchorRef, onClose, onLogin, loginAllowed
                 {t('remoteQrAppDownload')}
               </p>
               <p className="mt-0.5 text-xs leading-4 text-secondary">
-                {t(isDownload ? 'remoteQrAppDownloadHint' : 'remoteDevicesBannerBenefits')}
+                {t('remoteQrAppDownloadHint')}
               </p>
-            </div>
+            </div>}
           </div>
 
           <div className="divide-y divide-border border-t border-border px-5 py-1">

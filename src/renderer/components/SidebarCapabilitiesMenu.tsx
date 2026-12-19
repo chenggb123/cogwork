@@ -8,7 +8,7 @@ import SidebarKitsIcon from './icons/SidebarKitsIcon';
 import SidebarMcpIcon from './icons/SidebarMcpIcon';
 import SkillIcon from './icons/SkillIcon';
 
-const menuItems = [
+const DEFAULT_MENU_ITEMS = [
   { view: MainView.Kits, label: 'kits', Icon: SidebarKitsIcon },
   { view: MainView.Skills, label: 'skills', Icon: SkillIcon },
   { view: MainView.Connectors, label: 'connectors', Icon: SidebarMcpIcon },
@@ -21,7 +21,13 @@ const menuItemClassName =
   'flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[length:var(--lobster-text-sidebarCompact)] text-foreground transition-colors duration-150 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40';
 const selectedMenuItemClassName = `${menuItemClassName} bg-surface-raised font-medium`;
 
-type CapabilityView = typeof menuItems[number]['view'];
+export type CapabilityView = typeof DEFAULT_MENU_ITEMS[number]['view'];
+
+export interface SidebarCapabilitiesMenuItem {
+  view: CapabilityView;
+  label: string;
+  icon?: string | null;
+}
 
 interface SidebarCapabilitiesMenuProps {
   activeView: MainView;
@@ -31,6 +37,9 @@ interface SidebarCapabilitiesMenuProps {
   activeClassName: string;
   iconClassName: string;
   activeIconClassName?: string;
+  label?: string;
+  icon?: string | null;
+  items?: ReadonlyArray<SidebarCapabilitiesMenuItem>;
 }
 
 const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
@@ -41,6 +50,9 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
   activeClassName,
   iconClassName,
   activeIconClassName,
+  label,
+  icon,
+  items,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   // Stays true briefly after closing so the menu can play its exit animation.
@@ -50,7 +62,13 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
-  const selectedIndex = menuItems.findIndex(item => item.view === activeView);
+  const visibleItems = items ?? DEFAULT_MENU_ITEMS.map(item => ({
+    view: item.view,
+    label: i18nService.t(item.label),
+    icon: null,
+  }));
+  const triggerLabel = label ?? i18nService.t('skillsAndConnectors');
+  const selectedIndex = visibleItems.findIndex(item => item.view === activeView);
   const isActive = selectedIndex !== -1;
 
   useEffect(() => {
@@ -138,8 +156,10 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
     triggerRef.current?.focus();
   };
 
-  const openKitsMenu = () => {
-    onSelect(MainView.Kits);
+  const openMenu = () => {
+    if (!isActive && visibleItems[0]) {
+      onSelect(visibleItems[0].view);
+    }
     setIsOpen(true);
     itemRefs.current[0]?.focus();
   };
@@ -153,20 +173,29 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         aria-current={isActive ? 'page' : undefined}
-        title={i18nService.t('skillsAndConnectors')}
+        title={triggerLabel}
         className={isActive || isOpen ? activeClassName : className}
-        onClick={openKitsMenu}
+        onClick={openMenu}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'ArrowRight') {
             event.preventDefault();
-            openKitsMenu();
+            openMenu();
           } else if (event.key === 'Escape') {
             setIsOpen(false);
           }
         }}
       >
-        <SidebarKitsIcon className={isActive || isOpen ? (activeIconClassName ?? iconClassName) : iconClassName} />
-        <span className="min-w-0 flex-1 truncate">{i18nService.t('skillsAndConnectors')}</span>
+        {icon ? (
+          <img
+            src={icon}
+            alt=""
+            aria-hidden="true"
+            className={`${isActive || isOpen ? (activeIconClassName ?? iconClassName) : iconClassName} rounded-[4px] object-contain`}
+          />
+        ) : (
+          <SidebarKitsIcon className={isActive || isOpen ? (activeIconClassName ?? iconClassName) : iconClassName} />
+        )}
+        <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
         <ChevronRightIcon
           aria-hidden="true"
           className={`h-3.5 w-3.5 shrink-0 text-secondary transition-all duration-150 ${
@@ -181,7 +210,7 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
           ref={menuRef}
           id={menuId}
           role="menu"
-          aria-label={i18nService.t('skillsAndConnectors')}
+          aria-label={triggerLabel}
           aria-hidden={!isOpen}
           data-state={isOpen ? 'open' : 'closed'}
           className="sidebar-capabilities-menu non-draggable fixed z-[9999] w-44 max-w-[calc(100vw-16px)] space-y-0.5 rounded-xl border border-border bg-surface p-1 text-foreground shadow-popover"
@@ -189,10 +218,10 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
           onKeyDown={(event) => {
             const index = itemRefs.current.findIndex(item => item === document.activeElement);
             let nextIndex: number;
-            if (event.key === 'ArrowDown') nextIndex = (index + 1) % menuItems.length;
-            else if (event.key === 'ArrowUp') nextIndex = (index - 1 + menuItems.length) % menuItems.length;
+            if (event.key === 'ArrowDown') nextIndex = (index + 1) % visibleItems.length;
+            else if (event.key === 'ArrowUp') nextIndex = (index - 1 + visibleItems.length) % visibleItems.length;
             else if (event.key === 'Home') nextIndex = 0;
-            else if (event.key === 'End') nextIndex = menuItems.length - 1;
+            else if (event.key === 'End') nextIndex = visibleItems.length - 1;
             else if (event.key === 'Escape' || event.key === 'ArrowLeft') {
               event.preventDefault();
               event.stopPropagation();
@@ -207,8 +236,9 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
             itemRefs.current[nextIndex]?.focus();
           }}
         >
-          {menuItems.map(({ view, label, Icon }, index) => {
+          {visibleItems.map(({ view, label: itemLabel, icon: itemIcon }, index) => {
             const isSelected = activeView === view;
+            const { Icon } = DEFAULT_MENU_ITEMS.find(item => item.view === view)!;
             return (
               <button
                 key={view}
@@ -223,8 +253,17 @@ const SidebarCapabilitiesMenu: React.FC<SidebarCapabilitiesMenuProps> = ({
                 }}
                 className={isSelected ? selectedMenuItemClassName : menuItemClassName}
               >
-                <Icon className={iconClassName} />
-                <span className="min-w-0 flex-1 truncate">{i18nService.t(label)}</span>
+                {itemIcon ? (
+                  <img
+                    src={itemIcon}
+                    alt=""
+                    aria-hidden="true"
+                    className={`${iconClassName} rounded-[4px] object-contain`}
+                  />
+                ) : (
+                  <Icon className={iconClassName} />
+                )}
+                <span className="min-w-0 flex-1 truncate">{itemLabel}</span>
                 <CheckIcon
                   aria-hidden="true"
                   className={`h-4 w-4 shrink-0 text-primary ${isSelected ? '' : 'invisible'}`}

@@ -1,18 +1,13 @@
 import { AuthSubscriptionStatus } from '@shared/auth/constants';
 import { describe, expect, test } from 'vitest';
 
-import type {
-  CreditItem,
-  CreditsResetCampaignStatus,
-  FreeCreditsReward,
-} from '../store/slices/authSlice';
+import type { CreditItem } from '../store/slices/authSlice';
 import {
   AccountPlanAnalyticsTier,
+  getAccountDisplayInitial,
   getAccountMenuDisplayName,
   getAccountPlanAnalyticsContext,
   getAccountPlanPresentation,
-  getFinalRewards,
-  isPennyActivityMenuEntryVisible,
   maskPhoneLikeAccountName,
 } from './accountMenuState';
 
@@ -25,16 +20,6 @@ const creditItem = (
   creditsRemaining: 100,
   expiresAt: null,
   ...overrides,
-});
-
-const reward = (
-  campaignCode: string,
-  claimDeadline: string,
-): FreeCreditsReward => ({
-  campaignCode,
-  credits: 500,
-  claimDeadline,
-  validityDays: 30,
 });
 
 const mobilePrefix = '188';
@@ -79,6 +64,25 @@ describe('accountMenuState', () => {
       fallback: 'My Account',
       userPhone: '1234',
     })).toBe('****1234');
+  });
+
+  test('uses display names from the enterprise profile before falling back', () => {
+    expect(getAccountMenuDisplayName({
+      fallback: 'My Account',
+      userDisplayName: '王雨霞',
+      userName: 'Fallback Name',
+    })).toBe('王雨霞');
+    expect(getAccountMenuDisplayName({
+      fallback: 'My Account',
+      userName: '超管',
+    })).toBe('超管');
+  });
+
+  test('uses the first display character as the avatar fallback', () => {
+    expect(getAccountDisplayInitial('王雨霞')).toBe('王');
+    expect(getAccountDisplayInitial('alice')).toBe('A');
+    expect(getAccountDisplayInitial('  ')).toBe('?');
+    expect(getAccountDisplayInitial(null)).toBe('?');
   });
 
   test('uses the subscription item for the account plan even when its credits are exhausted', () => {
@@ -229,53 +233,4 @@ describe('accountMenuState', () => {
     });
   });
 
-  test('returns every available final reward ordered by claim deadline', () => {
-    const status = {
-      freeCreditsRewards: [
-        reward('reward-later', '2026-08-31T16:00:00Z'),
-        reward('reward-sooner', '2026-08-20T16:00:00Z'),
-      ],
-    } as CreditsResetCampaignStatus;
-
-    expect(getFinalRewards(status).map(item => item.campaignCode)).toEqual([
-      'reward-sooner',
-      'reward-later',
-    ]);
-  });
-
-  test('keeps compatibility with the legacy single final reward field', () => {
-    const legacyReward = reward('legacy-reward', '2026-08-20T16:00:00Z');
-    const status = {
-      freeCreditsReward: legacyReward,
-    } as CreditsResetCampaignStatus;
-
-    expect(getFinalRewards(status)).toEqual([legacyReward]);
-  });
-});
-
-describe('isPennyActivityMenuEntryVisible', () => {
-  const loggedOut = { isLoggedIn: false, isEnterprise: false };
-  const loggedIn = { isLoggedIn: true, isEnterprise: false };
-
-  test('shows the entry to logged-out users whenever the server enables it', () => {
-    expect(isPennyActivityMenuEntryVisible({ clientMenuEntryVisible: true, eligible: false }, loggedOut)).toBe(true);
-  });
-
-  test('shows the entry to logged-in users only when they are eligible', () => {
-    expect(isPennyActivityMenuEntryVisible({ clientMenuEntryVisible: true, eligible: true }, loggedIn)).toBe(true);
-    expect(isPennyActivityMenuEntryVisible({ clientMenuEntryVisible: true, eligible: false }, loggedIn)).toBe(false);
-  });
-
-  test('hides the entry when the server disables it, omits the field, or the status is unavailable', () => {
-    expect(isPennyActivityMenuEntryVisible({ clientMenuEntryVisible: false, eligible: true }, loggedIn)).toBe(false);
-    expect(isPennyActivityMenuEntryVisible({ eligible: true }, loggedOut)).toBe(false);
-    expect(isPennyActivityMenuEntryVisible(null, loggedOut)).toBe(false);
-  });
-
-  test('never shows the entry for enterprise accounts', () => {
-    expect(isPennyActivityMenuEntryVisible(
-      { clientMenuEntryVisible: true, eligible: true },
-      { isLoggedIn: true, isEnterprise: true },
-    )).toBe(false);
-  });
 });
