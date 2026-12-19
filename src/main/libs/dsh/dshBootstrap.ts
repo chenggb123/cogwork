@@ -247,6 +247,7 @@ export interface DshBootstrapOptions {
     agentId: string,
     optionSkillIds?: string[],
   ) => string[] | null;
+  resolveAllowedMcpServerIds?: (sessionId: string, agentId: string) => string[] | null;
   resolveMemoryEnabled?: (sessionId: string, agentId: string) => boolean;
   resolveAgentHostCapabilities?: (agentId: string) => DshProgressiveCapability[];
   onCapabilityUsed?: (event: { kind: CleanupCapabilityKind; itemId: string }) => void;
@@ -786,6 +787,7 @@ export class DshBootstrap {
       store: options.coworkStore,
       resolveModelSelection: options.resolveModelSelection,
       resolveAllowedSkillIds: options.resolveAllowedSkillIds,
+      resolveAllowedMcpServerIds: options.resolveAllowedMcpServerIds,
       resolveMemoryEnabled: options.resolveMemoryEnabled,
       resolveAgentHostCapabilities: options.resolveAgentHostCapabilities,
       onCapabilityUsed: options.onCapabilityUsed,

@@ -3324,6 +3324,27 @@ const getDshBootstrap = (): DshBootstrap => {
           optionSkillIds,
         });
       },
+      resolveAllowedMcpServerIds: (_sessionId, agentId) => {
+        if (!agentId || agentId === AgentId.Main) return null;
+        const agent = getAgentManager().getAgent(agentId);
+        const pluginIds = agent?.pluginIds;
+        if (!Array.isArray(pluginIds) || pluginIds.length === 0) return null;
+        const installedKits = getStore().get<Record<string, {
+          connectors?: Array<{ id?: string; registryId?: string; name?: string }>;
+          mcpServers?: Array<{ id?: string; registryId?: string; name?: string }>;
+        }>>('kits_installed') ?? {};
+        const allowed = new Set<string>();
+        for (const pluginId of pluginIds) {
+          const kit = installedKits[pluginId];
+          if (!kit) continue;
+          for (const component of [...(kit.connectors ?? []), ...(kit.mcpServers ?? [])]) {
+            for (const value of [component?.id, component?.registryId, component?.name]) {
+              if (typeof value === 'string' && value.trim()) allowed.add(value.trim());
+            }
+          }
+        }
+        return [...allowed];
+      },
       resolveMemoryEnabled: (_sessionId, agentId) => {
         if (agentId === AgentId.Main) {
           return getCoworkStore().getConfig().memoryEnabled !== false;

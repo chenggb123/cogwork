@@ -114,6 +114,9 @@ export function mergeBoundSessionContext(prev, payload, validPermissionPresets =
     ...(Array.isArray(p.allowedSkillIds) || p.allowedSkillIds === null
       ? { allowedSkillIds: p.allowedSkillIds }
       : {}),
+    ...(Array.isArray(p.allowedMcpServerIds) || p.allowedMcpServerIds === null
+      ? { allowedMcpServerIds: p.allowedMcpServerIds }
+      : {}),
     ...(typeof p.remoteRequestId === 'string' || p.remoteRequestId === null ? { remoteRequestId: p.remoteRequestId } : {}),
     ...(Array.isArray(p.remoteAllowedAgentIds) || p.remoteAllowedAgentIds === null ? { remoteAllowedAgentIds: p.remoteAllowedAgentIds } : {}),
     ...(Array.isArray(p.selectedSkillIds)

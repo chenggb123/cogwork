@@ -304,6 +304,10 @@ export interface DshRuntimeAdapterDeps {
     agentId: string,
     optionSkillIds?: string[],
   ) => string[] | null;
+  resolveAllowedMcpServerIds?: (
+    sessionId: string,
+    agentId: string,
+  ) => string[] | null;
   resolveMemoryEnabled?: (sessionId: string, agentId: string) => boolean;
   resolveAgentHostCapabilities?: (agentId: string) => DshProgressiveCapability[];
   onCapabilityUsed?: (event: { kind: CleanupCapabilityKind; itemId: string }) => void;
@@ -1052,6 +1056,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
   private readonly store: DshCoworkStorePort;
   private readonly resolveModelSelection?: DshRuntimeAdapterDeps['resolveModelSelection'];
   private readonly resolveAllowedSkillIds?: DshRuntimeAdapterDeps['resolveAllowedSkillIds'];
+  private readonly resolveAllowedMcpServerIds?: DshRuntimeAdapterDeps['resolveAllowedMcpServerIds'];
   private readonly resolveMemoryEnabled?: DshRuntimeAdapterDeps['resolveMemoryEnabled'];
   private readonly resolveAgentHostCapabilities?: DshRuntimeAdapterDeps['resolveAgentHostCapabilities'];
   private readonly onCapabilityUsed?: DshRuntimeAdapterDeps['onCapabilityUsed'];
@@ -1208,6 +1213,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
     this.store = deps.store;
     this.resolveModelSelection = deps.resolveModelSelection;
     this.resolveAllowedSkillIds = deps.resolveAllowedSkillIds;
+    this.resolveAllowedMcpServerIds = deps.resolveAllowedMcpServerIds;
     this.resolveMemoryEnabled = deps.resolveMemoryEnabled;
     this.resolveAgentHostCapabilities = deps.resolveAgentHostCapabilities;
     this.onCapabilityUsed = deps.onCapabilityUsed;
@@ -2318,6 +2324,9 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       const allowedSkillIds = this.resolveAllowedSkillIds
         ? this.resolveAllowedSkillIds(sessionId, agentId)
         : null;
+      const allowedMcpServerIds = this.resolveAllowedMcpServerIds
+        ? this.resolveAllowedMcpServerIds(sessionId, agentId)
+        : null;
       const effectiveSystemPrompt = [session.systemPrompt ?? '', lazyBridgePrefix]
         .filter((part) => part.trim().length > 0)
         .join('\n\n');
@@ -2330,6 +2339,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         userQuestionsDisabled: session.userQuestionsDisabled,
         goalToolsEnabled: true,
         allowedSkillIds,
+        allowedMcpServerIds,
         ...(this.resolveMemoryEnabled
           ? { memoryEnabled: this.resolveMemoryEnabled(sessionId, agentId) }
           : {}),
@@ -4316,6 +4326,9 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
       const allowedSkillIds = this.resolveAllowedSkillIds
         ? this.resolveAllowedSkillIds(sessionId, agentId, params.skillIds)
         : params.skillIds ?? null;
+      const allowedMcpServerIds = this.resolveAllowedMcpServerIds
+        ? this.resolveAllowedMcpServerIds(sessionId, agentId)
+        : null;
       const agentHostCapabilities = this.resolveAgentHostCapabilities
         ? this.resolveAgentHostCapabilities(agentId)
         : undefined;
@@ -4413,6 +4426,7 @@ export class DshRuntimeAdapter extends EventEmitter implements CoworkRuntime {
         userQuestionsDisabled: session.userQuestionsDisabled,
         ...(goalToolsEnabled ? { goalToolsEnabled: true } : {}),
         allowedSkillIds,
+        allowedMcpServerIds,
         ...(this.resolveMemoryEnabled
           ? { memoryEnabled: this.resolveMemoryEnabled(sessionId, agentId) }
           : {}),

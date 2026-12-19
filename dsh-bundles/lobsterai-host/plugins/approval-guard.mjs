@@ -82,6 +82,25 @@ export function apply(ctx) {
     );
   });
 
+  // Per-agent plugin scope: when an agent declares pluginIds, its session
+  // context carries the connector identifiers exposed by those plugins. Any
+  // MCP tool from a server outside that allowlist is denied at execution time.
+  const normalizeMcpScopeToken = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const disposeMcpPluginScopeGuard = ctx.tools.guard((exec) => {
+    const toolName = typeof exec?.name === 'string' ? exec.name : '';
+    if (!toolName.startsWith('mcp__')) return undefined;
+    const sessionId = resolveSessionId(exec);
+    const bound = sessionId ? resolveSessionContext(ctx, state, sessionId) : undefined;
+    const allowed = bound?.allowedMcpServerIds;
+    if (!Array.isArray(allowed)) return undefined;
+    const serverName = toolName.split('__')[1] || '';
+    const normalizedServer = normalizeMcpScopeToken(serverName);
+    const permitted = allowed.some((token) => normalizeMcpScopeToken(token) === normalizedServer);
+    return permitted
+      ? undefined
+      : `MCP server "${serverName}" is not allowed by this agent's plugin scope.`;
+  });
+
   const deletionProofs = new WeakMap();
   const fsArgsProofs = new WeakMap();
   const localRelays = new WeakMap();
@@ -275,6 +294,7 @@ export function apply(ctx) {
   ctx.effect(() => () => {
     disposeOfficeGuiGuard();
     disposeWebAccessGuard();
+    disposeMcpPluginScopeGuard();
     disposeRemoteGuard();
     state.pluginsReady.approvalGuard = false;
   }, 'lobster-approval-guard cleanup');

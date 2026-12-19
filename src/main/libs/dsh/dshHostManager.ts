@@ -237,6 +237,7 @@ export interface DshHostSessionContext {
   requestId?: string;
   workspaceDir?: string;
   allowedSkillIds?: string[] | null;
+  allowedMcpServerIds?: string[] | null;
   selectedSkillIds?: string[] | null;
   customSystemPrompt?: string;
   officeAgentPrompt?: string;
