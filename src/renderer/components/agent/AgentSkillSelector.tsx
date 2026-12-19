@@ -14,7 +14,6 @@ import { skillService } from '../../services/skill';
 import { RootState } from '../../store';
 import { setSkills } from '../../store/slices/skillSlice';
 import SearchIcon from '../icons/SearchIcon';
-import SkillIcon from '../icons/SkillIcon';
 import SkillSecurityReport from '../skills/SkillSecurityReport';
 
 interface AgentSkillSelectorProps {
@@ -231,43 +230,29 @@ const AgentSkillSelector: React.FC<AgentSkillSelectorProps> = ({ selectedSkillId
           <div className="grid grid-cols-1 gap-2">
             {filteredSkills.map((skill) => {
               const isSelected = selectedSkillIds.includes(skill.id);
-              const description = shouldUseFallbackDescription
-                ? skillService.getLocalizedSkillDescription(skill.id, skill.name, skill.description)
-                : '';
-
               return (
                 <button
                   key={skill.id}
                   type="button"
                   onClick={() => toggle(skill.id)}
-                  className={`group relative flex min-h-[96px] items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors hover:border-foreground/25 hover:bg-surface-raised/50 ${
+                  className={`flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:border-foreground/25 hover:bg-surface-raised/50 ${
                     isSelected
                       ? 'border-foreground/35 bg-surface-raised/60'
                       : 'border-border bg-surface'
                   }`}
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-raised">
-                    <SkillIcon className="h-[18px] w-[18px] text-secondary" />
-                  </div>
-                  <div className="min-w-0 flex-1 pr-8">
-                    <div className="truncate text-sm font-medium leading-5 text-foreground">
-                      {skill.name}
-                    </div>
-                    {description && (
-                      <div className="mt-1 line-clamp-2 text-xs leading-[18px] text-secondary/80">
-                        {description}
-                      </div>
-                    )}
-                  </div>
                   <div
-                    className={`absolute right-3.5 top-3.5 flex h-5 w-5 items-center justify-center rounded border transition-colors ${
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                       isSelected
                         ? 'border-foreground bg-foreground'
-                        : 'border-border bg-surface group-hover:border-foreground/35'
+                        : 'border-border bg-surface'
                     }`}
                   >
-                    {isSelected && <CheckIcon className="h-3.5 w-3.5 text-background" />}
+                    {isSelected && <CheckIcon className="h-3 w-3 text-background" />}
                   </div>
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                    {skill.name}
+                  </span>
                 </button>
               );
             })}
