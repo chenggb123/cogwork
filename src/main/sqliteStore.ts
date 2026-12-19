@@ -289,6 +289,7 @@ export class SqliteStore {
         icon TEXT NOT NULL DEFAULT '',
         icon_customized INTEGER,
         skill_ids TEXT NOT NULL DEFAULT '[]',
+        plugin_ids TEXT NOT NULL DEFAULT '[]',
         subagent_collaboration_mode TEXT NOT NULL DEFAULT '${SubagentCollaborationMode.All}',
         subagent_allow_agent_ids TEXT NOT NULL DEFAULT '[]',
         subagent_allow_agent_ids_snapshot TEXT NOT NULL DEFAULT '[]',
@@ -810,6 +811,10 @@ export class SqliteStore {
       }
       if (!agentColNames.includes('sort_order')) {
         this.db.exec('ALTER TABLE agents ADD COLUMN sort_order INTEGER;');
+        this.didRunMigration = true;
+      }
+      if (!agentColNames.includes('plugin_ids')) {
+        this.db.exec("ALTER TABLE agents ADD COLUMN plugin_ids TEXT NOT NULL DEFAULT '[]';");
         this.didRunMigration = true;
       }
     } catch {

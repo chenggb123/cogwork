@@ -16,6 +16,7 @@ export interface Agent {
   icon: string;
   iconCustomized?: boolean;
   skillIds: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds: string[];
   enabled: boolean;
@@ -44,6 +45,7 @@ export interface CreateAgentRequest {
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds?: string[];
   source?: string;
@@ -61,6 +63,7 @@ export interface UpdateAgentRequest {
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds?: string[];
   enabled?: boolean;

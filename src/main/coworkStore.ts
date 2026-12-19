@@ -530,6 +530,7 @@ export interface Agent {
   icon: string;
   iconCustomized?: boolean;
   skillIds: string[];
+  pluginIds?: string[];
   subagentCollaborationMode: SubagentCollaborationMode;
   subagentAllowAgentIds: string[];
   enabled: boolean;
@@ -558,6 +559,7 @@ export interface CreateAgentRequest {
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds?: string[];
   source?: AgentSource;
@@ -577,6 +579,7 @@ export interface UpdateAgentRequest {
   workingDirectory?: string;
   icon?: string;
   skillIds?: string[];
+  pluginIds?: string[];
   subagentCollaborationMode?: SubagentCollaborationMode;
   subagentAllowAgentIds?: string[];
   enabled?: boolean;
@@ -4209,6 +4212,7 @@ export class CoworkStore {
       icon: string;
       icon_customized?: number | null;
       skill_ids: string;
+      plugin_ids?: string | null;
       subagent_collaboration_mode?: string | null;
       subagent_allow_agent_ids?: string | null;
       enabled: number;
@@ -4243,6 +4247,7 @@ export class CoworkStore {
       icon: string;
       icon_customized?: number | null;
       skill_ids: string;
+      plugin_ids?: string | null;
       subagent_collaboration_mode?: string | null;
       subagent_allow_agent_ids?: string | null;
       enabled: number;
@@ -4291,8 +4296,8 @@ export class CoworkStore {
       this.db
         .prepare(
           `
-        INSERT INTO agents (id, name, description, system_prompt, identity, model, model_selection_mode, thinking_level, memory_enabled, working_directory, icon, icon_customized, skill_ids, subagent_collaboration_mode, subagent_allow_agent_ids, subagent_allow_agent_ids_snapshot, enabled, is_default, source, preset_id, preset_revision, sort_order, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?)
+        INSERT INTO agents (id, name, description, system_prompt, identity, model, model_selection_mode, thinking_level, memory_enabled, working_directory, icon, icon_customized, skill_ids, plugin_ids, subagent_collaboration_mode, subagent_allow_agent_ids, subagent_allow_agent_ids_snapshot, enabled, is_default, source, preset_id, preset_revision, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?)
       `,
         )
         .run(
@@ -4309,6 +4314,7 @@ export class CoworkStore {
           normalizeAgentAvatarIcon(request.icon),
           usesManagedPresetAvatar({ id, source: request.source, iconCustomized: false }) ? 0 : 1,
           JSON.stringify(normalizeStringIdList(request.skillIds)),
+          JSON.stringify(normalizeStringIdList(request.pluginIds)),
           normalizeSubagentCollaborationMode(request.subagentCollaborationMode),
           collaborationAllowlist,
           collaborationAllowlist,
@@ -4389,6 +4395,10 @@ export class CoworkStore {
     if (updates.skillIds !== undefined) {
       setClauses.push('skill_ids = ?');
       values.push(JSON.stringify(normalizeStringIdList(updates.skillIds)));
+    }
+    if (updates.pluginIds !== undefined) {
+      setClauses.push('plugin_ids = ?');
+      values.push(JSON.stringify(normalizeStringIdList(updates.pluginIds)));
     }
     if (updates.subagentCollaborationMode !== undefined) {
       setClauses.push('subagent_collaboration_mode = ?');
@@ -4578,6 +4588,7 @@ export class CoworkStore {
     icon: string;
     icon_customized?: number | null;
     skill_ids: string;
+    plugin_ids?: string | null;
     subagent_collaboration_mode?: string | null;
     subagent_allow_agent_ids?: string | null;
     enabled: number;
@@ -4613,6 +4624,7 @@ export class CoworkStore {
         iconCustomized: row.icon_customized == null ? undefined : Boolean(row.icon_customized),
       }),
       skillIds,
+      pluginIds: parseStringIdList(row.plugin_ids),
       subagentCollaborationMode,
       subagentAllowAgentIds,
       enabled: Boolean(row.enabled),
