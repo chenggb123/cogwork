@@ -3315,6 +3315,9 @@ const getDshBootstrap = (): DshBootstrap => {
         };
       },
       resolveAllowedSkillIds: (_sessionId, agentId, optionSkillIds) => {
+        if (!agentId || agentId === AgentId.Main) {
+          return resolveAllowedSkillIdsForTurn({ agentId, optionSkillIds });
+        }
         const agent = agentId && agentId !== AgentId.Main
           ? getAgentManager().getAgent(agentId)
           : undefined;
@@ -3330,17 +3333,14 @@ const getDshBootstrap = (): DshBootstrap => {
             }
           }
         }
+        const explicitSkillIds = [...(agent?.skillIds ?? []), ...pluginSkillIds];
+        const builtInSkillIds = getSkillManager()
+          .listSkills()
+          .filter(skill => skill.isBuiltIn && skill.enabled)
+          .map(skill => skill.id);
         return resolveAllowedSkillIdsForTurn({
           agentId,
-          agentSkillIds: (() => {
-            const explicitSkillIds = [...(agent?.skillIds ?? []), ...pluginSkillIds];
-            if (explicitSkillIds.length === 0) return agent?.skillIds;
-            const builtInSkillIds = getSkillManager()
-              .listSkills()
-              .filter(skill => skill.isBuiltIn && skill.enabled)
-              .map(skill => skill.id);
-            return [...new Set([...explicitSkillIds, ...builtInSkillIds])];
-          })(),
+          agentSkillIds: [...new Set([...explicitSkillIds, ...builtInSkillIds])],
           optionSkillIds,
         });
       },
@@ -3348,13 +3348,13 @@ const getDshBootstrap = (): DshBootstrap => {
         if (!agentId || agentId === AgentId.Main) return null;
         const agent = getAgentManager().getAgent(agentId);
         const pluginIds = agent?.pluginIds;
-        if (!Array.isArray(pluginIds) || pluginIds.length === 0) return null;
+        const selectedPluginIds = Array.isArray(pluginIds) ? pluginIds : [];
         const installedKits = getStore().get<Record<string, {
           connectors?: Array<{ id?: string; registryId?: string; name?: string }>;
           mcpServers?: Array<{ id?: string; registryId?: string; name?: string }>;
         }>>('kits_installed') ?? {};
         const allowed = new Set<string>();
-        for (const pluginId of pluginIds) {
+        for (const pluginId of selectedPluginIds) {
           const kit = installedKits[pluginId];
           if (!kit) continue;
           for (const component of [...(kit.connectors ?? []), ...(kit.mcpServers ?? [])]) {

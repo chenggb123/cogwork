@@ -236,14 +236,14 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
   const enabledMcpServers = useMemo(() => mcpServers.filter(server => server.enabled), [mcpServers]);
   const assignedPlugins = useMemo(() => Object.values(installedKits).filter(kit => kit.enabled !== false), [installedKits]);
   const allowedPluginIds = useMemo(
-    () => (pluginIds.length === 0 ? assignedPlugins.map(kit => kit.id) : pluginIds.filter(id => assignedPlugins.some(kit => kit.id === id))),
+    () => pluginIds.filter(id => assignedPlugins.some(kit => kit.id === id)),
     [assignedPlugins, pluginIds],
   );
   const togglePlugin = (pluginId: string) => {
     const next = allowedPluginIds.includes(pluginId)
       ? allowedPluginIds.filter(id => id !== pluginId)
       : [...allowedPluginIds, pluginId];
-    setPluginIds(next.length === assignedPlugins.length ? [] : next);
+    setPluginIds(next);
   };
   const effectiveSkillIds = useMemo(
     () => resolveEffectiveAgentSkillIds({ isMainAgent, restrictSkills, skillIds }),
@@ -486,7 +486,7 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
       setWorkingDirectory(a.workingDirectory ?? '');
       setSkillIds(initialSkillIds);
       setPluginIds(a.pluginIds ?? []);
-      setRestrictSkills(!isMain && initialSkillIds.length > 0);
+      setRestrictSkills(!isMain);
       setSubagentCollaborationMode(nextCollaborationMode);
       setSubagentAllowAgentIds(a.subagentAllowAgentIds ?? []);
       initialValuesRef.current = {
@@ -1286,34 +1286,13 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 text-secondary" />
                   </button>
                 ) : (
-                  <div className="inline-flex shrink-0 rounded-lg bg-surface-raised p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setRestrictSkills(false)}
-                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                        !restrictSkills
-                          ? 'bg-surface font-medium text-foreground shadow-subtle'
-                          : 'text-secondary hover:text-foreground'
-                      }`}
-                    >
-                      {i18nService.t('agentSettingsSkillScopeAllShort')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRestrictSkills(true)}
-                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                        restrictSkills
-                          ? 'bg-surface font-medium text-foreground shadow-subtle'
-                          : 'text-secondary hover:text-foreground'
-                      }`}
-                    >
-                      {i18nService.t('agentSettingsSkillScopeCustomShort')}
-                    </button>
-                  </div>
+                  <span className="shrink-0 rounded-full bg-primary-muted px-2.5 py-1 text-[11px] font-semibold text-primary">
+                    已选 {skillIds.length}
+                  </span>
                 )}
               </div>
 
-              {!isMainAgent && restrictSkills && (
+              {!isMainAgent && (
                 <div className="mt-3 h-[240px] rounded-[10px] border border-border-subtle bg-surface-raised/20 p-3">
                   <AgentSkillSelector selectedSkillIds={skillIds} onChange={setSkillIds} />
                 </div>
@@ -1322,39 +1301,13 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
               <div className="mt-4 border-t border-border-subtle pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-foreground">插件范围</span>
-                  <div className="inline-flex shrink-0 rounded-lg bg-surface-raised p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setPluginIds([])}
-                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                        pluginIds.length === 0
-                          ? 'bg-surface font-medium text-foreground shadow-subtle'
-                          : 'text-secondary hover:text-foreground'
-                      }`}
-                    >
-                      全部插件
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (pluginIds.length === 0) setPluginIds(assignedPlugins.map(kit => kit.id));
-                      }}
-                      className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
-                        pluginIds.length > 0
-                          ? 'bg-surface font-medium text-foreground shadow-subtle'
-                          : 'text-secondary hover:text-foreground'
-                      }`}
-                    >
-                      指定插件
-                    </button>
-                  </div>
+                  <span className="shrink-0 rounded-full bg-primary-muted px-2.5 py-1 text-[11px] font-semibold text-primary">
+                    已选 {allowedPluginIds.length}
+                  </span>
                 </div>
                 <p className="mt-1 text-[11px] text-muted">
-                  {pluginIds.length === 0
-                    ? '该智能体继承全部已启用插件的连接器与技能。'
-                    : `仅勾选的插件对该智能体可用（已选 ${allowedPluginIds.length}/${assignedPlugins.length}）。`}
+                  按需勾选该智能体可使用的插件；未选插件的连接器与技能不会被启用。
                 </p>
-                {pluginIds.length > 0 && (
                 <div className="mt-2 grid grid-cols-1 gap-1.5">
                   {assignedPlugins.length > 0 ? assignedPlugins.map(plugin => {
                     const checked = allowedPluginIds.includes(plugin.id);
@@ -1362,15 +1315,19 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     return (
                       <label
                         key={plugin.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-md border border-border-subtle px-2 py-1.5 text-[11px] text-secondary"
+                        className={`flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-[11px] transition-colors ${
+                          checked
+                            ? 'border-primary/60 bg-primary-muted text-primary ring-1 ring-primary/20'
+                            : 'border-border-subtle text-secondary hover:border-foreground/20'
+                        }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => togglePlugin(plugin.id)}
-                          className="h-3.5 w-3.5 rounded border-border accent-foreground"
+                          className="h-3.5 w-3.5 rounded border-border accent-primary"
                         />
-                        <span className="min-w-0 flex-1 truncate text-foreground">
+                        <span className={`min-w-0 flex-1 truncate ${checked ? 'font-semibold text-primary' : 'text-foreground'}`}>
                           {typeof plugin.name === 'string' ? plugin.name : (plugin.name?.zh || plugin.id)}
                         </span>
                         <span className="shrink-0 text-[10px] text-muted">
@@ -1382,7 +1339,6 @@ const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({
                     <span className="text-[11px] text-muted">暂无已启用的插件</span>
                   )}
                 </div>
-                )}
                 <div className="mt-1.5 text-[10px] text-muted">
                   当前全局已启用连接器：{enabledMcpServers.length} 个
                 </div>
